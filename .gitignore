@@ -1,0 +1,5 @@
+.vscode
+
+# ignore compilation files and renders
+bin
+img

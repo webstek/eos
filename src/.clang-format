@@ -1,0 +1,8 @@
+BasedOnStyle: llvm
+IndentWidth: 2
+ColumnLimit: 96
+AccessModifierOffset: -2
+AllowShortIfStatementsOnASingleLine: true
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+MaxEmptyLinesToKeep: 1
