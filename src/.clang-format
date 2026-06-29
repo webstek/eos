@@ -1,8 +1,11 @@
 BasedOnStyle: llvm
 IndentWidth: 2
 ColumnLimit: 96
+MaxEmptyLinesToKeep: 1
 AccessModifierOffset: -2
+AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: AcrossComments
+AlignAfterOpenBracket: false
 AllowShortIfStatementsOnASingleLine: true
 AllowShortLoopsOnASingleLine: true
 AllowShortLambdasOnASingleLine: All
-MaxEmptyLinesToKeep: 1
