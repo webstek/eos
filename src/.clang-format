@@ -3,7 +3,7 @@ IndentWidth: 2
 ColumnLimit: 96
 MaxEmptyLinesToKeep: 1
 AccessModifierOffset: -2
-AlignConsecutiveAssignments: true
+AlignConsecutiveAssignments: Consecutive
 AlignConsecutiveDeclarations: AcrossComments
 AlignAfterOpenBracket: false
 AllowShortIfStatementsOnASingleLine: true
