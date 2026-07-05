@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.1
-/// @date 2026 June 29
+/// @version 0.2
+/// @date 2026 July 4
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -16,8 +16,8 @@ namespace eos {
 // *********************************************************************************************
 /// @section Light-related structs
 
-struct LightLiSample;
-struct LightSampleCtx;
+struct LightLiSample {};
+struct LightSampleCtx {};
 
 // *********************************************************************************************
 /// @section Light interface and definitions
@@ -40,8 +40,8 @@ public:
 };
 
 /// @brief Point light
-class PointLight {};
+class PointLight : public Light {};
 /// @brief Diffuse area light
-class AreaLight {};
+class AreaLight : public Light {};
 
 } // namespace eos

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.1
-/// @date 2026 June 25
+/// @version 0.2
+/// @date 2026 July 2
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -24,7 +24,9 @@ using i64 = long long;
 using f32 = float;
 using f64 = double;
 
-using R1 = f32;
+using R1            = f32;
+constexpr R1 R1_SUP = 0x1.fffffep127f;
+constexpr R1 R1_EPS = 0x1.0p-23f;
 
 /// TODO: complex number
 

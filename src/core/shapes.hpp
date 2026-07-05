@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
 /// @version 0.1
-/// @date 2026 June 29
+/// @date 2026 July 4
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -16,22 +16,25 @@ namespace eos {
 // *********************************************************************************************
 /// @section Shape-related structs
 
+/// @brief information at shape hit
 struct ShapeHit {
   Pnt3 p;  ///< object-space hit point
   R2   uv; ///< parametric coordinates of p
 }
 
-/// @brief
+/// @brief information at shape intersection
 struct ShapeIntrsec {
   R1       t_hit; ///< distance from ray-origin to hit point
   ShapeHit hit;   ///< hit info
 };
 
+/// @brief shape sample information
 struct ShapeSample {
   R1       pdf; ///< pdf of p
   ShapeHit hit; ///< hit info
 };
 
+/// @brief context for a solid-angle shape sample
 struct ShapeSampleCtx {
   Pnt3 p;  ///< point solid-angle sample is from
   Nrm3 n;  ///< geometric normal at p
@@ -66,16 +69,16 @@ public:
 }
 
 /// @brief Unit sphere
-class Sphere {
+struct Sphere : public Shape {
 };
 /// @brief Plane of sidelength 2 at the origin
-class Plane {};
+struct Plane : public Shape {};
 /// @brief Triangle in 3d space
-class Triangle {
+struct Triangle : public Shape {
   Pnt3 v0, v1, v2; ///< vertices
 };
 /// @brief Rectangular prism bounded by points min and max
-class Box {
+struct Box : public Shape {
   Pnt3 min, max; ///< bounds
 };
 

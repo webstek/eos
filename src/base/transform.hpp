@@ -1,13 +1,13 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.1
-/// @date 2026 June 25
+/// @version 0.2
+/// @date 2026 July 4
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
 #pragma once
 
-#include "base/vec.hpp"
+#include "base/numeric.hpp"
 
 namespace eos {
 
@@ -23,9 +23,8 @@ namespace eos {
 ///            - w - | ;
 ///            0 0 0 1 ]
 struct Transform {
-  Vec3f x, y, z, p;
-  Vec3f u, v, w, q;
+  R3 x, y, z, p;
+  R3 u, v, w, q;
 };
-// ** end Transform ****************************************************************************
 
 } // namespace eos

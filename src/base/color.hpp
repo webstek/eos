@@ -1,7 +1,7 @@
 // *********************************************************************************************
-/// @file color.h
-/// @version 0.1
-/// @date 2026 June 29
+/// @file color.hpp
+/// @version 0.2
+/// @date 2026 July 4
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
