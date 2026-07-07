@@ -36,6 +36,8 @@ constexpr R1 R1_EPS = 0x1.0p-23f;
 /// @brief general 2-dimensional number
 template <typename T> struct Vector2 {
   T x, y;
+
+  /// TODO: constructors and arithmetic operators
 };
 using N2 = Vector2<u32>;
 using Z2 = Vector2<i32>;
@@ -45,11 +47,34 @@ using R2 = Vector2<f32>;
 /// @section 3-dimensional numbers
 
 /// @brief general 3-dimensional number
-template <typename T> struct Vector3 {
-  T x, y, z;
+template <typename Derived, typename T> struct Vector3 {
+  T x, y, z; ///< elements
+
+  Vector3() = default;                         ///< default constructor
+  Vector3(T s) : x(s), y(s), z(s) {}           ///< scalar constructor
+  Vector3(T x, T y, T z) : x(x), y(y), z(z) {} ///< construct from values
+
+  /// @section vector-vector operations
+  Derived operator+(const Vector3 &v) const { return {x + v.x, y + v.y, z + v.z}; }
+  Derived operator-(const Vector3 &v) const { return {x - v.x, y - v.y, z - v.z}; }
+  Derived operator*(const Vector3 &v) const { return {x * v.x, y * v.y, z * v.z}; }
+  Derived operator/(const Vector3 &v) const { return {x / v.x, y / v.y, z / v.z}; }
+  T       operator%(const Vector3 &v) const { return x * v.x + y * v.y + z * v.z; }
+  Derived operator^(const Vector3 &v) const {
+    return {y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x};
+  }
+
+  /// @section vector-scalar operations
+  Derived operator*(T s) const { return {x * s, y * s, z * s}; }
+  Derived operator/(T s) const {
+    T u = T(1) / s;
+    return {x * u, y * u, z * u};
+  }
+  friend Derived operator*(T s, const Vector3 &v) { return v * s; }
+  friend Derived operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
 };
-using N3 = Vector3<u32>;
-using Z3 = Vector3<i32>;
-using R3 = Vector3<f32>;
+struct N3 : public Vector3<N3, u32> { using Vector3<N3, u32>::Vector3; };
+struct Z3 : public Vector3<Z3, i32> { using Vector3<Z3, i32>::Vector3; };
+struct R3 : public Vector3<R3, f32> { using Vector3<R3, f32>::Vector3; };
 
 } // namespace eos

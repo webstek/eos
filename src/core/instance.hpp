@@ -1,0 +1,34 @@
+// *********************************************************************************************
+/// @file instance.hpp
+/// @version 0.2
+/// @date 2026 July 4
+/// @author Kyle Webster
+/// @brief Instance definitions
+// ****************************
+#pragma once
+
+#include "base/spatial.hpp"
+#include "core/primitive.hpp"
+#include "interface/intersectable.h"
+
+namespace eos {
+
+/// @brief Instance of a scene primitive
+class Instance : public Intersectable<PrimitiveInteraction> {
+  ReqPtr<Primitive> prim;      ///< pointer to primitive
+  Transform         transform; ///< primitive-to-render space transform
+
+public:
+  Bounds                       bounds() const { return transform.forward(prim->bounds()); }
+  Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+    const Ray inst_ray = transform.inverse(ray);
+    auto      intr     = prim->intersect(inst_ray, t_min, t_max);
+    return intr ? {transform.forward(intr->gintr), intr->media, intr->surf} : {};
+  }
+  bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+    const Ray inst_ray = transform.inverse(ray);
+    return prim->intersectBool(inst_ray, t_min, t_max);
+  }
+};
+
+} // namespace eos
