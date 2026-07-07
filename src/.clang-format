@@ -9,3 +9,4 @@ AlignAfterOpenBracket: false
 AllowShortIfStatementsOnASingleLine: true
 AllowShortLoopsOnASingleLine: true
 AllowShortLambdasOnASingleLine: All
+AllowShortRecordOnASingleLine: Always
