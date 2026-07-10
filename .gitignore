@@ -1,5 +1,7 @@
+# ignore vscode settings
 .vscode
 
 # ignore compilation files and renders
 bin
+build
 img

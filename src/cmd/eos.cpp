@@ -8,4 +8,11 @@
 
 #include "core/eos.hpp"
 
-int main(int argc, char *argv[]) { return 1; }
+int main(int argc, char *argv[]) {
+
+  /// TODO: parse command line options into EosOptions
+
+  /// TODO:
+
+  return 1;
+}

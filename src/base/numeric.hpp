@@ -47,20 +47,20 @@ using R2 = Vector2<f32>;
 /// @section 3-dimensional numbers
 
 /// @brief general 3-dimensional number
-template <typename Derived, typename T> struct Vector3 {
+template <typename Derived, typename T> struct Vector3Base {
   T x, y, z; ///< elements
 
-  Vector3() = default;                         ///< default constructor
-  Vector3(T s) : x(s), y(s), z(s) {}           ///< scalar constructor
-  Vector3(T x, T y, T z) : x(x), y(y), z(z) {} ///< construct from values
+  Vector3Base() = default;                         ///< default constructor
+  Vector3Base(T s) : x(s), y(s), z(s) {}           ///< scalar constructor
+  Vector3Base(T x, T y, T z) : x(x), y(y), z(z) {} ///< construct from values
 
   /// @section vector-vector operations
-  Derived operator+(const Vector3 &v) const { return {x + v.x, y + v.y, z + v.z}; }
-  Derived operator-(const Vector3 &v) const { return {x - v.x, y - v.y, z - v.z}; }
-  Derived operator*(const Vector3 &v) const { return {x * v.x, y * v.y, z * v.z}; }
-  Derived operator/(const Vector3 &v) const { return {x / v.x, y / v.y, z / v.z}; }
-  T       operator%(const Vector3 &v) const { return x * v.x + y * v.y + z * v.z; }
-  Derived operator^(const Vector3 &v) const {
+  Derived operator+(const Vector3Base &v) const { return {x + v.x, y + v.y, z + v.z}; }
+  Derived operator-(const Vector3Base &v) const { return {x - v.x, y - v.y, z - v.z}; }
+  Derived operator*(const Vector3Base &v) const { return {x * v.x, y * v.y, z * v.z}; }
+  Derived operator/(const Vector3Base &v) const { return {x / v.x, y / v.y, z / v.z}; }
+  T       operator%(const Vector3Base &v) const { return x * v.x + y * v.y + z * v.z; }
+  Derived operator^(const Vector3Base &v) const {
     return {y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x};
   }
 
@@ -70,11 +70,14 @@ template <typename Derived, typename T> struct Vector3 {
     T u = T(1) / s;
     return {x * u, y * u, z * u};
   }
-  friend Derived operator*(T s, const Vector3 &v) { return v * s; }
-  friend Derived operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
+  friend Derived operator*(T s, const Vector3Base &v) { return v * s; }
+  friend Derived operator/(T s, const Vector3Base &v) { return Vector3Base(s) / v; }
 };
-struct N3 : public Vector3<N3, u32> { using Vector3<N3, u32>::Vector3; };
-struct Z3 : public Vector3<Z3, i32> { using Vector3<Z3, i32>::Vector3; };
-struct R3 : public Vector3<R3, f32> { using Vector3<R3, f32>::Vector3; };
+template <typename T> struct Vector3 : public Vector3Base<Vector3, T> {
+  using Vector3Base<Vector3, T>::Vector3Base;
+};
+using N3 = Vector3<u32>;
+using Z3 = Vector3<i32>;
+using R3 = Vector3<f32>;
 
 } // namespace eos

@@ -1,5 +1,5 @@
 // *********************************************************************************************
-/// @file aggregates.hpp
+/// @file aggregate.hpp
 /// @version 0.3
 /// @date 2026 July 6
 /// @author Kyle Webster
@@ -8,7 +8,7 @@
 #pragma once
 
 #include "base/utiltypes.hpp"
-#include "core/instances.hpp"
+#include "src/core/instance.hpp"
 #include "core/primitive.hpp"
 #include "interface/intersectable.h"
 

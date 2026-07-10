@@ -9,10 +9,10 @@
 
 #include "base/transport.hpp"
 #include "base/utiltypes.hpp"
-#include "core/bxdf.hpp"
+#include "core/bxdfs.hpp"
 #include "core/geometry.hpp"
 #include "core/lights.hpp"
-#include "core/material.hpp"
+#include "core/materials.hpp"
 
 namespace eos {
 

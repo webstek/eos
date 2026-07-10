@@ -7,6 +7,15 @@
 // ************************
 #pragma once
 
+#include "base/numeric.hpp"
 #include <vector>
 
-namespace eos {}
+namespace eos {
+
+template <typename T> class Image {
+  std::vector<T> data; ///< image data
+  u32            w;    ///< width
+  u32            h;    ///< height
+};
+
+} // namespace eos

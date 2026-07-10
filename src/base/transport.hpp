@@ -7,12 +7,12 @@
 // ************************************
 #pragma once
 
-#include "core/color.hpp"
+#include "base/color.hpp"
 
 namespace eos {
 
 struct Radiance {
   RGBf val;
-}
+};
 
 } // namespace eos
