@@ -11,7 +11,7 @@ BIN := ./bin
 CMD := ./src/cmd
 BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
-INCLUDE := ./src
+INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3
 DBGFLAGS := -g -Wall
 CFLAGS := $(OPTFLAGS)
@@ -40,4 +40,4 @@ eos: bin $(EOS_OBJ)
 
 $(BUILD)/%.o: ./src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(CFLAGS) -I$(INCLUDE) -c $< -o $@
+	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) -c $< -o $@
