@@ -8,7 +8,7 @@
 #pragma once
 
 #include "base/utiltypes.hpp"
-#include "src/core/instance.hpp"
+#include "core/instance.hpp"
 #include "core/primitive.hpp"
 #include "interface/intersectable.h"
 

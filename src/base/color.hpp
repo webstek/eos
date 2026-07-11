@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file color.hpp
-/// @version 0.2
-/// @date 2026 July 4
+/// @version 0.3
+/// @date 2026 July 10
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
@@ -9,17 +9,39 @@
 
 #include "base/numeric.hpp"
 
+#include <math.h>
+
 namespace eos {
+
+// *********************************************************************************************
+/// @section Color types
 
 /// @brief 24-bit RGB
 struct RGB24 {
   Vector3<u8> rgb;
+  RGB24(const RGBf &c) {
+    const R3 out = max(R3(0), min(R3(255), c.rgb));
+    rgb.x        = static_cast<u8>(out.x);
+    rgb.y        = static_cast<u8>(out.y);
+    rgb.z        = static_cast<u8>(out.z);
+  }
 };
-// ** end RGB24 ********************************************************************************
 
-/// @brief Linear RGB with 32-bit float channels
+/// @brief RGB with 32-bit float channels
 struct RGBf {
-  R3 rgb;
+  R3 rgb; ///< rgb values
+
+  RGBf(R1 s) : rgb(s) {} //< construct from R1 - rgb all the same
+  RGBf(R3 c) : rgb(c) {} ///< construct from R3
+
+  /// @section operators
+  void operator+=(const RGBf &c) { rgb += c.rgb; }
 };
+
+// *********************************************************************************************
+/// @section Utility funtions
+
+/// @brief Gamma correction
+RGBf LinRGB2GammaRGB(const RGBf &c) { return c.rgb ^ (1.f / 2.2f); }
 
 } // namespace eos

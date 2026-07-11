@@ -8,6 +8,8 @@
 #pragma once
 
 #include "base/spatial.hpp"
+#include "base/transform.hpp"
+#include "core/geometry.hpp"
 #include "core/primitive.hpp"
 #include "interface/intersectable.h"
 
@@ -19,11 +21,14 @@ class Instance : public Intersectable<PrimitiveInteraction> {
   Transform         transform; ///< primitive-to-render space transform
 
 public:
+  Instance(ReqPtr<Primitive> p, const Transform &T) : prim(p), transform(T) {}
+
   Bounds                       bounds() const { return transform.forward(prim->bounds()); }
   Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
-    return intr ? {transform.forward(intr->gintr), intr->media, intr->surf} : {};
+    if (!intr) return {};
+    return PrimitiveInteraction(transform.forward(intr->gintr), intr->media, intr->surf);
   }
   bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);

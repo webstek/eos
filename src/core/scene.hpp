@@ -1,21 +1,38 @@
 // *********************************************************************************************
 /// @file scene.hpp
-/// @version 0.1
-/// @date 2026 July 6
+/// @version 0.2
+/// @date 2026 July 10
 /// @author Kyle Webster
 /// @brief Scene definition
 // ************************
 #pragma once
 
-#include "core/aggregates.hpp"
+#include "core/aggregate.hpp"
+#include "core/cameras.hpp"
 #include "core/integrators.hpp"
 
 #include <vector>
 
 namespace eos {
 
-/// @brief Scene: owns scene data and provides integrator initialization
-class Scene {
+/// @brief scene loading mode
+enum SceneLoadMode { FUNCTION, FILE };
+
+/// @brief loads a scene from a source
+class SceneLoader {
+public:
+  /// @brief loads a scene from function
+  /// @tparam SceneFunc function signature: std::unique_ptr<Scene> Func() {}
+  /// @param scene scene function to call
+  /// @return pointer to scene class
+  template <typename SceneFunc> std::unique_ptr<Scene> loadScene(SceneFunc scene) const {
+    return scene();
+  }
+  std::unique_ptr<Scene> loadScene(std::string path) const {}
+};
+
+/// @brief owns scene data and provides integrator initialization
+struct Scene {
   Camera camera; ///< camera model
 
   std::vector<Aggregate> aggregates; ///< collections of instances

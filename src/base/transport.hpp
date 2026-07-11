@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.1
-/// @date 2026 June 25
+/// @version 0.2
+/// @date 2026 July 11
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -13,6 +13,8 @@ namespace eos {
 
 struct Radiance {
   RGBf val;
+
+  Radiance(R1 s) : val(s) {}
 };
 
 } // namespace eos

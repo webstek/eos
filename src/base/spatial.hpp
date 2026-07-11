@@ -11,9 +11,9 @@
 
 namespace eos {
 
-struct Vec3 : public Vector3<Vec3, f32> { using Vector3<Vec3, f32>::Vector3; }; ///< Vector
-struct Pnt3 : public Vector3<Pnt3, f32> { using Vector3<Pnt3, f32>::Vector3; }; ///< Point
-struct Nrm3 : public Vector3<Nrm3, f32> { using Vector3<Nrm3, f32>::Vector3; }; ///< Covector
+using Vec3 = Vector3<f32>; ///< Vector
+using Pnt3 = Vector3<f32>; ///< Point
+using Nrm3 = Vector3<f32>; ///< Covector (Normal vector)
 
 /// @brief points that form a bounding box
 struct Bounds { Pnt3 min, max; };
@@ -34,6 +34,6 @@ struct Basis {
   R3 toBasis(const R3 &v) const { return {e0 % v, e1 % v, e2 % v}; }
   /// @brief returns vector from basis coefficients c
   R3 fromBasis(const R3 &c) const { return e0 * c.x + e1 * c.y + e2 * c.z; }
-}
+};
 
 } // namespace eos

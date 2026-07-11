@@ -7,6 +7,8 @@
 // ****************************
 #pragma once
 
+#include "core/shapes.hpp"
+
 namespace eos {
 
 /// @brief Information at geometry intersection
@@ -24,8 +26,8 @@ struct GeometryIntersection {
 
   /// @brief applies a forward transformation to member variables
   GeometryIntersection transformForward(const Transform &T) const {
-    return {t, uv, T.forward(p), T.forward(n), T.forward(dpdu), T.forward(dpdv),
-        {T.forward(shading.n), T.forward(shading.dpdu), T.forward(shading.dpdv)}};
+    return {t, uv, T.forwardPnt(p), T.forwardNrm(n), T.forwardVec(dpdu), T.forwardVec(dpdv),
+        {T.forwardNrm(shading.n), T.forwardVec(shading.dpdu), T.forwardVec(shading.dpdv)}};
   }
 };
 
@@ -34,9 +36,12 @@ class Geometry : public Intersectable<GeometryIntersection> {};
 
 /// @brief simple geometry composed of a single shape
 class ShapeGeometry : public Geometry {
-  Shape shape;
+  std::unique_ptr<Shape> shape;
 
-  Bounds                       bounds() const { return shape.bounds(); }
+public:
+  ShapeGeometry(std::unique_ptr<Shape> shape) : shape(std::move(shape)) {}
+
+  Bounds                       bounds() const { return shape->bounds(); }
   Option<GeometryIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const;
   bool                         intersectBool(const Ray &ray, R1 t_min, R1 t_max) const;
 };

@@ -20,7 +20,7 @@ namespace eos {
 struct ShapeHit {
   Pnt3 p;  ///< object-space hit point
   R2   uv; ///< parametric coordinates of p
-}
+};
 
 /// @brief information at shape intersection
 struct ShapeIntrsec {
@@ -66,11 +66,10 @@ public:
   virtual inline R1     area() const = 0;
   /// @brief bounds of the shape
   virtual inline Bounds bounds() const = 0;
-}
+};
 
 /// @brief Unit sphere
-struct Sphere : public Shape {
-};
+struct Sphere : public Shape {};
 /// @brief Plane of sidelength 2 at the origin
 struct Plane : public Shape {};
 /// @brief Triangle in 3d space

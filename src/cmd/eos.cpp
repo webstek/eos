@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.2
-/// @date 2026 July 4
+/// @version 0.3
+/// @date 2026 July 10
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -12,7 +12,7 @@ int main(int argc, char *argv[]) {
 
   /// TODO: parse command line options into EosOptions
 
-  /// TODO:
+  /// TODO: instantiate Eos and render
 
   return 1;
 }

@@ -27,9 +27,11 @@ struct Surface {
   ReqPtr<Material>  material; ///< surface reflectance properties
   OptPtr<AreaLight> emission; ///< surface emission
 
+  Surface(ReqPtr<Material> mat, OptPtr<AreaLight> light) : material(mat), emission(light) {}
+
   /// @brief creates a surface interaction from interaction direction and geometry interaction
-  SurfaceInteraction interaction(const GeometryInteraction &intr) const {
-    return {material->bxdf(intr.uv), emission ? emission->Le(intr.uv) : Radiance(0)};
+  SurfaceInteraction interaction(const GeometryIntersection &gintr) const {
+    return {material->bxdf(gintr.uv), emission ? emission->Le(gintr.uv) : Radiance(0)};
   }
 };
 

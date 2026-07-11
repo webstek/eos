@@ -9,6 +9,9 @@
 
 namespace eos {
 
-class Renderer {};
+class Renderer {
+public:
+  void render(ReqPtr<Scene> scene, Film &film);
+};
 
 } // namespace eos
