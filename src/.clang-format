@@ -6,7 +6,9 @@ AccessModifierOffset: -2
 AlignConsecutiveAssignments: Consecutive
 AlignConsecutiveDeclarations: AcrossComments
 AlignAfterOpenBracket: false
+AllowShortBlocksOnASingleLine: Always
+AllowShortRecordOnASingleLine: Always
 AllowShortIfStatementsOnASingleLine: true
 AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: All
 AllowShortLambdasOnASingleLine: All
-AllowShortRecordOnASingleLine: Always
