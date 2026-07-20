@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.1
-/// @date 2026 July 11
+/// @version 0.2
+/// @date 2026 July 19
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -51,7 +51,8 @@ void Eos::run() {
   }
 
   // render!
-  renderer.render(scene.get(), film);
+  auto renderer = renderer_loader.load(config.parallel);
+  renderer->render(scene.get(), film);
 
   // post-process and write
   film.write(config.image.path);
