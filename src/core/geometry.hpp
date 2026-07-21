@@ -8,6 +8,7 @@
 #pragma once
 
 #include "core/shapes.hpp"
+#include "interface/intersectable.h"
 
 namespace eos {
 
@@ -41,9 +42,9 @@ class ShapeGeometry : public Geometry {
 public:
   ShapeGeometry(std::unique_ptr<Shape> shape) : shape(std::move(shape)) {}
 
-  Bounds                       bounds() const { return shape->bounds(); }
-  Option<GeometryIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const;
-  bool                         intersectBool(const Ray &ray, R1 t_min, R1 t_max) const;
+  inline Bounds                bounds() const override { return shape->bounds(); }
+  Option<GeometryIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+  bool                         intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
 };
 
 /// @brief mesh geometry

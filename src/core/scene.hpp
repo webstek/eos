@@ -18,6 +18,12 @@ namespace eos {
 /// @brief scene loading mode
 enum SceneLoadMode { FUNCTION, FILE };
 
+/// @brief scene loading config
+struct SceneConfig {
+  SceneLoadMode mode; ///< scene loading mode
+  std::string   path; ///< path to scene to load
+};
+
 /// @brief loads a scene from a source
 class SceneLoader {
 public:
@@ -45,8 +51,8 @@ struct Scene {
   /// TODO: consider separation of area/infinite lights from ideal lights
 
 public:
-  Integrator    createIntegrator() const;
-  const Camera &getCamera() const { return camera; }
+  Integrator     createIntegrator() const;
+  ReqPtr<Camera> getCamera() const { return &camera; }
 };
 
 } // namespace eos

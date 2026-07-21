@@ -16,17 +16,6 @@ namespace eos {
 // *********************************************************************************************
 /// @section Color types
 
-/// @brief 24-bit RGB
-struct RGB24 {
-  Vector3<u8> rgb;
-  RGB24(const RGBf &c) {
-    const R3 out = max(R3(0), min(R3(255), c.rgb));
-    rgb.x        = static_cast<u8>(out.x);
-    rgb.y        = static_cast<u8>(out.y);
-    rgb.z        = static_cast<u8>(out.z);
-  }
-};
-
 /// @brief RGB with 32-bit float channels
 struct RGBf {
   R3 rgb; ///< rgb values
@@ -36,6 +25,17 @@ struct RGBf {
 
   /// @section operators
   void operator+=(const RGBf &c) { rgb += c.rgb; }
+};
+
+/// @brief 24-bit RGB
+struct RGB24 {
+  Vector3<u8> rgb;
+  RGB24(const RGBf &c) {
+    const R3 out = max(R3(0), min(R3(255), c.rgb));
+    rgb.x        = static_cast<u8>(out.x);
+    rgb.y        = static_cast<u8>(out.y);
+    rgb.z        = static_cast<u8>(out.z);
+  }
 };
 
 // *********************************************************************************************
