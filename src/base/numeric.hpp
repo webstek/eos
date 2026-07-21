@@ -94,4 +94,17 @@ using N3 = Vector3<u32>;
 using Z3 = Vector3<i32>;
 using R3 = Vector3<f32>;
 
+// *********************************************************************************************
+/// @section 4-dimensional numbers
+
+/// @brief general 2-dimensional number
+template <typename T> struct Vector4 {
+  T x, y, z, w;
+
+  /// TODO: constructors and arithmetic operators
+};
+using N4 = Vector4<u32>;
+using Z4 = Vector4<i32>;
+using R4 = Vector4<f32>;
+
 } // namespace eos

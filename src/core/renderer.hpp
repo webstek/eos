@@ -7,9 +7,10 @@
 // ***************************
 #pragma once
 
+#include "base/parallelism.hpp"
 #include "base/utiltypes.hpp"
-#include "core/scene.hpp"
 #include "core/film.hpp"
+#include "core/scene.hpp"
 
 namespace eos {
 
@@ -36,7 +37,6 @@ class MessagePassingRenderer : public Renderer {
 public:
   void render(ReqPtr<Scene> scene, Film &film);
 };
-
 
 /// @brief creates a derived renderer from parallelism config
 struct RendererLoader {

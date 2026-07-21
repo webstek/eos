@@ -8,8 +8,8 @@
 #pragma once
 
 #include "base/color.hpp"
-#include "base/parallelism.hpp"
 #include "base/numeric.hpp"
+#include "base/parallelism.hpp"
 #include "core/film.hpp"
 #include "core/renderer.hpp"
 #include "core/scene.hpp"
@@ -18,19 +18,10 @@
 
 namespace eos {
 
-struct SceneConfig {
-  SceneLoadMode mode; ///< scene loading mode
-  std::string path;   ///< path to scene to load
-};
-
-struct ParallelismConfig {
-  ParallelismMode mode; ///< renderer compute mode
-};
-
 /// @brief options for Eos renderer
 struct EosConfig {
-  FilmConfig image;           ///< image options
-  SceneConfig scene;          ///< scene loading options
+  FilmConfig        image;    ///< image options
+  SceneConfig       scene;    ///< scene loading options
   ParallelismConfig parallel; ///< parallelism options
 };
 

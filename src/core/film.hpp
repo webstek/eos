@@ -18,20 +18,20 @@ namespace eos {
 
 /// @brief Film configuration
 struct FilmConfig {
-  u32 spp;          ///< samples per pixel
-  u32 w;            ///< image width in pixels
-  u32 h;            ///< image height in pixels
-  u32 tiling;       ///< tiling side-length         
-  std::string path; ///< output image path
+  u32         spp;    ///< samples per pixel
+  u32         w;      ///< image width in pixels
+  u32         h;      ///< image height in pixels
+  u32         tiling; ///< tiling side-length
+  std::string path;   ///< output image path
 };
 
 /// @brief manages image buffer and post-processing
 class Film {
-  Buffer2<RGBf> px; ///< pixel data
-  u32 spp; ///< maximum samples per pixel
-  u32 n;   ///< tile side-length
-
 public:
+  Buffer2<RGBf> px;  ///< pixel data
+  u32           spp; ///< maximum samples per pixel
+  u32           n;   ///< tile side-length
+
   /// @brief construct width by height image film
   Film(const FilmConfig &fc) : px(fc.w, fc.h), spp(fc.spp), n(fc.tiling) { px.zero(); }
 

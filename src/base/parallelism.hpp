@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file parallelism.hpp
-/// @version 0.1
-/// @date 2026 July 19
+/// @version 0.3
+/// @date 2026 July 21
 /// @author Kyle Webster
 /// @brief Parallel tools
 // **********************
@@ -9,7 +9,12 @@
 
 namespace eos {
 
-constexpr enum ParallelismMode { SEQUENTIAL, MULTITHREADED, MESSAGEPASSING };
+/// @brief Level of parallelism flag
+enum ParallelismMode { SEQUENTIAL, MULTITHREADED, MESSAGEPASSING };
 
+/// @brief parallelism configuration
+struct ParallelismConfig {
+  ParallelismMode mode; ///< renderer compute mode
+};
 
 } // namespace eos
