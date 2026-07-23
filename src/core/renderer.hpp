@@ -1,55 +1,48 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.2
-/// @date 2026 July 19
+/// @version 0.3
+/// @date 2026 July 22
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
 #pragma once
 
 #include "base/parallelism.hpp"
+#include "base/transport.hpp"
 #include "base/utiltypes.hpp"
 #include "core/film.hpp"
+#include "core/integrators.hpp"
+#include "core/numsamplers.hpp"
 #include "core/scene.hpp"
 
 namespace eos {
 
-/// @brief renderer interface
+/// @brief controls sampling across
 class Renderer {
-public:
-  virtual void render(ReqPtr<Scene> scene, Film &film) = 0;
-};
+  Film                       *film;       ///< film to splat samples to
+  ReqPtr<Scene>               scene;      ///< view of scene to render
+  std::unique_ptr<Integrator> integrator; ///< integrator for rendering
 
-/// @brief single threaded renderer
-class SequentialRenderer : public Renderer {
 public:
-  void render(ReqPtr<Scene> scene, Film &film);
-};
+  Renderer(Film *film, ReqPtr<Scene> scene)
+      : film(film), scene(scene), integrator(std::make_unique<Integrator>(scene)) {}
 
-/// @brief multi threaded renderer
-class MultithreadedRenderer : public Renderer {
-public:
-  void render(ReqPtr<Scene> scene, Film &film);
-};
-
-/// @brief message passing renderer
-class MessagePassingRenderer : public Renderer {
-public:
-  void render(ReqPtr<Scene> scene, Film &film);
-};
-
-/// @brief creates a derived renderer from parallelism config
-struct RendererLoader {
-  std::unique_ptr<Renderer> load(const ParallelismConfig &pcfg) {
-    switch (pcfg.mode) {
-    case ParallelismMode::SEQUENTIAL:
-      return std::make_unique<SequentialRenderer>();
-    case ParallelismMode::MULTITHREADED:
-      return std::make_unique<MultithreadedRenderer>();
-    case ParallelismMode::MESSAGEPASSING:
-      return std::make_unique<MessagePassingRenderer>();
-    }
+  /// @brief rendering dispatch to single machine or using mpi
+  inline void render() const {
+#ifndef EOS_MPI
+    renderMonolithic();
+#else
+    renderMPI();
+#endif
   }
+
+private:
+  void renderMonolithic() const;                      ///< render on a single machine
+  void renderMPI() const;                             ///< render using mpi
+  void renderTile(const N2 &px, const N2 &dim) const; ///< renders a tile of the image
+
+  /// @brief returns the value of a light field sample within the strata index
+  Radiance const lightFieldStratumSample(const N2 &idx, R4Sampler &rng) const;
 };
 
 } // namespace eos

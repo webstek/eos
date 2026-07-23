@@ -9,7 +9,6 @@
 
 #include "core/aggregate.hpp"
 #include "core/cameras.hpp"
-#include "core/integrators.hpp"
 
 #include <vector>
 
@@ -24,22 +23,9 @@ struct SceneConfig {
   std::string   path; ///< path to scene to load
 };
 
-/// @brief loads a scene from a source
-class SceneLoader {
-public:
-  /// @brief loads a scene from function
-  /// @tparam SceneFunc function signature: std::unique_ptr<Scene> Func() {}
-  /// @param scene scene function to call
-  /// @return pointer to scene class
-  template <typename SceneFunc> std::unique_ptr<Scene> loadScene(SceneFunc scene) const {
-    return scene();
-  }
-  std::unique_ptr<Scene> loadScene(std::string path) const {}
-};
-
 /// @brief owns scene data and provides integrator initialization
 struct Scene {
-  Camera camera; ///< camera model
+  std::unique_ptr<Camera> camera; ///< camera model
 
   std::vector<Aggregate> aggregates; ///< collections of instances
   std::vector<Instance>  instances;  ///< transformed primitive
@@ -51,8 +37,20 @@ struct Scene {
   /// TODO: consider separation of area/infinite lights from ideal lights
 
 public:
-  Integrator     createIntegrator() const;
-  ReqPtr<Camera> getCamera() const { return &camera; }
+  ReqPtr<Camera> getCamera() const { return camera.get(); }
+};
+
+/// @brief loads a scene from a source
+class SceneLoader {
+public:
+  /// @brief loads a scene from function
+  /// @tparam SceneFunc function signature: std::unique_ptr<Scene> Func() {}
+  /// @param scene scene function to call
+  /// @return pointer to scene class
+  template <typename SceneFunc> std::unique_ptr<Scene> loadScene(SceneFunc scene) const {
+    return scene();
+  }
+  std::unique_ptr<Scene> loadScene(std::string path) const {}
 };
 
 } // namespace eos

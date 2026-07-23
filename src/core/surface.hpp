@@ -31,7 +31,9 @@ struct Surface {
 
   /// @brief creates a surface interaction from interaction direction and geometry interaction
   SurfaceInteraction interaction(const GeometryIntersection &gintr) const {
-    return {material->bxdf(gintr.uv), emission ? emission->Le(gintr.uv) : Radiance(0)};
+    /// TODO: fix interaction generation
+    // return {material->bxdf(gintr.uv), emission ? emission->Le(gintr.uv) : Radiance(0)};
+    return {BxDF(), Radiance(0)};
   }
 };
 

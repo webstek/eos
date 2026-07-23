@@ -17,7 +17,7 @@ template <typename T> struct Option {
   bool exists = false; ///< if val is set or not
 
 public:
-  Option() : val{}, exists(false) {} ///< value does not exist
+  Option() : exists(false) {} ///< value does not exist
 
   /// @brief forwarding constructor
   template <typename Args>
@@ -27,7 +27,7 @@ public:
 
   /// @brief pointer to stored value
   T *operator->() const {
-    assert(exists);
+    static_assert(exists);
     return &val;
   }
 };

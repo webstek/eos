@@ -22,7 +22,8 @@ namespace {
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  scene->camera    = Camera();
+  scene->camera =
+      std::make_unique<PerspectiveCamera>(Transform::I(), 0.05, R2(0.036, 0.024), 1.8);
   scene->media     = {};
   scene->geometry  = {ShapeGeometry(std::make_unique<Sphere>())};
   scene->materials = {Lambertian()};
@@ -31,7 +32,7 @@ std::unique_ptr<Scene> sceneFunction() {
       Surface(scene->materials.data(), nullptr))};
   scene->instances  = {Instance(scene->primitives.data(), Transform::I())};
 
-  scene->lights = {PointLight()};
+  // scene->lights = {PointLight()};
 
   return scene;
 }
@@ -51,8 +52,8 @@ void Eos::run() {
   }
 
   // render!
-  auto renderer = renderer_loader.load(config.parallel);
-  renderer->render(scene.get(), film);
+  const Renderer renderer = {&film, scene.get()};
+  renderer.render();
 
   // post-process and write
   film.write(config.image.path);

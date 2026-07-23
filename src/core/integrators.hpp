@@ -10,6 +10,7 @@
 #include "base/transport.hpp"
 #include "core/aggregate.hpp"
 #include "core/lights.hpp"
+#include "core/scene.hpp"
 
 #include <vector>
 
@@ -17,11 +18,15 @@ namespace eos {
 
 /// @brief Integrator base class
 class Integrator {
-  const Aggregate   &aggregate;       ///< scene aggregate
-  std::vector<Light> lights;          ///< ideal and area lights
-  std::vector<Light> infinite_lights; ///< environment and directional lights
+  ReqPtr<Aggregate>          aggregate;       ///< scene aggregate
+  std::vector<ReqPtr<Light>> lights;          ///< ideal and area lights
+  std::vector<ReqPtr<Light>> infinite_lights; ///< environment and directional lights
 
 public:
+  Integrator(ReqPtr<Scene> scene) : aggregate(scene->aggregates[0]) {
+    /// TODO: set view of scene lights in integrator
+  }
+
   /// @brief integrates differential irradiance along a ray
   virtual Radiance Li(const Ray &ray) const = 0;
 };

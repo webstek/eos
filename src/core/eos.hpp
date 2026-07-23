@@ -20,17 +20,15 @@ namespace eos {
 
 /// @brief options for Eos renderer
 struct EosConfig {
-  FilmConfig        image;    ///< image options
-  SceneConfig       scene;    ///< scene loading options
-  ParallelismConfig parallel; ///< parallelism options
+  FilmConfig  image; ///< image options
+  SceneConfig scene; ///< scene loading options
 };
 
 /// @brief class that manages resources while rendering
 class Eos {
-  EosConfig      config;          ///< eos config
-  Film           film;            ///< final image buffer
-  SceneLoader    scene_loader;    ///< loads scene from file or function
-  RendererLoader renderer_loader; ///< manages image rendering
+  EosConfig   config;       ///< eos config
+  Film        film;         ///< final image buffer
+  SceneLoader scene_loader; ///< loads scene from file or function
 
 public:
   Eos(const EosConfig &cfg) : config(cfg), film(cfg.image) {}

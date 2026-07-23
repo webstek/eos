@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.3
-/// @date 2026 July 6
+/// @version 0.4
+/// @date 2026-07-23
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -47,7 +47,7 @@ struct Transform {
   template <typename T> T inverse(const T &obj) const { return obj.transformInverse(*this); }
 
   /// @section transform Factories
-  constexpr static Transform I() {
+  constexpr static Transform const I() {
     return {R3(1, 0, 0), R3(0, 1, 0), R3(0, 0, 1), R3(0, 0, 0), R3(1, 0, 0), R3(0, 1, 0),
         R3(0, 0, 1), R3(0, 0, 0)};
   }

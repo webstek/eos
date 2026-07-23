@@ -15,9 +15,9 @@
 namespace eos {
 
 template <typename T> struct Buffer2 {
-  u32                w;    ///< width
-  u32                h;    ///< height
-  std::unique_ptr<T> data; ///< buffer contents
+  u32                  w;    ///< width
+  u32                  h;    ///< height
+  std::unique_ptr<T[]> data; ///< buffer contents
 
   /// @brief constructs width by height buffer
   Buffer2(u32 width, u32 height) : w(width), h(height) { data = std::make_unique<T[]>(w * h); }

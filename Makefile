@@ -1,6 +1,6 @@
-# file: MAKEFILE
-# version: 0.1
-# date: 2026-07-09
+# file: Makefile
+# version: 0.2
+# date: 2026-07-23
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -14,12 +14,15 @@ CORE := $(wildcard ./src/core/*.cpp)
 INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3
 DBGFLAGS := -g -Wall
-CFLAGS := $(OPTFLAGS)
+OMPFLAGS := -fopenmp -DEOS_OMP
+OMP := 1
+BASEFLAGS := $(OPTFLAGS)
+CFLAGS = $(BASEFLAGS) $(if $(filter 1,$(OMP)),$(OMPFLAGS))
 
 # ** Phony targets *****************************************************************************
 all: bin eos
 
-.PHONY: all clean bin debug
+.PHONY: all clean bin debug noomp
 
 clean: 
 	@rm -rf $(BUILD) $(BIN)
@@ -29,7 +32,11 @@ bin:
 	@mkdir -p $(BUILD)
 
 debug:
-	@$(eval CFLAGS := $(DBGFLAGS))
+	@$(eval BASEFLAGS := $(DBGFLAGS))
+	@:
+
+noomp:
+	@$(eval OMP := 0)
 	@:
 
 # ** Build targets *****************************************************************************

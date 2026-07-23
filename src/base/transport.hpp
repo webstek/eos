@@ -14,7 +14,8 @@ namespace eos {
 struct Radiance {
   RGBf val;
 
-  Radiance(R1 s) : val(s) {}
+  Radiance() = default;      ///< don't initialize
+  Radiance(R1 s) : val(s) {} ///< init to single value
 };
 
 } // namespace eos

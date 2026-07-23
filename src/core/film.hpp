@@ -25,6 +25,15 @@ struct FilmConfig {
   std::string path;   ///< output image path
 };
 
+/// @brief film sub-region
+/// @note film tiles are expected to have bounds within a film's dimensions
+class FilmTile {
+public:
+  Buffer2<RGBf> px;   ///< pixel data
+  u32           spp;  ///< maximum samples per pixel
+  N2            base; ///< top-left of tile in pixel-space
+};
+
 /// @brief manages image buffer and post-processing
 class Film {
 public:
@@ -37,6 +46,8 @@ public:
 
   /// @brief splat contribution v onto the image plane
   constexpr void splat(u32 x, u32 y, const RGBf &v) { px[y][x] += v; }
+  /// @brief splat tile into image plane
+  void           splatTile(const FilmTile &tile);
   /// @brief apply post-processing to the film
   constexpr void postProcess() {
     toneMap();

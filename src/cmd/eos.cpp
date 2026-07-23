@@ -14,21 +14,17 @@ int main(int argc, char *argv[]) {
   eos::EosConfig config;
 
   // image options
-  eos::u32 spp = 1;
-  eos::u32 width = 600;
-  eos::u32 height = 300;
-  eos::u32 tiling = 8;
+  eos::u32    spp      = 1;
+  eos::u32    width    = 600;
+  eos::u32    height   = 300;
+  eos::u32    tiling   = 8;
   std::string out_path = "./img/image.png";
-  config.image = { spp, width, height, tiling, out_path };
+  config.image         = {spp, width, height, tiling, out_path};
 
   // scene options
   eos::SceneLoadMode scene_mode = eos::SceneLoadMode::FUNCTION;
-  std::string in_path = "";
-  config.scene = { scene_mode, in_path };
-
-  // parallelism options
-  eos::ParallelismMode parallelism_mode;
-  config.parallel = { parallelism_mode };
+  std::string        in_path    = "";
+  config.scene                  = {scene_mode, in_path};
 
   // eos app
   eos::Eos eos = eos::Eos(config);

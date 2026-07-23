@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file rng.hpp
-/// @version 0.1
-/// @date 2026 July 4
+/// @version 0.2
+/// @date 2026-07-23
 /// @author Kyle Webster
 /// @brief Random number generation
 // ********************************
@@ -10,6 +10,19 @@
 #include "base/numeric.hpp"
 
 namespace eos {
+
+/// @brief Hashes x by mixing its bits
+/// @details
+/// Credit to David Stafford's "Twiddling the Bits" blog post
+/// https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html
+constexpr u64 mixbits(u64 x) {
+  x ^= (x >> 30);
+  x *= 0xbf58476d1ce4e5b9uL;
+  x ^= (x >> 27);
+  x *= 0x94d049bb133111ebuL;
+  x ^= (x >> 31);
+  return x;
+}
 
 /// @brief Permuted Congruential Generator
 /// @details
@@ -44,18 +57,5 @@ private:
     uinteger();
   }
 };
-
-/// @brief Hashes x by mixing its bits
-/// @details
-/// Credit to David Stafford's "Twiddling the Bits" blog post
-/// https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html
-constexpr u64 mixbits(u64 x) {
-  x ^= (x >> 30);
-  x *= 0xbf58476d1ce4e5b9uL;
-  x ^= (x >> 27);
-  x *= 0x94d049bb133111ebuL;
-  x ^= (x >> 31);
-  return x;
-}
 
 } // namespace eos

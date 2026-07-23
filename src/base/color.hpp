@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file color.hpp
 /// @version 0.3
-/// @date 2026 July 10
+/// @date 2026-07-23
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
@@ -20,7 +20,8 @@ namespace eos {
 struct RGBf {
   R3 rgb; ///< rgb values
 
-  RGBf(R1 s) : rgb(s) {} //< construct from R1 - rgb all the same
+  RGBf() = default;      ///< init with garbage values
+  RGBf(R1 s) : rgb(s) {} ///< construct from R1 - rgb all the same
   RGBf(R3 c) : rgb(c) {} ///< construct from R3
 
   /// @section operators

@@ -1,20 +1,21 @@
 // *********************************************************************************************
 /// @file parallelism.hpp
-/// @version 0.3
+/// @version 0.4
 /// @date 2026 July 21
 /// @author Kyle Webster
-/// @brief Parallel tools
-// **********************
+/// @brief Parallelism tools
+// *************************
 #pragma once
 
-namespace eos {
+/// @section Parallelism compiler defines
+/// @details
+/// * EOS_MPI - indicates MPI should be used
+/// * EOS_OMP - indicates OpenMP should be used
 
-/// @brief Level of parallelism flag
-enum ParallelismMode { SEQUENTIAL, MULTITHREADED, MESSAGEPASSING };
+#if defined(EOS_MPI)
+#include <mpi.h>
+#endif
 
-/// @brief parallelism configuration
-struct ParallelismConfig {
-  ParallelismMode mode; ///< renderer compute mode
-};
-
-} // namespace eos
+#if defined(EOS_OMP)
+#include <omp.h>
+#endif
