@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.2
-/// @date 2026 July 23
+/// @version 0.3
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -18,7 +18,7 @@ namespace eos {
 /// f(x,y)dxdy = f(r,p)drdp -> f(r,p) -> r/pi
 /// f(r) = 2r, f(p) = 1/2pi -> F(r) = r^2, F(p) = p/2pi
 /// r ~ sqrt(u), phi ~ 2pi*u
-R2 sampleDiskUniform(R2 U) {
+inline R2 sampleDiskUniform(R2 U) {
   const R1 phi = TWO_PI * U.x;
   const R1 r   = sqrt(U.y);
   return {r * cos(phi), r * sin(phi)};

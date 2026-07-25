@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.2
-/// @date 2026 July 20
+/// @version 0.3
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -27,12 +27,12 @@ void Renderer::renderMonolithic() const {
 
 void Renderer::renderMPI() const {
   /// TODO: MPI rendering
-  static_assert(false, "MPI rendering not implemented");
+  throw;
 }
 
 void Renderer::renderTile(const N2 &px, const N2 &dim) const {
   /// TODO: tile rendering
-  static_assert(false, "Tile rendring not implemented");
+  throw;
 }
 
 Radiance const Renderer::lightFieldStratumSample(const N2 &idx, R4Sampler &rng) const {
@@ -44,7 +44,7 @@ Radiance const Renderer::lightFieldStratumSample(const N2 &idx, R4Sampler &rng) 
   const CameraSampleCtx cs_ctx = {uv_film, U_lens};
 
   // integrate camera ray
-  const Ray w_ray = scene->camera.generateRay(cs_ctx);
+  const Ray w_ray = scene->camera->generateRay(cs_ctx);
   return integrator->Li(w_ray);
 }
 

@@ -1,13 +1,13 @@
 // *********************************************************************************************
 /// @file scene.hpp
-/// @version 0.2
-/// @date 2026 July 10
+/// @version 0.3
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Scene definition
 // ************************
 #pragma once
 
-#include "core/aggregate.hpp"
+#include "core/aggregates.hpp"
 #include "core/cameras.hpp"
 
 #include <vector>
@@ -27,13 +27,13 @@ struct SceneConfig {
 struct Scene {
   std::unique_ptr<Camera> camera; ///< camera model
 
-  std::vector<Aggregate> aggregates; ///< collections of instances
-  std::vector<Instance>  instances;  ///< transformed primitive
-  std::vector<Primitive> primitives; ///< Geometry + medium boundary + [surface]
-  std::vector<Geometry>  geometry;   ///< shapes | meshes
-  std::vector<Medium>    media;      ///< medium properties
-  std::vector<Material>  materials;  ///< surface properties
-  std::vector<Light>     lights;     ///< light sources
+  std::vector<std::unique_ptr<Aggregate>> aggregates; ///< collections of instances
+  std::vector<Instance>                   instances;  ///< transformed primitive
+  std::vector<Primitive>                  primitives; ///< geometry+medium boundary+[surface]
+  std::vector<std::unique_ptr<Geometry>>  geometry;   ///< shapes | meshes
+  std::vector<std::unique_ptr<Medium>>    media;      ///< medium properties
+  std::vector<std::unique_ptr<Material>>  materials;  ///< surface properties
+  std::vector<std::unique_ptr<Light>>     lights;     ///< light sources
   /// TODO: consider separation of area/infinite lights from ideal lights
 
 public:
@@ -50,7 +50,7 @@ public:
   template <typename SceneFunc> std::unique_ptr<Scene> loadScene(SceneFunc scene) const {
     return scene();
   }
-  std::unique_ptr<Scene> loadScene(std::string path) const {}
+  std::unique_ptr<Scene> loadScene(std::string path) const { return std::make_unique<Scene>(); }
 };
 
 } // namespace eos

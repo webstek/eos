@@ -1,14 +1,14 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.3
-/// @date 2026-07-23
+/// @version 0.4
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
 #pragma once
 
+#include <cmath>
 #include <cstdint>
-#include <math.h>
 
 namespace eos {
 
@@ -38,11 +38,11 @@ constexpr R1 TWO_PI = 2.0 * PI;
 constexpr R1 PI_2   = 0.5 * PI;
 
 /// @subsection function wrappers
-[[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return __sqrtf32(x); }
-[[nodiscard]] constexpr R1 cos(R1 u) noexcept { return __cosf32(u); }
-[[nodiscard]] constexpr R1 acos(R1 u) noexcept { return __acosf32(u); }
-[[nodiscard]] constexpr R1 sin(R1 u) noexcept { return __sinf32(u); }
-[[nodiscard]] constexpr R1 asin(R1 u) noexcept { return __asinf32(u); }
+[[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }
+[[nodiscard]] constexpr R1 cos(R1 u) noexcept { return std::cosf(u); }
+[[nodiscard]] constexpr R1 acos(R1 u) noexcept { return std::acosf(u); }
+[[nodiscard]] constexpr R1 sin(R1 u) noexcept { return std::sinf(u); }
+[[nodiscard]] constexpr R1 asin(R1 u) noexcept { return std::asinf(u); }
 
 // *********************************************************************************************
 /// @section 2-dimensional numbers

@@ -1,14 +1,17 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.2
-/// @date 2026 July 6
+/// @version 0.3
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
 #pragma once
 
+#include "base/transform.hpp"
 #include "core/shapes.hpp"
 #include "interface/intersectable.h"
+
+#include <memory>
 
 namespace eos {
 
@@ -33,7 +36,10 @@ struct GeometryIntersection {
 };
 
 /// @brief Geometry interface
-class Geometry : public Intersectable<GeometryIntersection> {};
+class Geometry : public Intersectable<GeometryIntersection> {
+public:
+  virtual ~Geometry() = default;
+};
 
 /// @brief simple geometry composed of a single shape
 class ShapeGeometry : public Geometry {
@@ -42,9 +48,11 @@ class ShapeGeometry : public Geometry {
 public:
   ShapeGeometry(std::unique_ptr<Shape> shape) : shape(std::move(shape)) {}
 
-  inline Bounds                bounds() const override { return shape->bounds(); }
+  inline Bounds bounds() const override { return shape->bounds(); }
+  inline bool   intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override {
+    return shape->intersectBool(ray, t_min, t_max);
+  };
   Option<GeometryIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
-  bool                         intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
 };
 
 /// @brief mesh geometry

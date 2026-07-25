@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file intersectable.h
-/// @version 0.3
-/// @date 2026 July 21
+/// @version 0.4
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Intersection interface
 // ******************************
@@ -16,12 +16,12 @@ namespace eos {
 /// @brief General interface for intersectable classes
 template <typename HitInfo> struct Intersectable {
   /// @brief bounds of the intersectable
-  virtual Bounds          bounds() const = 0;
+  virtual Bounds bounds() const = 0;
+  /// @brief true if ray intersects at any point
+  virtual bool   intersectBool(const Ray &ray, R1 t_min = R1_EPS, R1 t_max = R1_SUP) const = 0;
   /// @brief closest intersection returned in HitInfo type
   virtual Option<HitInfo> intersect(
       const Ray &ray, R1 t_min = R1_EPS, R1 t_max = R1_SUP) const = 0;
-  /// @brief true if ray intersects at any point
-  virtual bool intersectBool(const Ray &ray, R1 t_min = R1_EPS, R1 t_max = R1_SUP) const = 0;
 };
 
 } // namespace eos

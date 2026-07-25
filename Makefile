@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.2
-# date: 2026-07-23
+# version: 0.3
+# date: 2026-07-25
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -11,6 +11,7 @@ BIN := ./bin
 CMD := ./src/cmd
 BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
+LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3
 DBGFLAGS := -g -Wall
@@ -22,7 +23,9 @@ CFLAGS = $(BASEFLAGS) $(if $(filter 1,$(OMP)),$(OMPFLAGS))
 # ** Phony targets *****************************************************************************
 all: bin eos
 
-.PHONY: all clean bin debug noomp
+.PHONY: all dbg clean bin debug noomp
+
+dbg: bin debug eos
 
 clean: 
 	@rm -rf $(BUILD) $(BIN)
@@ -40,11 +43,15 @@ noomp:
 	@:
 
 # ** Build targets *****************************************************************************
-EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE)
-EOS_OBJ = $(patsubst ./src/%.cpp, $(BUILD)/%.o, $(EOS_SRC))
+EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(LIB)
+EOS_OBJ = $(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
 eos: bin $(EOS_OBJ)
 	$(CXX) $(STD) $(CFLAGS) $(EOS_OBJ) -o $(BIN)/eos
 
 $(BUILD)/%.o: ./src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) -c $< -o $@
+
+$(BUILD)/lib/%.o: ./lib/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) -c $< -o $@

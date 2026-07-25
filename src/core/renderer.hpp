@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.3
-/// @date 2026 July 22
+/// @version 0.4
+/// @date 2026-07-24
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
@@ -15,17 +15,19 @@
 #include "core/numsamplers.hpp"
 #include "core/scene.hpp"
 
+#include <memory>
+
 namespace eos {
 
 /// @brief controls sampling across
 class Renderer {
-  Film                       *film;       ///< film to splat samples to
-  ReqPtr<Scene>               scene;      ///< view of scene to render
-  std::unique_ptr<Integrator> integrator; ///< integrator for rendering
+  Film              *film;       ///< film to splat samples to
+  ReqPtr<Scene>      scene;      ///< view of scene to render
+  ReqPtr<Integrator> integrator; ///< integrator for rendering
 
 public:
-  Renderer(Film *film, ReqPtr<Scene> scene)
-      : film(film), scene(scene), integrator(std::make_unique<Integrator>(scene)) {}
+  Renderer(Film *film, ReqPtr<Scene> scene, ReqPtr<Integrator> integrator)
+      : film(film), scene(scene), integrator(integrator) {}
 
   /// @brief rendering dispatch to single machine or using mpi
   inline void render() const {

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.2
-/// @date 2026 July 19
+/// @version 0.3
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -13,25 +13,25 @@ namespace eos {
 namespace {
 
 /// @section scene function includes
-#include "core/aggregate.hpp"
+#include "core/aggregates.hpp"
 #include "core/cameras.hpp"
 #include "core/lights.hpp"
 
 /// @brief scene definition in function rather than file
-/// TODO: use scene function as to-do list for implementation
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   scene->camera =
       std::make_unique<PerspectiveCamera>(Transform::I(), 0.05, R2(0.036, 0.024), 1.8);
-  scene->media     = {};
-  scene->geometry  = {ShapeGeometry(std::make_unique<Sphere>())};
-  scene->materials = {Lambertian()};
+  // scene->media     = {};
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  scene->materials.emplace_back(std::make_unique<Lambertian>());
 
-  scene->primitives = {Primitive(scene->geometry.data(), MediumBoundary(nullptr, nullptr),
-      Surface(scene->materials.data(), nullptr))};
-  scene->instances  = {Instance(scene->primitives.data(), Transform::I())};
-
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
+      Surface(scene->materials[0].get(), nullptr));
+  scene->instances.emplace_back(&scene->primitives[0], Transform::I());
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(
+      std::initializer_list<ReqPtr<Instance>>{&scene->instances[0]}));
   // scene->lights = {PointLight()};
 
   return scene;
@@ -41,6 +41,7 @@ std::unique_ptr<Scene> sceneFunction() {
 
 void Eos::run() {
   // load scene
+  /// TODO: refactor SceneLoader into scene config .load(...) member function
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
@@ -52,7 +53,8 @@ void Eos::run() {
   }
 
   // render!
-  const Renderer renderer = {&film, scene.get()};
+  const auto     integrator = config.integrator.instantiate(scene.get());
+  const Renderer renderer   = {&film, scene.get(), integrator.get()};
   renderer.render();
 
   // post-process and write

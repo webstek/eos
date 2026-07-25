@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.hpp
-/// @version 0.3
-/// @date 2026 July 19
+/// @version 0.4
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Eos class definition
 // ****************************
@@ -20,8 +20,9 @@ namespace eos {
 
 /// @brief options for Eos renderer
 struct EosConfig {
-  FilmConfig  image; ///< image options
-  SceneConfig scene; ///< scene loading options
+  FilmConfig       image;      ///< image options
+  SceneConfig      scene;      ///< scene loading options
+  IntegratorConfig integrator; ///< integrator options
 };
 
 /// @brief class that manages resources while rendering

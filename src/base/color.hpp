@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file color.hpp
-/// @version 0.3
-/// @date 2026-07-23
+/// @version 0.4
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
@@ -43,6 +43,6 @@ struct RGB24 {
 /// @section Utility funtions
 
 /// @brief Gamma correction
-RGBf LinRGB2GammaRGB(const RGBf &c) { return c.rgb ^ (1.f / 2.2f); }
+inline RGBf LinRGB2GammaRGB(const RGBf &c) { return c.rgb ^ (1.f / 2.2f); }
 
 } // namespace eos

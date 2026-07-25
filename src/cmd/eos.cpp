@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.4
-/// @date 2026 July 19
+/// @version 0.5
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -25,6 +25,11 @@ int main(int argc, char *argv[]) {
   eos::SceneLoadMode scene_mode = eos::SceneLoadMode::FUNCTION;
   std::string        in_path    = "";
   config.scene                  = {scene_mode, in_path};
+
+  // integrator options
+  eos::IntegratorType integrator_type  = eos::IntegratorType::DIRECT_ILLUM;
+  eos::u32            max_interactions = 1;
+  config.integrator                    = {integrator_type, max_interactions};
 
   // eos app
   eos::Eos eos = eos::Eos(config);

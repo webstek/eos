@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.1
-/// @date 2026 July 10
+/// @version 0.2
+/// @date 2026-07-25
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -27,6 +27,8 @@ class Camera {
 protected:
   Transform transform; ///< forward transform gives camera to world space
 public:
+  virtual ~Camera() = default;
+
   constexpr virtual Ray generateRay(const CameraSampleCtx &ctx) const = 0;
 };
 
