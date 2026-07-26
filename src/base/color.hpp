@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file color.hpp
-/// @version 0.4
-/// @date 2026-07-25
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
@@ -26,13 +26,14 @@ struct RGBf {
 
   /// @section operators
   void operator+=(const RGBf &c) { rgb += c.rgb; }
+  void operator/=(f32 d) { rgb /= d; }
 };
 
 /// @brief 24-bit RGB
 struct RGB24 {
   Vector3<u8> rgb;
   RGB24(const RGBf &c) {
-    const R3 out = max(R3(0), min(R3(255), c.rgb));
+    const R3 out = max(R3(0), min(R3(255), c.rgb * 255.f));
     rgb.x        = static_cast<u8>(out.x);
     rgb.y        = static_cast<u8>(out.y);
     rgb.z        = static_cast<u8>(out.z);

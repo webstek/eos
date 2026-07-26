@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file intersectable.h
-/// @version 0.4
-/// @date 2026-07-25
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Intersection interface
 // ******************************
@@ -15,6 +15,8 @@ namespace eos {
 
 /// @brief General interface for intersectable classes
 template <typename HitInfo> struct Intersectable {
+  virtual ~Intersectable() = default;
+
   /// @brief bounds of the intersectable
   virtual Bounds bounds() const = 0;
   /// @brief true if ray intersects at any point

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.3
-/// @date 2026-07-25
+/// @version 0.4
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -16,6 +16,8 @@ namespace {
 #include "core/aggregates.hpp"
 #include "core/cameras.hpp"
 #include "core/lights.hpp"
+
+#include <filesystem>
 
 /// @brief scene definition in function rather than file
 std::unique_ptr<Scene> sceneFunction() {
@@ -41,7 +43,6 @@ std::unique_ptr<Scene> sceneFunction() {
 
 void Eos::run() {
   // load scene
-  /// TODO: refactor SceneLoader into scene config .load(...) member function
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
@@ -58,7 +59,10 @@ void Eos::run() {
   renderer.render();
 
   // post-process and write
-  film.write(config.image.path);
+  const auto p = config.film.path;
+  film.write(p);
+  film.postProcess();
+  film.write(p.parent_path() / (p.stem().string() + "-post.png"));
 }
 
 } // namespace eos

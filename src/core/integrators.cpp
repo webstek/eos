@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.1
-/// @date 2026-06-24
+/// @version 0.2
+/// @date 2026-06-26
 /// @author Kyle Webster
 /// @brief Integrator implementations
 // **********************************
@@ -21,6 +21,6 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
   }
 }
 
-Radiance DIIntegrator::Li(const Ray &ray) const { return Radiance(0); }
+Radiance DIIntegrator::Li(const Ray &ray) const { return Radiance({0.0, 0.4, 0.8}); }
 
 } // namespace eos

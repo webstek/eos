@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.3
-/// @date 2026-07-25
+/// @version 0.4
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -16,13 +16,14 @@ void Renderer::renderMonolithic() const {
 #endif
   for (u32 y = 0; y < film->px.h; y++) {
     for (u32 x = 0; x < film->px.w; x++) {
-      R4Sampler rng(y * film->px.w + x);
-      for (u32 i = 0; i < film->spp; i++) {
-        const Radiance L = lightFieldStratumSample({x, y}, rng);
+      R4Sampler cam_rng(y * film->px.w + x);
+      for (u32 i = 0; i < film->max_spp; i++) {
+        const Radiance L = lightFieldStratumSample({x, y}, cam_rng);
         film->splat(x, y, L.val);
       }
     }
   }
+  film->normalize();
 }
 
 void Renderer::renderMPI() const {
@@ -30,9 +31,16 @@ void Renderer::renderMPI() const {
   throw;
 }
 
-void Renderer::renderTile(const N2 &px, const N2 &dim) const {
-  /// TODO: tile rendering
-  throw;
+void Renderer::renderTile(FilmTile *tile, const N2 &px, const N2 &dim) const {
+  for (u32 j = 0; j < dim.y; j++) {
+    for (u32 i = 0; i < dim.x; i++) {
+      R4Sampler cam_rng(j * film->px.w + i);
+      for (u32 k = 0; k < tile->max_spp; k++) {
+        const Radiance L = lightFieldStratumSample({px.x + i, px.y + j}, cam_rng);
+        tile->splat(i, j, L.val);
+      }
+    }
+  }
 }
 
 Radiance const Renderer::lightFieldStratumSample(const N2 &idx, R4Sampler &rng) const {

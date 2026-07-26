@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.4
-/// @date 2026-07-24
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
@@ -39,9 +39,10 @@ public:
   }
 
 private:
-  void renderMonolithic() const;                      ///< render on a single machine
-  void renderMPI() const;                             ///< render using mpi
-  void renderTile(const N2 &px, const N2 &dim) const; ///< renders a tile of the image
+  void renderMonolithic() const; ///< render on a single machine
+  void renderMPI() const;        ///< render using mpi
+  void renderTile(
+      FilmTile *tile, const N2 &px, const N2 &dim) const; ///< renders a tile of the image
 
   /// @brief returns the value of a light field sample within the strata index
   Radiance const lightFieldStratumSample(const N2 &idx, R4Sampler &rng) const;

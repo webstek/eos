@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.4
-/// @date 2026-07-25
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -119,6 +119,11 @@ template <typename T> struct Vector3 {
   }
   constexpr friend Vector3 operator*(T s, const Vector3 &v) { return v * s; }
   constexpr friend Vector3 operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
+  constexpr void           operator/=(T d) {
+    x /= d;
+    y /= d;
+    z /= d;
+  }
 
   /// @section member functions
   constexpr T    normSquared() const { return (*this) % (*this); }

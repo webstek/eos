@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.hpp
-/// @version 0.4
-/// @date 2026-07-25
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Eos class definition
 // ****************************
@@ -20,7 +20,7 @@ namespace eos {
 
 /// @brief options for Eos renderer
 struct EosConfig {
-  FilmConfig       image;      ///< image options
+  FilmConfig       film;       ///< image/film options
   SceneConfig      scene;      ///< scene loading options
   IntegratorConfig integrator; ///< integrator options
 };
@@ -32,7 +32,7 @@ class Eos {
   SceneLoader scene_loader; ///< loads scene from file or function
 
 public:
-  Eos(const EosConfig &cfg) : config(cfg), film(cfg.image) {}
+  Eos(const EosConfig &cfg) : config(cfg), film(cfg.film) {}
   void run();
 };
 
