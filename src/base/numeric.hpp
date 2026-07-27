@@ -117,6 +117,7 @@ template <typename T> struct Vector3 {
     T d = T(1) / s;
     return {x * d, y * d, z * d};
   }
+  constexpr Vector3        operator-() const { return {-x, -y, -z}; }
   constexpr friend Vector3 operator*(T s, const Vector3 &v) { return v * s; }
   constexpr friend Vector3 operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
   constexpr void           operator/=(T d) {

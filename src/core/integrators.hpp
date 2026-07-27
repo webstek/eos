@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.3
-/// @date 2026-06-24
+/// @version 0.4
+/// @date 2026-06-26
 /// @author Kyle Webster
 /// @brief Integrator definitions
 // ******************************
@@ -13,6 +13,7 @@
 #include "core/lights.hpp"
 #include "core/scene.hpp"
 
+#include <cassert>
 #include <memory>
 #include <vector>
 
@@ -37,6 +38,7 @@ struct IntegratorConfig {
 
 /// @brief integrator base class
 class Integrator {
+protected:
   ReqPtr<Aggregate>          aggregate;       ///< scene aggregate
   std::vector<ReqPtr<Light>> lights;          ///< ideal and area lights
   std::vector<ReqPtr<Light>> infinite_lights; ///< environment and directional lights
@@ -44,7 +46,11 @@ class Integrator {
 public:
   virtual ~Integrator() = default;
   Integrator(ReqPtr<Scene> scene) : aggregate(scene->aggregates[0].get()) {
-    /// TODO: set view of scene lights in integrator
+    if (scene->lights.empty()) { assert(false && "No lights in scene"); }
+    for (const auto &light : scene->lights) {
+      lights.push_back(light.get());
+      if (light->isInfiniteLight()) { infinite_lights.push_back(light.get()); }
+    }
   }
 
   /// @brief integrates differential irradiance along a ray
@@ -54,7 +60,7 @@ public:
 /// @brief direct illumination integration only
 class DIIntegrator : public Integrator {
 public:
-  DIIntegrator(ReqPtr<Scene> scene) : Integrator(scene) {}
+  using Integrator::Integrator;
   Radiance Li(const Ray &ray) const override;
 };
 

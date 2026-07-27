@@ -21,6 +21,24 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
   }
 }
 
-Radiance DIIntegrator::Li(const Ray &ray) const { return Radiance({0.0, 0.4, 0.8}); }
+Radiance DIIntegrator::Li(const Ray &ray) const {
+  Radiance L = 0;
+
+  const auto intr = aggregate->intersect(ray);
+  if (!intr) { // misses scene, apply infinite lights
+    for (auto inf_light : infinite_lights) { L += inf_light->Le(ray); }
+    return L;
+  }
+
+  // DI does not support elements without surfaces
+  if (!intr->surf) { assert(false && "Primitives must have surfaces for DI"); }
+
+  const LightSampleCtx ls_ctx = {intr->gintr.p};
+  for (auto light : lights) {
+    /// TODO: light DI sampling, material->bxdf, bxdf implementations
+  }
+
+  return L;
+}
 
 } // namespace eos

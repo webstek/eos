@@ -23,10 +23,9 @@ struct SceneConfig {
   std::string   path; ///< path to scene to load
 };
 
-/// @brief owns scene data and provides integrator initialization
+/// @brief owns scene data
 struct Scene {
-  std::unique_ptr<Camera> camera; ///< camera model
-
+  std::unique_ptr<Camera>                 camera;     ///< camera model
   std::vector<std::unique_ptr<Aggregate>> aggregates; ///< collections of instances
   std::vector<Instance>                   instances;  ///< transformed primitive
   std::vector<Primitive>                  primitives; ///< geometry+medium boundary+[surface]
@@ -34,9 +33,7 @@ struct Scene {
   std::vector<std::unique_ptr<Medium>>    media;      ///< medium properties
   std::vector<std::unique_ptr<Material>>  materials;  ///< surface properties
   std::vector<std::unique_ptr<Light>>     lights;     ///< light sources
-  /// TODO: consider separation of area/infinite lights from ideal lights
 
-public:
   ReqPtr<Camera> getCamera() const { return camera.get(); }
 };
 

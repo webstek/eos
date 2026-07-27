@@ -26,7 +26,8 @@ public:
   Option() : null(), exists(false) {} ///< value does not exist
 
   /// @brief forwarding constructor
-  template <typename Args> Option(Args &&args) : val(std::forward<Args>(args)), exists(true) {}
+  template <typename... Args>
+  Option(Args &&...args) : val(std::forward<Args>(args)...), exists(true) {}
 
   explicit operator bool() const { return exists; } ///< value exists or not
 

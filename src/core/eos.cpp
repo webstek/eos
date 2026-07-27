@@ -23,8 +23,8 @@ namespace {
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  scene->camera =
-      std::make_unique<PerspectiveCamera>(Transform::I(), 0.05, R2(0.036, 0.024), 1.8);
+  scene->camera = std::make_unique<PerspectiveCamera>(
+      rotate({1, 0, 0}, -PI_2), 0.05, R2(0.036, 0.024), 1.8);
   // scene->media     = {};
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->materials.emplace_back(std::make_unique<Lambertian>());
@@ -34,7 +34,7 @@ std::unique_ptr<Scene> sceneFunction() {
   scene->instances.emplace_back(&scene->primitives[0], Transform::I());
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(
       std::initializer_list<ReqPtr<Instance>>{&scene->instances[0]}));
-  // scene->lights = {PointLight()};
+  scene->lights = {std::make_unique<PointLight>(Pnt3(0, -1, 3), Radiance(5))};
 
   return scene;
 }

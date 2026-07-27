@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.4
-/// @date 2026-07-23
+/// @version 0.5
+/// @date 2026-07-26
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -52,5 +52,35 @@ struct Transform {
         R3(0, 0, 1), R3(0, 0, 0)};
   }
 };
+
+// *********************************************************************************************
+/// @section transform utility functions
+
+/// @brief translation composition
+inline Transform translate(const Transform &T, const R3 &o) {
+  return {T.x, T.y, T.z, T.p + o, T.u, T.v, T.w, T.q - R3(-T.u % o, -T.v % o, -T.w % o)};
+}
+inline Transform translate(const R3 &o) { return translate(Transform::I(), o); }
+
+/// @brief scaling composition
+inline Transform scale(const Transform &T, const R3 &s) {
+  return {s * T.x, s * T.y, s * T.z, s * T.p, T.u / s, T.v / s, T.w / s, T.q};
+}
+inline Transform scale(const R3 &s) { return scale(Transform::I(), s); }
+
+/// @brief rotation composition
+inline Transform rotate(const Transform &T, const R3 k, const R1 phi) {
+  const R1 c  = cos(phi);
+  const R1 s  = sin(phi);
+  const R3 p  = (1 - c) * k;
+  const R3 r0 = {c + p.x * k.x, p.x * k.y - s * k.z, p.x * k.z + s * k.y};
+  const R3 r1 = {p.y * k.x + s * k.z, c + p.y * k.y, p.y * k.z - s * k.x};
+  const R3 r2 = {p.z * k.x - s * k.y, p.z * k.y + s * k.x, c + p.z * k.z};
+  return {R3(r0 % T.x, r1 % T.x, r2 % T.x), R3(r0 % T.y, r1 % T.y, r2 % T.y),
+      R3(r0 % T.z, r1 % T.z, r2 % T.z), R3(r0 % T.p, r1 % T.p, r2 % T.p),
+      R3(T.u % r0, T.u % r1, T.v % r2), R3(T.v % r0, T.v % r1, T.v % r2),
+      R3(T.w % r0, T.w % r1, T.w % r2), T.q};
+}
+inline Transform rotate(const R3 k, const R1 phi) { return rotate(Transform::I(), k, phi); }
 
 } // namespace eos
