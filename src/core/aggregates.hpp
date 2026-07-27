@@ -7,7 +7,7 @@
 // *****************************
 #pragma once
 
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 #include "core/instance.hpp"
 #include "core/primitive.hpp"
 #include "interface/intersectable.h"

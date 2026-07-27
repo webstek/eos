@@ -7,7 +7,7 @@
 // ****************************************
 #pragma once
 
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 
 namespace eos {
 

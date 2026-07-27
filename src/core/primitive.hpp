@@ -7,7 +7,7 @@
 // *****************************
 #pragma once
 
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 #include "core/geometry.hpp"
 #include "core/media.hpp"
 #include "core/surface.hpp"
@@ -39,16 +39,16 @@ public:
       : geom(g), media(mb), surf(s) {}
 
   /// @brief gets the primitive's bounds
-  Bounds                       bounds() const { return geom->bounds(); }
+  inline Bounds                       bounds() const { return geom->bounds(); }
   /// @brief closest intersection of a primitive
-  Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     auto gintr = geom->intersect(ray, t_min, t_max);
     if (!gintr) return {};
     if (!surf) return PrimitiveInteraction(gintr.val, media);
     return PrimitiveInteraction(gintr.val, media, surf->interaction(gintr.val));
   }
   /// @brief returns true if the ray intersects the primitive at all
-  bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  constexpr bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     return geom->intersectBool(ray, t_min, t_max);
   }
 };

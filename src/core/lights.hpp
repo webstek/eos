@@ -11,7 +11,7 @@
 #include "base/sampling.hpp"
 #include "base/spatial.hpp"
 #include "base/transport.hpp"
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 
 #include <cassert>
 

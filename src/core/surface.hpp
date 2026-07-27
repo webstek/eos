@@ -8,7 +8,7 @@
 #pragma once
 
 #include "base/transport.hpp"
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 #include "core/bxdfs.hpp"
 #include "core/geometry.hpp"
 #include "core/lights.hpp"

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.2
-/// @date 2026 July 4
+/// @version 0.3
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -23,14 +23,14 @@ class Instance : public Intersectable<PrimitiveInteraction> {
 public:
   Instance(ReqPtr<Primitive> p, const Transform &T) : prim(p), transform(T) {}
 
-  Bounds                       bounds() const { return transform.forward(prim->bounds()); }
-  Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline Bounds bounds() const { return transform.forward(prim->bounds()); }
+  inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
     return PrimitiveInteraction(transform.forward(intr->gintr), intr->media, intr->surf);
   }
-  bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  constexpr bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     return prim->intersectBool(inst_ray, t_min, t_max);
   }

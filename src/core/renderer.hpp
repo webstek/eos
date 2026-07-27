@@ -9,7 +9,7 @@
 
 #include "base/parallelism.hpp"
 #include "base/transport.hpp"
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 #include "core/film.hpp"
 #include "core/integrators.hpp"
 #include "core/numsamplers.hpp"

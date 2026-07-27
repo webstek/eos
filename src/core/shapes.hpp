@@ -9,7 +9,7 @@
 
 #include "base/numeric.hpp"
 #include "base/spatial.hpp"
-#include "base/utiltypes.hpp"
+#include "base/utils.hpp"
 #include "interface/intersectable.h"
 
 namespace eos {

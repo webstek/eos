@@ -1,16 +1,25 @@
 // *********************************************************************************************
-/// @file utiltypes.hpp
-/// @version 0.4
-/// @date 2026-07-24
+/// @file utils.hpp
+/// @version 0.5
+/// @date 2026-07-27
 /// @author Kyle Webster
-/// @brief Utility types
-// *********************
+/// @brief Utilities
+// *****************
 #pragma once
 
 #include <utility>
 
+// *********************************************************************************************
+/// @section compiler intrinsics
+
+#define force_inline __attribute__((always_inline)) inline
+
 namespace eos {
 
+// *********************************************************************************************
+/// @section utility types
+
+/// @brief no data type for Option
 struct NullType {};
 
 /// @brief optional value struct

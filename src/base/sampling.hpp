@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.4
-/// @date 2026-07-26
+/// @version 0.5
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -41,7 +41,7 @@ inline R3 sampleUnitSphereUniform(const R2 &U) {
 }
 constexpr R1 pdfUnitSphereUniform() { return INV_4PI; }
 
-inline constexpr auto &sampleS2 = sampleUnitSphereUniform;
-inline constexpr auto &pdfS2    = pdfUnitSphereUniform;
+inline auto &sampleS2 = sampleUnitSphereUniform;
+inline auto &pdfS2    = pdfUnitSphereUniform;
 
 } // namespace eos
