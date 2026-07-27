@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.2
-/// @date 2026-07-23
+/// @version 0.3
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
@@ -16,7 +16,16 @@ using Pnt3 = Vector3<f32>; ///< Point
 using Nrm3 = Vector3<f32>; ///< Covector (Normal vector)
 
 /// @brief points that form a bounding box
-struct Bounds { Pnt3 min, max; };
+struct Bounds {
+  Pnt3 lb; ///< spatial lower bound
+  Pnt3 ub; ///< spatial upper bound
+
+  /// @brief expands the bounds to include bnd
+  constexpr void operator+=(const Bounds &bnd) {
+    lb = min(lb, bnd.lb); // component-wise min/max
+    ub = max(ub, bnd.ub);
+  }
+};
 
 /// @brief ray with origin o and direction vector u
 struct Ray {

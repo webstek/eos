@@ -1,16 +1,18 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.4
-/// @date 2026-07-26
+/// @version 0.5
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
 #pragma once
 
 #include "base/color.hpp"
+#include "base/numeric.hpp"
 
 namespace eos {
 
+/// @brief ray transport quantity
 struct Radiance {
   RGBf val;
 
@@ -18,7 +20,8 @@ struct Radiance {
   Radiance(R3 v) : val(v) {} ///< init using R3
 
   /// @section operators
-  constexpr void operator+=(const Radiance &L) { val += L.val; }
+  inline Radiance operator/(f32 d) const { return val.rgb / d; }
+  constexpr void  operator+=(const Radiance &L) { val += L.val; }
 };
 
 } // namespace eos

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.4
-/// @date 2026-07-26
+/// @version 0.5
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -52,8 +52,8 @@ Radiance const Renderer::lightFieldStratumSample(const N2 &idx, R4Sampler &rng) 
   const CameraSampleCtx cs_ctx = {uv_film, U_lens};
 
   // integrate camera ray
-  const Ray w_ray = scene->camera->generateRay(cs_ctx);
-  return integrator->Li(w_ray);
+  const auto cam_sample = scene->camera->sampleRay(cs_ctx);
+  return integrator->Li(cam_sample.ray) / cam_sample.weight;
 }
 
 } // namespace eos

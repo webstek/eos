@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.5
-/// @date 2026-07-26
+/// @version 0.6
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -31,11 +31,13 @@ using R1 = f32;
 /// TODO: complex number
 
 /// @subsection constants
-constexpr R1 R1_SUP = 0x1.fffffep127f; /// (0xfffff 111)0 mantissa, 0xfe-127 exponent
-constexpr R1 R1_EPS = 0x1.0p-23f;      /// (0x00000 001) mantissa, 0x00 exponent
-constexpr R1 PI     = M_PI;
-constexpr R1 TWO_PI = 2.0 * PI;
-constexpr R1 PI_2   = 0.5 * PI;
+constexpr R1 R1_SUP  = 0x1.fffffep127f; /// (0xfffff 111)0 mantissa, 0xfe-127 exponent
+constexpr R1 R1_EPS  = 0x1.0p-23f;      /// (0x00000 001) mantissa, 0x00 exponent
+constexpr R1 PI      = M_PI;
+constexpr R1 TWO_PI  = 2.0 * PI;
+constexpr R1 PI_2    = 0.5 * PI;
+constexpr R1 INV_PI  = 1.0 / PI;
+constexpr R1 INV_4PI = 0.25 / PI;
 
 /// @subsection function wrappers
 [[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }

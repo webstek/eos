@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.cpp
-/// @version 0.1
-/// @date 2026-07-26
+/// @version 0.2
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Light implementations
 // *****************************
@@ -11,12 +11,15 @@
 namespace eos {
 
 // *********************************************************************************************
-/// @section point light implementation
+/// @section sampleLi implementations
 
-Option<LightLiSample> PointLight::sampleLi(const LightSampleCtx &ctx, const R2 &xi) const {
+Option<LightLiSample> PointLight::sampleLi(const LightSampleCtx &ctx, const R2 &U) const {
   const Vec3 l = p - ctx.p;
-  return {1.f, Li, l.normalized(), l.norm()}; // {pdf, Li, w_l, d}
+  return {1.f, L_e, l.normalized(), l.norm()}; // {pdf, Li, w_l, d}
 }
-R1 PointLight::pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const { return R1(0); }
+
+Option<LightLiSample> BackgroundLight::sampleLi(const LightSampleCtx &ctx, const R2 &U) const {
+  return {pdfS2(), L_e, sampleS2(U), R1_SUP};
+}
 
 } // namespace eos

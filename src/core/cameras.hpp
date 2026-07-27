@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.2
-/// @date 2026-07-25
+/// @version 0.3
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -20,6 +20,13 @@ struct CameraSampleCtx {
   R2 U_lens;
 };
 
+/// @brief camera ray sample
+struct CameraRaySample {
+  Ray ray;          ///< world ray from pupil into world
+  R1  weight = 1.0; ///< ray weighting
+};
+
+// *********************************************************************************************
 /// @brief camera interface
 /// @details
 /// -z oriented camera
@@ -29,7 +36,7 @@ protected:
 public:
   virtual ~Camera() = default;
 
-  constexpr virtual Ray generateRay(const CameraSampleCtx &ctx) const = 0;
+  constexpr virtual CameraRaySample sampleRay(const CameraSampleCtx &ctx) const = 0;
 };
 
 /// @brief perspective camera
@@ -48,11 +55,11 @@ public:
     transform = T;
     if (0 < f_stop && f_stop < R1_SUP) { aperture = 0.5 * f / f_stop; }
   }
-  constexpr Ray generateRay(const CameraSampleCtx &ctx) const override {
+  constexpr CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
     const R3 p_film     = {dim * ctx.uv_film, 0};
     R3       p_aperture = {0, 0, f};
     if (aperture > 0) { // non-pinhole camera
-      const R2 dp = aperture * sampleDiskUniform(ctx.U_lens);
+      const R2 dp = sampleDiskUniform(aperture, ctx.U_lens);
       p_aperture += {dp, 0};
     }
     const Ray w_ray = transform.forward(Ray(p_film, p_film - p_aperture));

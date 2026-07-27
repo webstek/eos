@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.4
-/// @date 2026-07-26
+/// @version 0.5
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -23,18 +23,18 @@ namespace {
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  scene->camera = std::make_unique<PerspectiveCamera>(
-      rotate({1, 0, 0}, -PI_2), 0.05, R2(0.036, 0.024), 1.8);
+  scene->camera =
+      std::make_unique<PerspectiveCamera>(Transform::I(), 0.05, R2(0.036, 0.024), 1.8);
   // scene->media     = {};
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->materials.emplace_back(std::make_unique<Lambertian>());
 
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
       Surface(scene->materials[0].get(), nullptr));
-  scene->instances.emplace_back(&scene->primitives[0], Transform::I());
+  scene->instances.emplace_back(&scene->primitives[0], translate({0, 0, -4}));
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(
       std::initializer_list<ReqPtr<Instance>>{&scene->instances[0]}));
-  scene->lights = {std::make_unique<PointLight>(Pnt3(0, -1, 3), Radiance(5))};
+  scene->lights.emplace_back(std::make_unique<BackgroundLight>(Radiance(5)));
 
   return scene;
 }

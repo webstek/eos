@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.5
-/// @date 2026-07-26
+/// @version 0.6
+/// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -32,14 +32,14 @@ struct Transform {
   Vec3   forwardVec(const Vec3 &vec) const { return x * vec.x + y * vec.y + z * vec.z; }
   Nrm3   forwardNrm(const Nrm3 &nrm) const { return u * nrm.x + v * nrm.y + w * nrm.z; }
   Ray    forward(const Ray &ray) const { return {forwardPnt(ray.o), forwardVec(ray.u)}; }
-  Bounds forward(const Bounds &bnd) const { return {forwardPnt(bnd.min), forwardPnt(bnd.max)}; }
+  Bounds forward(const Bounds &bnd) const { return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)}; }
   Pnt3   inversePnt(const Pnt3 &pnt) const {
     return {u % pnt + q.x, v % pnt + q.y, w % pnt + q.z};
   }
   Vec3   inverseVec(const Vec3 &vec) const { return {u % vec, v % vec, w % vec}; }
   Nrm3   inverseNrm(const Nrm3 &nrm) const { return {x % nrm, y % nrm, z % nrm}; }
   Ray    inverse(const Ray &ray) const { return {inversePnt(ray.o), inverseVec(ray.u)}; }
-  Bounds inverse(const Bounds &bnd) const { return {inversePnt(bnd.min), inversePnt(bnd.max)}; }
+  Bounds inverse(const Bounds &bnd) const { return {inversePnt(bnd.lb), inversePnt(bnd.ub)}; }
 
   /// @section interface for forward and inverse transform applied to arbitrary types
   /// @details types must implement transformForward/transformInverse
