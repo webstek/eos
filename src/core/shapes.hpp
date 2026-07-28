@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.3
+/// @version 0.4
 /// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
@@ -11,6 +11,7 @@
 #include "base/spatial.hpp"
 #include "base/utils.hpp"
 #include "interface/intersectable.h"
+#include "interface/surfacesampleable.h"
 
 namespace eos {
 
@@ -31,25 +32,15 @@ struct ShapeSample {
   Pnt3 p;   ///< point on shape's surface
 };
 
-/// TODO: refactor shape sampling into SurfaceSampleable interface
-/// @brief context for a shape sample
-struct ShapeSampleCtx {
-  Pnt3         p; ///< point that the shape sample is from
-  Option<Nrm3> n; ///< shading normal at p
-};
-
 // *********************************************************************************************
 /// @section Shape interface and definitions
+/// TODO: surface sampling
 
 /// @brief Shape interface
-class Shape : public Intersectable<ShapeIntersection> {
+class Shape
+    : public Intersectable<ShapeIntersection> /*, public SurfaceSampleable<ShapeSample>*/ {
 public:
   virtual ~Shape() = default;
-
-  /// @brief samples a point on the shape's visible surface with area measure pdf
-  virtual Option<ShapeSample> sampleSurface(const ShapeSampleCtx &ctx, const R2 &U) const = 0;
-  /// @brief area measure pdf of the shape's visible surface sampling routine
-  virtual R1                  pdfSurface(const ShapeSampleCtx &ctx, const R2 &U) const = 0;
 };
 
 // *********************************************************************************************

@@ -56,6 +56,11 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
 /// @section plane implementation
 /// TODO: plane member function implementations
 
+bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const { return false; }
+Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  return {};
+}
+
 // *********************************************************************************************
 /// @section triangle implementation
 /// TODO: triangle member function implementations
