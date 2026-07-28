@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.cpp
-/// @version 0.1
-/// @date 2026-07-25
+/// @version 0.2
+/// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -14,7 +14,7 @@ Option<GeometryIntersection> ShapeGeometry::intersect(
     const Ray &ray, R1 t_min, R1 t_max) const {
   auto sii = shape->intersect(ray, t_min, t_max);
   if (!sii) return {};
-  return {sii->t, sii->hit.uv, sii->hit.p};
+  return {sii->t, sii->uv, sii->p};
 }
 
 } // namespace eos

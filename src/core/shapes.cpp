@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.1
-/// @date 2026-07-25
+/// @version 0.2
+/// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -11,8 +11,22 @@
 namespace eos {
 
 // *********************************************************************************************
-/// @section sphere intersectable methods
-bool Sphere::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const { return false; }
+/// @section sphere implementation
+/// TODO: sphere surface sampling
+
+bool Sphere::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  const R1 a    = ray.u % ray.u;
+  const R1 b    = ray.u % ray.o;
+  const R1 c    = ray.o % ray.o - 1;
+  const R1 desc = b * b - a * c;
+  if (desc < 0) return false; // ray misses
+  const R1 sqrt_desc = sqrt(desc);
+  R1       a_t       = -b - sqrt_desc;
+  if (a_t < a * t_min) a_t = -b + sqrt_desc;
+  if (a_t < a * t_min) return false; // too close/behind origin
+  if (a_t > a * t_max) return false; // beyond z_max
+  return true;
+}
 
 Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
   const R1 a    = ray.u % ray.u;
@@ -35,7 +49,15 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   const R1 phi       = atan2(p.y, p.x);
   const R3 tangent   = {-sin(theta) * sin(phi), sin(theta) * cos(phi), 0};
 
-  return {t, ShapeHit(p, R2(phi, theta))};
+  return {t, R2(phi, theta), p};
 }
+
+// *********************************************************************************************
+/// @section plane implementation
+/// TODO: plane member function implementations
+
+// *********************************************************************************************
+/// @section triangle implementation
+/// TODO: triangle member function implementations
 
 } // namespace eos
