@@ -23,15 +23,21 @@ namespace {
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  scene->camera =
-      std::make_unique<PerspectiveCamera>(Transform::I(), 0.05, R2(0.036, 0.024), 1.8);
+  R1 film_w       = 0.036;
+  R1 aspect_ratio = 3.f / 2.f;
+  R1 focal_length = 0.05;
+  R1 focus_dist   = 4;
+  R1 f_stop       = 16;
+  R2 film_dim     = {film_w, film_w / aspect_ratio};
+  scene->camera   = std::make_unique<PerspectiveCamera>(
+      Transform::I(), film_dim, focal_length, focus_dist, f_stop);
   // scene->media     = {};
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->materials.emplace_back(std::make_unique<Lambertian>());
 
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
       Surface(scene->materials[0].get(), nullptr));
-  scene->instances.emplace_back(&scene->primitives[0], translate({0, 0, -4}));
+  scene->instances.emplace_back(&scene->primitives[0], translate({0, 0, -10}));
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(
       std::initializer_list<ReqPtr<Instance>>{&scene->instances[0]}));
   scene->lights.emplace_back(std::make_unique<BackgroundLight>(Radiance(5)));

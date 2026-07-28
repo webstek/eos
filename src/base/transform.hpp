@@ -58,7 +58,7 @@ struct Transform {
 
 /// @brief translation composition
 inline Transform translate(const Transform &T, const R3 &o) {
-  return {T.x, T.y, T.z, T.p + o, T.u, T.v, T.w, T.q - R3(-T.u % o, -T.v % o, -T.w % o)};
+  return {T.x, T.y, T.z, T.p + o, T.u, T.v, T.w, T.q - R3(T.u % o, T.v % o, T.w % o)};
 }
 inline Transform translate(const R3 &o) { return translate(Transform::I(), o); }
 

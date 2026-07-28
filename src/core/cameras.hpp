@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.3
+/// @version 0.4
 /// @date 2026-07-27
 /// @author Kyle Webster
 /// @brief Camera definitions
@@ -40,30 +40,28 @@ public:
 };
 
 /// @brief perspective camera
-/// @details
-/// for example, a 35mm film camera using a 50mm lens at f/1.8 would have:
-///  * f = 0.05 [m]
-///  * dim = (0.036, 0.024) [m]
-///  * aperture = 0.01389 [m]
 class PerspectiveCamera : public Camera {
-  R1 f;            ///< focal length
   R2 dim;          ///< film world-space dimensions
+  R1 image_dist;   ///< distance from aperture to image-plane
   R1 aperture = 0; ///< aperture radius
+
 public:
-  PerspectiveCamera(const Transform &T, R1 focal_dist, R2 film_dim, R1 f_stop = R1_SUP)
-      : f(focal_dist), dim(film_dim) {
+  PerspectiveCamera(
+      const Transform &T, R2 film_dim, R1 focal_len, R1 focus_dist, R1 f_stop = R1_SUP)
+      : dim(film_dim) {
     transform = T;
-    if (0 < f_stop && f_stop < R1_SUP) { aperture = 0.5 * f / f_stop; }
+    if (0 < f_stop && f_stop < R1_SUP) { aperture = 0.5 * focal_len / f_stop; }
+    image_dist = focal_len * focus_dist / (focus_dist - focal_len);
   }
-  constexpr CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
-    const R3 p_film     = {dim * ctx.uv_film, 0};
-    R3       p_aperture = {0, 0, f};
+  inline CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
+    const R3 p_image    = {dim * (ctx.uv_film - 0.5), -image_dist};
+    R3       p_aperture = {0, 0, 0};
     if (aperture > 0) { // non-pinhole camera
       const R2 dp = sampleDiskUniform(aperture, ctx.U_lens);
       p_aperture += {dp, 0};
     }
-    const Ray w_ray = transform.forward(Ray(p_film, p_film - p_aperture));
-    return {w_ray.o, w_ray.u.normalized()};
+    const Ray w_ray = transform.forward(Ray(p_aperture, p_image - p_aperture));
+    return {Ray(w_ray.o, w_ray.u.normalized()), 1.0};
   }
 };
 

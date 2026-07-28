@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.6
-/// @date 2026-07-26
+/// @version 0.7
+/// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -14,12 +14,12 @@ int main(int argc, char *argv[]) {
   eos::EosConfig config;
 
   // image options
-  eos::u32    spp      = 1;
-  eos::u32    width    = 600;
-  eos::u32    height   = 300;
-  eos::u32    tiling   = 8;
-  std::string out_path = "./img/image.png";
-  config.film          = {spp, width, height, tiling, out_path};
+  constexpr eos::u32 spp      = 1 << 10;
+  eos::u32           width    = 600;
+  eos::u32           height   = 400;
+  eos::u32           tiling   = 8;
+  std::string        out_path = "./img/image.png";
+  config.film                 = {spp, width, height, tiling, out_path};
 
   // scene options
   eos::SceneLoadMode scene_mode = eos::SceneLoadMode::FUNCTION;
