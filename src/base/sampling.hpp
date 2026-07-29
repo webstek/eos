@@ -29,7 +29,7 @@ constexpr R1 pdfDiskUniform(R1 R) { return INV_PI / (R * R); }
 /// @details
 /// f(X) = 1/4π
 /// f(X)dX = f(φ,θ)dU -> |dX/dU| = sinθ -> f(φ,θ) = sinθ / 4π
-/// f(θ) = int_0^2π f(π,θ) dφ = 0.5sinθ, f(φ) = f(φ,θ)/f(θ) = 1/2π
+/// f(θ) = int_0^2π f(φ,θ) dφ = 0.5sinθ, f(φ) = f(φ,θ)/f(θ) = 1/2π
 /// F(θ) = (1-cosθ)/2, F(φ) = φ/2π
 /// cosθ ~ 1-2u, φ ~ 2π*u
 inline R3 sampleUnitSphereUniform(const R2 &U) {
@@ -43,5 +43,16 @@ constexpr R1 pdfUnitSphereUniform() { return INV_4PI; }
 
 inline auto &sampleS2 = sampleUnitSphereUniform;
 inline auto &pdfS2    = pdfUnitSphereUniform;
+
+/// @brief cosine weighted unit hemisphere sampling
+/// @details
+/// f(X) = C cosθ
+/// f(X)dX = f(φ,θ)dU -> |dX/dU| = sinθ -> f(φ,θ) = Csinθcosθ
+/// int_0^π/2 int_0^2π C f(φ,θ)cosθ = 1 -> C = 1/π
+/// f(θ) = int_0^2π f(φ,θ) dφ = sinθcosθ, f(φ) = f(φ,θ)/f(θ) = 1/2π
+/// F(θ) = (sinθ)^2, F(φ) = φ/2π
+/// sinθ ~ sqrt(u), φ ~ 2π*u, pdf(w) = cosθ/π
+inline R3 sampleUnitHemisphereCosine(const R2 &U) { return 0; }
+inline R1 pdfUnitHemisphereCosine(const R3 &w) { return 0; }
 
 } // namespace eos

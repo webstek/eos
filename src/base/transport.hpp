@@ -20,8 +20,12 @@ struct Radiance {
   Radiance(R3 v) : val(v) {} ///< init using R3
 
   /// @section operators
-  inline Radiance operator/(f32 d) const { return val.rgb / d; }
-  constexpr void  operator+=(const Radiance &L) { val += L.val; }
+  inline Radiance        operator/(R1 d) const { return val.rgb / d; }
+  inline Radiance        operator*(R1 s) const { return val.rgb * s; }
+  inline friend Radiance operator*(R1 s, const Radiance &v) { return v.val.rgb * s; }
+  constexpr void         operator+=(const Radiance &L) { val += L.val; }
 };
+using Attenuation = Radiance; ///< values must between 0 and 1
+using Emissivity  = Radiance; ///< unbounded values
 
 } // namespace eos

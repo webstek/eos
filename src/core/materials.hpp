@@ -1,11 +1,13 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.2
-/// @date 2026 July 11
+/// @version 0.3
+/// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
 #pragma once
+
+#include "core/bxdfs.hpp"
 
 namespace eos {
 

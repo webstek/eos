@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.6
-/// @date 2026-07-27
+/// @version 0.7
+/// @date 2026-07-28
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -37,6 +37,7 @@ constexpr R1 PI      = M_PI;
 constexpr R1 TWO_PI  = 2.0 * PI;
 constexpr R1 PI_2    = 0.5 * PI;
 constexpr R1 INV_PI  = 1.0 / PI;
+constexpr R1 INV_2PI = 0.5 / PI;
 constexpr R1 INV_4PI = 0.25 / PI;
 
 /// @subsection function wrappers
