@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.3
-/// @date 2026 July 6
+/// @version 0.4
+/// @date 2026-07-30
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -17,15 +17,9 @@ namespace eos {
 
 /// @brief information at primitive intersection
 struct PrimitiveInteraction {
-  GeometryIntersection       gintr; ///< geometry of interaction
-  MediumBoundary             media; ///< interior and exterior media
-  Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
-
-  PrimitiveInteraction(const GeometryIntersection &gi, const MediumBoundary &mb,
-      const Option<SurfaceInteraction> &si)
-      : gintr(gi), media(mb), surf(si) {}
-  PrimitiveInteraction(const GeometryIntersection &gi, const MediumBoundary &mb)
-      : gintr(gi), media(mb) {}
+  GeometryIntersection       g_intrsc; ///< geometry of interaction
+  MediumBoundary             media;    ///< interior and exterior media
+  Option<SurfaceInteraction> surf;     ///< possible surface properties at interaction
 };
 
 /// @brief primitive object: geometry + surface + medium
@@ -44,8 +38,8 @@ public:
   inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     auto gintr = geom->intersect(ray, t_min, t_max);
     if (!gintr) return {};
-    if (!surf) return PrimitiveInteraction(gintr.val, media);
-    return PrimitiveInteraction(gintr.val, media, surf->interaction(gintr.val));
+    if (!surf) return {gintr.val, media, Option<SurfaceInteraction>{}};
+    return {gintr.val, media, surf->interaction(gintr.val)};
   }
   /// @brief returns true if the ray intersects the primitive at all
   constexpr bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {

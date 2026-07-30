@@ -12,12 +12,16 @@
 #include "base/transport.hpp"
 #include "base/utils.hpp"
 
+#include <concepts>
+#include <variant>
+
 namespace eos {
 
 /// @brief bxdf sample context
+/// @details
+/// All bxdf samples use normal vector of +z
 struct BxDFSampleCtx {
-  Vec3 w;   ///< tangent-space conditioning direction
-  Nrm3 n_s; ///< tangent-space shading normal - should be in upper hemisphere
+  Vec3 w; ///< tangent-space conditioning direction
 };
 
 /// @brief bxdf sample information
@@ -27,38 +31,62 @@ struct BxDFSample {
   Attenuation f;   ///< bxdf evaluated for sample
 };
 
-class BxDF {
-protected:
-  bool delta_distrib;
+// *********************************************************************************************
+/// @section BxDF concept (interface definition)
 
-public:
-  virtual ~BxDF() = default;
-
-  /// @brief attenuation defined by local-space w_i to w_o
-  virtual Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const = 0;
-  /// @brief direction sample conditioned on w
-  virtual Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const = 0;
-  /// @brief solid angle measure direction sampling pdf evaluation
-  virtual R1                 pdfDir(const BxDFSampleCtx &ctx) const = 0;
+template <typename T> concept BxDFInterface = requires(
+    const T &bxdf, const Vec3 &wo, const Vec3 &wi, const BxDFSampleCtx &ctx, const R2 &U) {
+  { bxdf.delta };
+  { bxdf.f(wo, wi) } -> std::same_as<Attenuation>;                // BxDF value
+  { bxdf.sampleDir(ctx, U) } -> std::same_as<Option<BxDFSample>>; // I.S. direction sample
+  { bxdf.pdfDir(ctx, wi) } -> std::same_as<R1>;                   // solid-angle measure pdf
 };
 
-class Lambertian : public BxDF {
+// *********************************************************************************************
+/// @section BxDF implementations
+
+class LambertianBRDF {
   Attenuation k_d;
 
 public:
-  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const override { return INV_PI * k_d; }
+  const bool delta = false;
 
-  /// @details
-  /// samples the same hemisphere ctx.w is in if n_s is in the correct hemisphere
-  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const override {
-    if (ctx.n_s.z < 0) return {};           // shading normal is inconsistent - no sample
-    Vec3 w = sampleUnitHemisphereCosine(U); // cosine weighted sampling
-    if (ctx.w.z < 0) { w.z *= -1; }         // flip to same hemisphere as ctx.w
-    return {pdfUnitHemisphereCosine(w), w, f(w, ctx.w)};
+  LambertianBRDF(const Attenuation &k_d) : k_d(k_d) {}
+
+  inline Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const { return INV_PI * k_d; }
+  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
+    Vec3 w   = sampleUnitHemisphereCosine(U); // cosine weighted sampling
+    R1   pdf = pdfUnitHemisphereCosine(w.z);  // sample pdf
+    return {pdf, w, f(w, ctx.w)};
   };
-  constexpr R1 pdfDir(const BxDFSampleCtx &ctx) const override {
-    return pdfUnitHemisphereCosine(w);
+  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const {
+    return pdfUnitHemisphereCosine(w.z);
   };
 };
+
+// *********************************************************************************************
+/// @section BxDF interface implementation
+
+template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
+
+using BxDF = BxDFVariant<LambertianBRDF>;
+namespace bxdf {
+
+/// @brief bxdf evaluation
+/// @param bxdf bxdf implementation to evaluate
+/// @param w_i local-space unit-vector of incoming direction
+/// @param w_o local-space unit-vector of outgoing direction
+/// @return bxdf attenuation (Radiance)
+inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
+  return std::visit([&](const auto b) { return b.f(w_i, w_o); }, bxdf);
+}
+inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const R2 &U) {
+  return std::visit([&](const auto b) { return b.sampleDir(ctx, U); }, bxdf);
+}
+inline R1 pdfDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const Vec3 &w) {
+  return std::visit([&](const auto b) { return b.pdfDir(ctx, w); }, bxdf);
+}
+
+} // namespace bxdf
 
 } // namespace eos

@@ -30,7 +30,12 @@ struct LightSampleCtx { Pnt3 p; };
 
 /// @brief Light interface
 class Light {
+protected:
+  const bool infinite;
+  const bool delta;
+
 public:
+  Light(bool infinite, bool delta) : infinite(infinite), delta(delta) {}
   virtual ~Light() = default;
 
   /// @brief samples light's contribution to a point
@@ -42,9 +47,7 @@ public:
   virtual inline Radiance       Le(const Ray &ray) const = 0;
   /// @brief area light's emission
   /// @warning should only be called from area lights
-  virtual inline Radiance       L(const Vec3 &w_o, const Nrm3 &n) const = 0;
-  /// @brief true if the light is an infinite light
-  virtual inline bool           isInfiniteLight() const = 0;
+  virtual inline Radiance       L() const = 0;
 };
 
 // *********************************************************************************************
@@ -56,23 +59,36 @@ class PointLight : public Light {
   Radiance L_e; ///< emitted radiance
 
 public:
-  PointLight(const Pnt3 &p, const Radiance &L) : p(p), L_e(L) {}
+  PointLight(const Pnt3 &p, const Radiance &L) : Light(false, true), p(p), L_e(L) {}
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
-  constexpr R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite-light");
     return 0;
   }
-  inline Radiance L(const Vec3 &w_o, const Nrm3 &n) const override {
+  inline Radiance L() const override {
     assert(false && "L called from non-area-light");
     return 0;
   }
-  constexpr bool isInfiniteLight() const override { return false; }
 };
 
 /// @brief Diffuse area light
-class AreaLight : public Light {};
+class AreaLight : public Light {
+  Radiance L_e;
+
+public:
+  AreaLight(const Radiance &L) : Light(false, false), L_e(L) {}
+
+  Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
+    return {};
+  }
+  inline R1       pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
+  inline Radiance Le(const Ray &ray) const override {
+    assert(false && "Le called from non-infinite light");
+  }
+  inline Radiance L() const override { return L_e; }
+};
 
 // *********************************************************************************************
 /// @section infinite lights
@@ -82,19 +98,16 @@ class BackgroundLight : public Light {
   Radiance L_e;
 
 public:
-  BackgroundLight(const Radiance &L) : L_e(L) {}
+  BackgroundLight(const Radiance &L) : Light(true, false), L_e(L) {}
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
-  constexpr R1          pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override {
-    return INV_4PI;
-  }
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
 
   inline Radiance Le(const Ray &ray) const override { return L_e; }
-  inline Radiance L(const Vec3 &w_o, const Nrm3 &n) const override {
+  inline Radiance L() const override {
     assert(false && "L called from non-area-light");
     return 0;
   }
-  constexpr bool isInfiniteLight() const override { return true; }
 };
 
 } // namespace eos

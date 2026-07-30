@@ -17,7 +17,7 @@ namespace eos {
 /// f(x,y)dxdy = f(r,φ)drdφ -> |dxdy/drdφ| = r -> f(r,φ) = r/πR^2
 /// f(r) = int_0^2π f(r,φ) dφ = 2r/R^2, f(φ) = f(r,φ)/f(r) = 1/2π
 /// F(r) = r^2/R^2, F(φ) = φ/2π
-/// r ~ R*sqrt(u), φ ~ 2π*u
+/// r ~ R*sqrt(u), φ ~ 2π*u, pdf(p) = 1/πR^2
 inline R2 sampleDiskUniform(R1 R, const R2 &U) {
   const R1 phi = TWO_PI * U.x;
   const R1 r   = R * sqrt(U.y);
@@ -31,7 +31,7 @@ constexpr R1 pdfDiskUniform(R1 R) { return INV_PI / (R * R); }
 /// f(X)dX = f(φ,θ)dU -> |dX/dU| = sinθ -> f(φ,θ) = sinθ / 4π
 /// f(θ) = int_0^2π f(φ,θ) dφ = 0.5sinθ, f(φ) = f(φ,θ)/f(θ) = 1/2π
 /// F(θ) = (1-cosθ)/2, F(φ) = φ/2π
-/// cosθ ~ 1-2u, φ ~ 2π*u
+/// cosθ ~ 1-2u, φ ~ 2π*u, pdf(w) = 1/4π
 inline R3 sampleUnitSphereUniform(const R2 &U) {
   const R1 cosp = cos(TWO_PI * U.x);
   const R1 sinp = sqrt(1 - cosp * cosp);
@@ -52,7 +52,13 @@ inline auto &pdfS2    = pdfUnitSphereUniform;
 /// f(θ) = int_0^2π f(φ,θ) dφ = sinθcosθ, f(φ) = f(φ,θ)/f(θ) = 1/2π
 /// F(θ) = (sinθ)^2, F(φ) = φ/2π
 /// sinθ ~ sqrt(u), φ ~ 2π*u, pdf(w) = cosθ/π
-inline R3 sampleUnitHemisphereCosine(const R2 &U) { return 0; }
-inline R1 pdfUnitHemisphereCosine(const R3 &w) { return 0; }
+inline R3 sampleUnitHemisphereCosine(const R2 &U) {
+  const R1 cosp = cos(TWO_PI * U.x);
+  const R1 sinp = sqrt(1 - cosp * cosp);
+  const R1 cosu = sqrt(1 - U.y);
+  const R1 sinu = sqrt(U.y);
+  return {cosp * sinu, sinp * sinu, cosu};
+}
+inline R1 pdfUnitHemisphereCosine(R1 cosu) { return cosu > 0 ? cosu * INV_PI : 0; }
 
 } // namespace eos
