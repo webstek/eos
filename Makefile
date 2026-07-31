@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.4
-# date: 2026-07-27
+# version: 0.5
+# date: 2026-07-31
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -13,8 +13,9 @@ BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
 LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
-OPTFLAGS := -O3 -flto
+OPTFLAGS := -O3
 DBGFLAGS := -g -Wall
+LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
 OMP := 1
 BASEFLAGS := $(OPTFLAGS)
@@ -46,7 +47,7 @@ noomp:
 EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(LIB)
 EOS_OBJ = $(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
 eos: bin $(EOS_OBJ)
-	$(CXX) $(STD) $(CFLAGS) $(EOS_OBJ) -o $(BIN)/eos
+	$(CXX) $(STD) $(CFLAGS) $(LFLAGS) $(EOS_OBJ) -o $(BIN)/eos
 
 $(BUILD)/%.o: ./src/%.cpp
 	@mkdir -p $(dir $@)
