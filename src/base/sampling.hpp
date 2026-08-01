@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.5
-/// @date 2026-07-27
+/// @version 0.6
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -34,7 +34,7 @@ constexpr R1 pdfDiskUniform(R1 R) { return INV_PI / (R * R); }
 /// cosθ ~ 1-2u, φ ~ 2π*u, pdf(w) = 1/4π
 inline R3 sampleUnitSphereUniform(const R2 &U) {
   const R1 cosp = cos(TWO_PI * U.x);
-  const R1 sinp = sqrt(1 - cosp * cosp);
+  const R1 sinp = sin(TWO_PI * U.x);
   const R1 cosu = 1 - 2 * U.y;
   const R1 sinu = sqrt(1 - cosu * cosu);
   return {cosp * sinu, sinp * sinu, cosu};
@@ -54,7 +54,7 @@ inline auto &pdfS2    = pdfUnitSphereUniform;
 /// sinθ ~ sqrt(u), φ ~ 2π*u, pdf(w) = cosθ/π
 inline R3 sampleUnitHemisphereCosine(const R2 &U) {
   const R1 cosp = cos(TWO_PI * U.x);
-  const R1 sinp = sqrt(1 - cosp * cosp);
+  const R1 sinp = sin(TWO_PI * U.x);
   const R1 cosu = sqrt(1 - U.y);
   const R1 sinu = sqrt(U.y);
   return {cosp * sinu, sinp * sinu, cosu};
