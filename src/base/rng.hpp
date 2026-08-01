@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file rng.hpp
-/// @version 0.2
-/// @date 2026-07-23
+/// @version 0.3
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Random number generation
 // ********************************
@@ -22,6 +22,13 @@ constexpr u64 mixbits(u64 x) {
   x *= 0x94d049bb133111ebuL;
   x ^= (x >> 31);
   return x;
+}
+
+/// @brief hash a sequence of numbers together
+template <typename... Args> constexpr u64 hash(Args... args) {
+  u64 h = 0;
+  ((h = mixbits(h ^ static_cast<u64>(args))), ...);
+  return h;
 }
 
 /// @brief Permuted Congruential Generator

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.4
-/// @date 2026-07-30
+/// @version 0.5
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -17,9 +17,9 @@ namespace eos {
 
 /// @brief information at primitive intersection
 struct PrimitiveInteraction {
-  GeometryIntersection       g_intrsc; ///< geometry of interaction
-  MediumBoundary             media;    ///< interior and exterior media
-  Option<SurfaceInteraction> surf;     ///< possible surface properties at interaction
+  GeometryIntersection       geom;  ///< geometry of interaction
+  MediumBoundary             media; ///< interior and exterior media
+  Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
 };
 
 /// @brief primitive object: geometry + surface + medium
@@ -42,7 +42,7 @@ public:
     return {gintr.val, media, surf->interaction(gintr.val)};
   }
   /// @brief returns true if the ray intersects the primitive at all
-  constexpr bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     return geom->intersectBool(ray, t_min, t_max);
   }
 };

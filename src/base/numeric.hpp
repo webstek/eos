@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.7
-/// @date 2026-07-28
+/// @version 0.8
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -31,8 +31,9 @@ using R1 = f32;
 /// TODO: complex number
 
 /// @subsection constants
-constexpr R1 R1_SUP  = 0x1.fffffep127f; /// (0xfffff 111)0 mantissa, 0xfe-127 exponent
-constexpr R1 R1_EPS  = 0x1.0p-23f;      /// (0x00000 001) mantissa, 0x00 exponent
+constexpr R1 R1_SUP  = 0x1.fffffep127f; ///< (0xfffff 111)0 mantissa, 0xfe-127 exponent
+constexpr R1 R1_EPS  = 0x1.0p-23f;      ///< (0x00000 001) mantissa, 0x00 exponent
+constexpr R1 TOL     = 3.452669830e-4f; ///< sqrt(R1_EPS)
 constexpr R1 PI      = M_PI;
 constexpr R1 TWO_PI  = 2.0 * PI;
 constexpr R1 PI_2    = 0.5 * PI;

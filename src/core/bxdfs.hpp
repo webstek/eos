@@ -1,13 +1,14 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.3
-/// @date 2026-07-28
+/// @version 0.4
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
 #pragma once
 
 #include "base/numeric.hpp"
+#include "base/sampling.hpp"
 #include "base/spatial.hpp"
 #include "base/transport.hpp"
 #include "base/utils.hpp"
@@ -16,6 +17,9 @@
 #include <variant>
 
 namespace eos {
+
+// *********************************************************************************************
+/// @section bxdf structs
 
 /// @brief bxdf sample context
 /// @details
@@ -43,13 +47,13 @@ template <typename T> concept BxDFInterface = requires(
 };
 
 // *********************************************************************************************
-/// @section BxDF implementations
+/// @section BxDF definitions
 
 class LambertianBRDF {
   Attenuation k_d;
 
 public:
-  const bool delta = false;
+  bool delta = false;
 
   LambertianBRDF(const Attenuation &k_d) : k_d(k_d) {}
 
@@ -69,7 +73,7 @@ public:
 
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
-using BxDF = BxDFVariant<LambertianBRDF>;
+using BxDF = BxDFVariant<LambertianBRDF>; ///< variant including all implemented BxDFs
 namespace bxdf {
 
 /// @brief bxdf evaluation
@@ -80,9 +84,21 @@ namespace bxdf {
 inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
   return std::visit([&](const auto b) { return b.f(w_i, w_o); }, bxdf);
 }
+
+/// @brief bxdf direction sampling
+/// @param bxdf bxdf implementation to sample
+/// @param ctx bxdf sample context
+/// @param U 2D uniform random sample
+/// @return optional bxdf sample
 inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const R2 &U) {
   return std::visit([&](const auto b) { return b.sampleDir(ctx, U); }, bxdf);
 }
+
+/// @brief bxdf direction sampling solid-angle pdf
+/// @param bxdf bxdf implementation to evaluate directional pdf of
+/// @param ctx bxdf sample context
+/// @param w local-space unit-vector of direction
+/// @return solid-angle measure pdf
 inline R1 pdfDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const Vec3 &w) {
   return std::visit([&](const auto b) { return b.pdfDir(ctx, w); }, bxdf);
 }

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.3
-/// @date 2026-07-27
+/// @version 0.4
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -28,9 +28,9 @@ public:
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
-    return PrimitiveInteraction(transform.forward(intr->gintr), intr->media, intr->surf);
+    return {transform.forward(intr->geom), intr->media, intr->surf};
   }
-  constexpr bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     return prim->intersectBool(inst_ray, t_min, t_max);
   }

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.5
-/// @date 2026-07-27
+/// @version 0.6
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -22,7 +22,8 @@ struct Radiance {
   /// @section operators
   inline Radiance        operator/(R1 d) const { return val.rgb / d; }
   inline Radiance        operator*(R1 s) const { return val.rgb * s; }
-  inline friend Radiance operator*(R1 s, const Radiance &v) { return v.val.rgb * s; }
+  inline Radiance        operator*(const Radiance &L) const { return val.rgb * L.val.rgb; }
+  inline friend Radiance operator*(R1 s, const Radiance &L) { return L.val.rgb * s; }
   constexpr void         operator+=(const Radiance &L) { val += L.val; }
 };
 using Attenuation = Radiance; ///< values must between 0 and 1

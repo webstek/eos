@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.4
-/// @date 2026-07-27
+/// @version 0.5
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -17,6 +17,9 @@
 
 namespace eos {
 
+// *********************************************************************************************
+/// @section light Li sampling structs
+
 /// @brief incoming radiance and direction sample
 struct LightLiSample {
   R1       pdf; ///< probability of sampling Li and w_l
@@ -30,12 +33,10 @@ struct LightSampleCtx { Pnt3 p; };
 
 /// @brief Light interface
 class Light {
-protected:
-  const bool infinite;
-  const bool delta;
-
 public:
-  Light(bool infinite, bool delta) : infinite(infinite), delta(delta) {}
+  bool infinite;
+  bool delta;
+
   virtual ~Light() = default;
 
   /// @brief samples light's contribution to a point
@@ -59,7 +60,10 @@ class PointLight : public Light {
   Radiance L_e; ///< emitted radiance
 
 public:
-  PointLight(const Pnt3 &p, const Radiance &L) : Light(false, true), p(p), L_e(L) {}
+  PointLight(const Pnt3 &p, const Radiance &L) : p(p), L_e(L) {
+    infinite = false;
+    delta    = true;
+  }
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
@@ -78,7 +82,10 @@ class AreaLight : public Light {
   Radiance L_e;
 
 public:
-  AreaLight(const Radiance &L) : Light(false, false), L_e(L) {}
+  AreaLight(const Radiance &L) : L_e(L) {
+    infinite = false;
+    delta    = false;
+  }
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
     return {};
@@ -98,7 +105,10 @@ class BackgroundLight : public Light {
   Radiance L_e;
 
 public:
-  BackgroundLight(const Radiance &L) : Light(true, false), L_e(L) {}
+  BackgroundLight(const Radiance &L) : L_e(L) {
+    infinite = true;
+    delta    = false;
+  }
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }

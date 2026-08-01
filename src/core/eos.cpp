@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.5
-/// @date 2026-07-27
+/// @version 0.6
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -33,7 +33,7 @@ std::unique_ptr<Scene> sceneFunction() {
       Transform::I(), film_dim, focal_length, focus_dist, f_stop);
   // scene->media     = {};
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
-  scene->materials.emplace_back(std::make_unique<Lambertian>());
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.45, 0.8, 0.2)));
 
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
       Surface(scene->materials[0].get(), nullptr));

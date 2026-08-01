@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numsamplers.hpp
-/// @version 0.2
-/// @date 2026 July 21
+/// @version 0.3
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Number sampler interface, implementations, and type alias on compiler flag
 // **********************************************************************************
@@ -61,7 +61,7 @@ static_assert(R2SamplerInterface<PureR2>, "PureR2 does not fulfill R2SamplerInte
 // *********************************************************************************************
 /// @section alias generic sampler on compiler flag
 
-#if defined(LOW_DISCREPANCY)
+#if defined(EOS_LOW_DISCREPANCY)
 /// TODO: Halton/Sobol sequences
 
 #else // fallback to pure random

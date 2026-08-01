@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.5
-/// @date 2026-07-27
+/// @version 0.6
+/// @date 2026-07-31
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -18,7 +18,7 @@ void Renderer::renderMonolithic() const {
     for (u32 x = 0; x < film->px.w; x++) {
       R4Sampler cam_rng(y * film->px.w + x);
       for (u32 i = 0; i < film->max_spp; i++) {
-        const Radiance L = lightFieldStratumSample({x, y}, cam_rng);
+        const Radiance L = lightFieldStratumSample({x, y}, i, cam_rng);
         film->splat(x, y, L.val);
       }
     }
@@ -34,26 +34,27 @@ void Renderer::renderMPI() const {
 void Renderer::renderTile(FilmTile *tile, const N2 &px, const N2 &dim) const {
   for (u32 j = 0; j < dim.y; j++) {
     for (u32 i = 0; i < dim.x; i++) {
-      R4Sampler cam_rng(j * film->px.w + i);
+      R4Sampler cam_rng(hash(px.x + i, px.y + j, seed));
       for (u32 k = 0; k < tile->max_spp; k++) {
-        const Radiance L = lightFieldStratumSample({px.x + i, px.y + j}, cam_rng);
+        const Radiance L = lightFieldStratumSample({px.x + i, px.y + j}, k, cam_rng);
         tile->splat(i, j, L.val);
       }
     }
   }
 }
 
-Radiance const Renderer::lightFieldStratumSample(const N2 &idx, R4Sampler &rng) const {
+Radiance const Renderer::lightFieldStratumSample(
+    const N2 &idx, u32 n_sample, R4Sampler &rng) const {
+  auto samplers = IntegratorSamplers::seed(idx, n_sample, seed);
+
   // generate camera sample
   const R4 xi      = rng.R4();
   const R2 uv_film = {(idx.x + xi.x) / film->px.w, (film->px.h - idx.y - xi.y) / film->px.h};
   const R2 U_lens  = {xi.w, xi.z};
 
-  const CameraSampleCtx cs_ctx = {uv_film, U_lens};
-
-  // integrate camera ray
-  const auto cam_sample = scene->camera->sampleRay(cs_ctx);
-  return integrator->Li(cam_sample.ray) / cam_sample.weight;
+  const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
+  const auto            cam_sample = scene->camera->sampleRay(cs_ctx);
+  return integrator->Li(cam_sample.ray, samplers) / cam_sample.weight;
 }
 
 } // namespace eos

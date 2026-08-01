@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file surface.hpp
-/// @version 0.3
-/// @date 2026-7-30
+/// @version 0.4
+/// @date 2026-7-31
 /// @author Kyle Webster
 /// @brief Surface definition
 // **************************
@@ -30,8 +30,8 @@ struct Surface {
   Surface(ReqPtr<Material> mat, OptPtr<AreaLight> light) : material(mat), emission(light) {}
 
   /// @brief creates a surface interaction from interaction direction and geometry interaction
-  SurfaceInteraction interaction(const GeometryIntersection &g_intrsc) const {
-    return {material->bxdf(g_intrsc.uv), emission ? emission->L() : Radiance(0)};
+  SurfaceInteraction interaction(const GeometryIntersection &intrsc) const {
+    return {material->bxdf(intrsc.uv), emission ? emission->L() : Radiance(0)};
   }
 };
 

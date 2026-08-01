@@ -23,24 +23,13 @@ struct GeometryIntersection {
   Nrm3 n;    ///< geometric normal at p
   Vec3 dpdu; ///< tangent vector at p
   Vec3 dpdv; ///< bitangent vector at p
-  struct {
-    Nrm3 n;
-    Vec3 dpdu, dpdv;
-  } shading; ///< shading basis
 
-  GeometryIntersection(R1 t, R2 uv, Pnt3 p) : t(t), uv(uv), p(p) {}
-  GeometryIntersection(
-      R1 t, R2 uv, Pnt3 p, Nrm3 n, Vec3 T, Vec3 B, Nrm3 s_n, Vec3 s_T, Vec3 s_B)
-      : t(t), uv(uv), p(p), n(n), dpdu(T), dpdv(B) {
-    shading.n    = s_n;
-    shading.dpdu = s_T;
-    shading.dpdv = s_B;
-  }
+  inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
+  inline Vec3 toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
 
   /// @brief applies a forward transformation to member variables
-  GeometryIntersection transformForward(const Transform &T) const {
-    return {t, uv, T.forwardPnt(p), T.forwardNrm(n), T.forwardVec(dpdu), T.forwardVec(dpdv),
-        T.forwardNrm(shading.n), T.forwardVec(shading.dpdu), T.forwardVec(shading.dpdv)};
+  inline GeometryIntersection transformForward(const Transform &T) const {
+    return {t, uv, T.forwardPnt(p), T.forwardNrm(n), T.forwardVec(dpdu), T.forwardVec(dpdv)};
   }
 };
 
