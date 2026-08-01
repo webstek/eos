@@ -1,13 +1,14 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.3
-/// @date 2026-07-27
+/// @version 0.4
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
 #pragma once
 
 #include "base/numeric.hpp"
+#include "base/utils.hpp"
 
 namespace eos {
 
@@ -31,6 +32,8 @@ struct Bounds {
 struct Ray {
   Pnt3 o;
   Vec3 u;
+
+  force_inline Pnt3 operator()(R1 t) const { return o + t * u; } ///< point at distance t
 };
 
 /// @brief Basis of R3

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.4
-/// @date 2026-07-28
+/// @version 0.5
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -41,6 +41,9 @@ class Shape
     : public Intersectable<ShapeIntersection> /*, public SurfaceSampleable<ShapeSample>*/ {
 public:
   virtual ~Shape() = default;
+
+  virtual Nrm3 normal(const R2 &uv) const = 0; ///< normal vector at uv
+  virtual Vec3 dpdv(const R2 &uv) const   = 0; ///< bitangent vector at uv
 };
 
 // *********************************************************************************************
@@ -48,6 +51,13 @@ public:
 
 /// @brief unit sphere
 struct Sphere : public Shape {
+  force_inline Nrm3 normal(const R2 &uv) const override {
+    return {sin(uv.y) * cos(uv.x), sin(uv.y) * sin(uv.x), cos(uv.y)};
+  }
+  force_inline Vec3 dpdv(const R2 &uv) const override {
+    return {cos(uv.y) * cos(uv.x), cos(uv.y) * sin(uv.x), -sin(uv.y)};
+  }
+
   constexpr Bounds          bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
@@ -55,6 +65,9 @@ struct Sphere : public Shape {
 
 /// @brief unit plane: [-1,1]x[-1,1]
 struct Plane : public Shape {
+  force_inline Nrm3 normal(const R2 &uv) const override { return {0, 0, 1}; }
+  force_inline Vec3 dpdv(const R2 &uv) const override { return {0, 1, 0}; }
+
   constexpr Bounds          bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;

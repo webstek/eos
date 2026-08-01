@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.8
-/// @date 2026-07-31
+/// @version 0.9
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -47,6 +47,7 @@ constexpr R1 INV_4PI = 0.25 / PI;
 [[nodiscard]] constexpr R1 acos(R1 u) noexcept { return std::acosf(u); }
 [[nodiscard]] constexpr R1 sin(R1 u) noexcept { return std::sinf(u); }
 [[nodiscard]] constexpr R1 asin(R1 u) noexcept { return std::asinf(u); }
+[[nodiscard]] constexpr R1 clamp(R1 lb, R1 x, R1 ub) { return std::min(ub, std::max(x, lb)); }
 
 // *********************************************************************************************
 /// @section 2-dimensional numbers
@@ -124,7 +125,13 @@ template <typename T> struct Vector3 {
   constexpr Vector3        operator-() const { return {-x, -y, -z}; }
   constexpr friend Vector3 operator*(T s, const Vector3 &v) { return v * s; }
   constexpr friend Vector3 operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
-  constexpr void           operator/=(T d) {
+
+  constexpr void operator*=(T s) {
+    x *= s;
+    y *= s;
+    z *= s;
+  }
+  constexpr void operator/=(T d) {
     x /= d;
     y /= d;
     z /= d;

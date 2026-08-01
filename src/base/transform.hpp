@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.6
-/// @date 2026-07-27
+/// @version 0.8
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -78,9 +78,19 @@ inline Transform rotate(const Transform &T, const R3 k, const R1 phi) {
   const R3 r2 = {p.z * k.x - s * k.y, p.z * k.y + s * k.x, c + p.z * k.z};
   return {R3(r0 % T.x, r1 % T.x, r2 % T.x), R3(r0 % T.y, r1 % T.y, r2 % T.y),
       R3(r0 % T.z, r1 % T.z, r2 % T.z), R3(r0 % T.p, r1 % T.p, r2 % T.p),
-      R3(T.u % r0, T.u % r1, T.v % r2), R3(T.v % r0, T.v % r1, T.v % r2),
+      R3(T.u % r0, T.u % r1, T.u % r2), R3(T.v % r0, T.v % r1, T.v % r2),
       R3(T.w % r0, T.w % r1, T.w % r2), T.q};
 }
 inline Transform rotate(const R3 k, const R1 phi) { return rotate(Transform::I(), k, phi); }
+
+/// @brief look-at transform for camera looking down local -z
+inline Transform look(const Pnt3 &from, const Pnt3 &to, const Vec3 &up = {0, 0, 1}) {
+  const R3 z = (from - to).normalized(); // towards camera
+  const R3 x = (up ^ z).normalized();
+  const R3 y = z ^ x;
+  const R3 p = from;
+  const R3 q = -R3(x % p, y % p, z % p);
+  return {x, y, z, p, x, y, z, q};
+}
 
 } // namespace eos

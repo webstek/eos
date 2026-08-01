@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.5
-# date: 2026-07-31
+# version: 0.6
+# date: 2026-08-01
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -13,8 +13,8 @@ BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
 LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
-OPTFLAGS := -O3
-DBGFLAGS := -g -Wall
+OPTFLAGS := -O3 -ffast-math
+DBGFLAGS := -g -Wall -DEOS_DEBUG
 LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
 OMP := 1

@@ -1,22 +1,27 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.7
-/// @date 2026-07-28
+/// @version 0.8
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
 
 #include "core/eos.hpp"
+#include <fenv.h>
 
 int main(int argc, char *argv[]) {
+
+#if defined(EOS_DEBUG)
+  feenableexcept(FE_INVALID | FE_DIVBYZERO);
+#endif
 
   /// TODO: parse command line options into EosOptions
   eos::EosConfig config;
 
   // image options
-  constexpr eos::u32 spp      = 1 << 10;
-  eos::u32           width    = 600;
-  eos::u32           height   = 400;
+  constexpr eos::u32 spp      = 1 << 5;
+  eos::u32           width    = 1600;
+  eos::u32           height   = 900;
   eos::u32           tiling   = 8;
   std::string        out_path = "./img/image.png";
   config.film                 = {spp, width, height, tiling, out_path};

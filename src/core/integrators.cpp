@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.3
-/// @date 2026-06-31
+/// @version 0.4
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Integrator implementations
 // **********************************
@@ -20,6 +20,9 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
     throw;
   }
 }
+
+// *********************************************************************************************
+/// @section Direct Illumination integrator
 
 Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
   Radiance L = 0;
@@ -44,7 +47,7 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
     if (!Li_sample) continue;
 
     const Vec3 w_l = intr->geom.toLocal(Li_sample->w_l);
-    if (!aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL, Li_sample->d - TOL)) {
+    if (aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL, Li_sample->d - TOL)) {
       continue; // occluded
     }
 
@@ -53,5 +56,9 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
 
   return L;
 }
+
+// *********************************************************************************************
+/// @section Importance surface scattering integrator
+/// TODO: path tracing integrator
 
 } // namespace eos

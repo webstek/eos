@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.2
-/// @date 2026-07-28
+/// @version 0.3
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -41,24 +41,31 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   if (a_t > a * t_max) return {}; // beyond z_max
 
   const R1 t = a_t / a;
-  const R3 p = ray.o + t * ray.u;
+  const R3 p = ray(t);
 
   // theta, phi parameterization of p
-  const R1 cos_theta = p.z;
+  const R1 cos_theta = clamp(-1, p.z, 1);
   const R1 theta     = acos(cos_theta);
-  const R1 phi       = atan2(p.y, p.x);
-  const R3 tangent   = {-sin(theta) * sin(phi), sin(theta) * cos(phi), 0};
+  const R1 phi       = clamp(-PI, atan2f(p.y, p.x), PI);
 
   return {t, R2(phi, theta), p};
 }
 
 // *********************************************************************************************
 /// @section plane implementation
-/// TODO: plane member function implementations
+/// TODO: plane surface sampling
 
-bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const { return false; }
+bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  return static_cast<bool>(intersect(ray, t_min, t_max));
+}
 Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
-  return {};
+  if (ray.u.z == 0.f) { return {}; }
+  const R1 t = -ray.o.z / ray.u.z;
+  const R3 p = ray(t);
+  if (p.x < -1.f || p.x > 1.f || p.y < -1.f || p.y > 1.f || t < t_min || t > t_max) {
+    return {};
+  }
+  return {t, R2(p.x, p.y), p};
 }
 
 // *********************************************************************************************

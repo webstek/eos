@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.3
-/// @date 2026-07-25
+/// @version 0.4
+/// @date 2026-08-01
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -29,7 +29,8 @@ struct GeometryIntersection {
 
   /// @brief applies a forward transformation to member variables
   inline GeometryIntersection transformForward(const Transform &T) const {
-    return {t, uv, T.forwardPnt(p), T.forwardNrm(n), T.forwardVec(dpdu), T.forwardVec(dpdv)};
+    return {t, uv, T.forwardPnt(p), T.forwardNrm(n).normalized(),
+        T.forwardVec(dpdu).normalized(), T.forwardVec(dpdv).normalized()};
   }
 };
 
