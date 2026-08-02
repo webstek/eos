@@ -17,9 +17,6 @@ int main(int argc, char *argv[]) {
   feenableexcept(FE_INVALID | FE_DIVBYZERO);
 #endif
 
-  /// TODO: parse command line options into EosOptions
-  eos::EosConfig config;
-
   // *******************************************************************************************
   /// @section defaults
 
@@ -65,6 +62,7 @@ int main(int argc, char *argv[]) {
   CLI11_PARSE(app, argc, argv);
   if (!in_path.empty()) { scene_mode = eos::SceneLoadMode::FILE; }
 
+  eos::EosConfig config;
   config.film       = {spp, width, height, tiling, out_path};
   config.scene      = {scene_mode, in_path};
   config.integrator = {integrator_type, max_interactions};
