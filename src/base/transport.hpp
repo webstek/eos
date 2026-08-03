@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.6
-/// @date 2026-07-31
+/// @version 0.7
+/// @date 2026-08-02
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -24,9 +24,12 @@ struct Radiance {
   inline Radiance        operator*(R1 s) const { return val.rgb * s; }
   inline Radiance        operator*(const Radiance &L) const { return val.rgb * L.val.rgb; }
   inline friend Radiance operator*(R1 s, const Radiance &L) { return L.val.rgb * s; }
-  constexpr void         operator+=(const Radiance &L) { val += L.val; }
+  constexpr void         operator+=(const Radiance &L) { val.rgb += L.val.rgb; }
+  constexpr void         operator*=(const Radiance &L) { val.rgb *= L.val.rgb; }
+
+  /// @section inline functions
+  inline R1 supNorm() const { return val.rgb.normSup(); }
 };
 using Attenuation = Radiance; ///< values must between 0 and 1
-using Emissivity  = Radiance; ///< unbounded values
 
 } // namespace eos

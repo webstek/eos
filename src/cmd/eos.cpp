@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.9
-/// @date 2026-08-02
+/// @version 0.10
+/// @date 2026-08-03
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -32,8 +32,8 @@ int main(int argc, char *argv[]) {
   std::string        in_path    = "";
 
   // integrator options
-  eos::IntegratorType integrator_type  = eos::IntegratorType::DIRECT_ILLUM;
-  eos::u32            max_interactions = 1;
+  eos::IntegratorType integrator_type  = eos::IntegratorType::IMPORTANCE_SURF;
+  eos::u32            max_interactions = 8;
 
   // *******************************************************************************************
   /// @section parse command line args and run
@@ -51,8 +51,7 @@ int main(int argc, char *argv[]) {
 
   std::map<std::string, eos::IntegratorType> integrator_map{
       {"direct", eos::IntegratorType::DIRECT_ILLUM},
-      /// TODO: add other integrators
-  };
+      {"surf-importance", eos::IntegratorType::IMPORTANCE_SURF}};
   app.add_option("--integrator", integrator_type, "Integrator type")
       ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 

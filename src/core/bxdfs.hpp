@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.4
-/// @date 2026-07-31
+/// @version 0.5
+/// @date 2026-08-03
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -57,7 +57,9 @@ public:
 
   LambertianBRDF(const Attenuation &k_d) : k_d(k_d) {}
 
-  inline Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const { return INV_PI * k_d; }
+  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+    return (w_i.z * w_o.z > 0) ? INV_PI * k_d : 0;
+  }
   inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
     Vec3 w   = sampleUnitHemisphereCosine(U); // cosine weighted sampling
     R1   pdf = pdfUnitHemisphereCosine(w.z);  // sample pdf
@@ -75,6 +77,13 @@ template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
 using BxDF = BxDFVariant<LambertianBRDF>; ///< variant including all implemented BxDFs
 namespace bxdf {
+
+/// @brief bxdf delta distribution query
+/// @param bxdf bxdf to check
+/// @return true if the bxdf is a delta distribution
+inline bool isDelta(const BxDF &bxdf) {
+  return std::visit([](const auto b) { return b.delta; }, bxdf);
+}
 
 /// @brief bxdf evaluation
 /// @param bxdf bxdf implementation to evaluate

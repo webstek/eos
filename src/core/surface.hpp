@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file surface.hpp
-/// @version 0.4
-/// @date 2026-7-31
+/// @version 0.5
+/// @date 2026-08-02
 /// @author Kyle Webster
 /// @brief Surface definition
 // **************************
@@ -18,8 +18,8 @@ namespace eos {
 
 /// @brief Information at a surface interaction
 struct SurfaceInteraction {
-  BxDF       bxdf; ///< bxdf at interaction
-  Emissivity Le;   ///< emission at interaction
+  BxDF     bxdf; ///< bxdf at interaction
+  Radiance Le;   ///< emission at interaction
 };
 
 /// @brief Information at a surface
