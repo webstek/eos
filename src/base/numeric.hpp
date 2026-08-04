@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.11
+/// @version 0.12
 /// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Numeric structs
@@ -42,12 +42,6 @@ constexpr R1 INV_2PI = 0.5 / PI;
 constexpr R1 INV_4PI = 0.25 / PI;
 
 /// @subsection function wrappers
-[[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }
-[[nodiscard]] constexpr R1 cos(R1 u) noexcept { return std::cosf(u); }
-[[nodiscard]] constexpr R1 acos(R1 u) noexcept { return std::acosf(u); }
-[[nodiscard]] constexpr R1 sin(R1 u) noexcept { return std::sinf(u); }
-[[nodiscard]] constexpr R1 asin(R1 u) noexcept { return std::asinf(u); }
-[[nodiscard]] constexpr R1 abs(R1 x) noexcept { return std::abs(x); }
 template <typename... Args> [[nodiscard]] constexpr R1 min(Args... args) noexcept {
   R1 lb = R1_SUP;
   ((lb = std::min(lb, static_cast<R1>(args))), ...);
@@ -58,6 +52,13 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
   ((ub = std::max(ub, static_cast<R1>(args))), ...);
   return ub;
 }
+[[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }
+[[nodiscard]] constexpr R1 cos(R1 u) noexcept { return std::cosf(u); }
+[[nodiscard]] constexpr R1 acos(R1 u) noexcept { return std::acosf(u); }
+[[nodiscard]] constexpr R1 sin(R1 u) noexcept { return std::sinf(u); }
+[[nodiscard]] constexpr R1 asin(R1 u) noexcept { return std::asinf(u); }
+[[nodiscard]] constexpr R1 abs(R1 x) noexcept { return std::abs(x); }
+[[nodiscard]] constexpr R1 sign(R1 x) noexcept { return x >= 0 ? 1 : -1; }
 [[nodiscard]] constexpr R1 clamp(R1 lb, R1 x, R1 ub) noexcept { return min(ub, max(x, lb)); }
 
 // *********************************************************************************************

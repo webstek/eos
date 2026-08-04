@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.6
+/// @version 0.7
 /// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
@@ -107,7 +107,7 @@ public:
   inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
     Vec3 w   = {-ctx.w.x, -ctx.w.y, ctx.w.z};
     R1   pdf = 1;
-    return {pdf, w, k_s};
+    return {pdf, w, k_s / ctx.w.z};
   }
   inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const { return 0; }
 };

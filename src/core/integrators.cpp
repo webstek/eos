@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.6
+/// @version 0.7
 /// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Integrator implementations
@@ -152,11 +152,7 @@ Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &sam
     const Vec3 w_i = bxdf_sample->w;
     pdf_i_from_f   = bxdf_sample->pdf;
     prev_ls_ctx    = {intr->geom.p};
-    if (delta_f) {
-      beta *= bxdf_sample->f; // implicit cancellation of cosθ and delta functions
-    } else {
-      beta *= bxdf_sample->f * abs(w_i.z) / pdf_i_from_f;
-    }
+    beta *= bxdf_sample->f * abs(w_i.z) / pdf_i_from_f;
 
     const R1 beta_max = beta.supNorm();
     if (beta_max < 1 && segments > 2) { // russian roulette termination

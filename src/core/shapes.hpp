@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.6
+/// @version 0.7
 /// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
@@ -20,9 +20,11 @@ namespace eos {
 
 /// @brief information at shape intersection
 struct ShapeIntersection {
-  R1   t;  ///< distance from ray-origin to hit point
-  R2   uv; ///< parametric coordinates of p
-  Pnt3 p;  ///< intersection point on shape's surface
+  R1   t;       ///< distance from ray-origin to hit point
+  R2   uv;      ///< parametric coordinates of p
+  Pnt3 p;       ///< intersection point on shape's surface
+  Nrm3 n;       ///< geometric normal at p
+  bool exiting; ///< true if ray comes from the shape's interior
 };
 
 /// @brief shape sample information
@@ -40,10 +42,11 @@ struct ShapeSample {
 class Shape
     : public Intersectable<ShapeIntersection> /*, public SurfaceSampleable<ShapeSample>*/ {
 public:
+  bool closed; ///< true if shape has an interior
+
   virtual ~Shape() = default;
 
-  virtual Nrm3 normal(const R2 &uv) const = 0; ///< normal vector at uv
-  virtual Vec3 dpdv(const R2 &uv) const   = 0; ///< bitangent vector at uv
+  virtual Vec3 dpdv(const R2 &uv) const = 0; ///< bitangent vector at uv
 };
 
 // *********************************************************************************************
@@ -51,9 +54,8 @@ public:
 
 /// @brief unit sphere
 struct Sphere : public Shape {
-  inline Nrm3 normal(const R2 &uv) const override {
-    return {sin(uv.y) * cos(uv.x), sin(uv.y) * sin(uv.x), cos(uv.y)};
-  }
+  Sphere() { closed = true; }
+
   inline Vec3 dpdv(const R2 &uv) const override {
     return {cos(uv.y) * cos(uv.x), cos(uv.y) * sin(uv.x), -sin(uv.y)};
   }
@@ -65,7 +67,8 @@ struct Sphere : public Shape {
 
 /// @brief unit plane: [-1,1]x[-1,1]
 struct Plane : public Shape {
-  inline Nrm3 normal(const R2 &uv) const override { return {0, 0, 1}; }
+  Plane() { closed = false; }
+
   inline Vec3 dpdv(const R2 &uv) const override { return {0, 1, 0}; }
 
   constexpr Bounds          bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }

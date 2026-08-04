@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.4
+/// @version 0.5
 /// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Shape implementations
@@ -44,11 +44,12 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   const R3 p = ray(t);
 
   // theta, phi parameterization of p
-  const R1 cos_theta = clamp(-1, p.z, 1);
-  const R1 theta     = acos(cos_theta);
-  const R1 phi       = clamp(-PI, atan2f(p.y, p.x), PI);
+  const R1   cos_theta = clamp(-1, p.z, 1);
+  const R1   theta     = acos(cos_theta);
+  const R1   phi       = clamp(-PI, atan2f(p.y, p.x), PI);
+  const bool exiting   = p % ray.u > 0;
 
-  return {t, R2(phi, theta), p};
+  return {t, R2(phi, theta), p, p, exiting};
 }
 
 // *********************************************************************************************
@@ -59,12 +60,17 @@ bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   return static_cast<bool>(intersect(ray, t_min, t_max));
 }
 Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
-  if (ray.u.z == 0.f) { return {}; }
+  if (ray.u.z == 0.f) { return {}; } // parallel to plane
   const R1 t = -ray.o.z / ray.u.z;
-  R3       p = ray(t);
-  p.z        = 0;
-  if (abs(p.x) > 1.f || abs(p.y) > 1.f || t < t_min || t > t_max) { return {}; }
-  return {t, R2(0.5 * (p.x + 1), 0.5 * (p.y + 1)), p};
+  if (t < t_min || t > t_max) { return {}; } // t outside of requested range
+
+  R3 p = ray(t);
+  p.z  = 0;
+  if (abs(p.x) > 1.f || abs(p.y) > 1.f) { return {}; } // doesn't hit plane
+  const R1   u = 0.5 * (p.x + 1);
+  const R1   v = 0.5 * (p.y + 1);
+  const Nrm3 n = {0, 0, sign(ray.o.z)}; // normal always points towards ray origin
+  return {t, R2(u, v), p, n, false};
 }
 
 // *********************************************************************************************
