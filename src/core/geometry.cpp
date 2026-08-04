@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.cpp
-/// @version 0.4
-/// @date 2026-08-01
+/// @version 0.5
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -22,7 +22,7 @@ Option<GeometryIntersection> ShapeGeometry::intersect(
     n *= -1;
     dpdv *= -1;
   }
-  return {sii->t, uv, sii->p, n, n ^ dpdv, dpdv};
+  return {sii->t, uv, sii->p, n, dpdv ^ n, dpdv};
 }
 
 } // namespace eos

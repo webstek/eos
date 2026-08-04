@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.3
-/// @date 2026-08-01
+/// @version 0.4
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -61,11 +61,10 @@ bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
 Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
   if (ray.u.z == 0.f) { return {}; }
   const R1 t = -ray.o.z / ray.u.z;
-  const R3 p = ray(t);
-  if (p.x < -1.f || p.x > 1.f || p.y < -1.f || p.y > 1.f || t < t_min || t > t_max) {
-    return {};
-  }
-  return {t, R2(p.x, p.y), p};
+  R3       p = ray(t);
+  p.z        = 0;
+  if (abs(p.x) > 1.f || abs(p.y) > 1.f || t < t_min || t > t_max) { return {}; }
+  return {t, R2(0.5 * (p.x + 1), 0.5 * (p.y + 1)), p};
 }
 
 // *********************************************************************************************

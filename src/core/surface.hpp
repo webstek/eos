@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file surface.hpp
-/// @version 0.5
-/// @date 2026-08-02
+/// @version 0.6
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Surface definition
 // **************************
@@ -18,8 +18,9 @@ namespace eos {
 
 /// @brief Information at a surface interaction
 struct SurfaceInteraction {
-  BxDF     bxdf; ///< bxdf at interaction
-  Radiance Le;   ///< emission at interaction
+  BxDF              bxdf;     ///< bxdf at interaction
+  Radiance          Le;       ///< emission at interaction
+  OptPtr<AreaLight> emission; ///< area light at interaction
 };
 
 /// @brief Information at a surface
@@ -31,7 +32,7 @@ struct Surface {
 
   /// @brief creates a surface interaction from interaction direction and geometry interaction
   SurfaceInteraction interaction(const GeometryIntersection &intrsc) const {
-    return {material->bxdf(intrsc.uv), emission ? emission->L() : Radiance(0)};
+    return {material->bxdf(intrsc.uv), emission ? emission->L() : Radiance(0), emission};
   }
 };
 

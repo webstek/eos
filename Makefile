@@ -45,7 +45,8 @@ noomp:
 
 # ** Build targets *****************************************************************************
 EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(LIB)
-EOS_OBJ = $(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
+EOS_OBJ = \
+	$(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
 eos: bin $(EOS_OBJ)
 	$(CXX) $(STD) $(CFLAGS) $(LFLAGS) $(EOS_OBJ) -o $(BIN)/eos
 

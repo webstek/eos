@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.5
-/// @date 2026-08-01
+/// @version 0.6
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -51,10 +51,10 @@ public:
 
 /// @brief unit sphere
 struct Sphere : public Shape {
-  force_inline Nrm3 normal(const R2 &uv) const override {
+  inline Nrm3 normal(const R2 &uv) const override {
     return {sin(uv.y) * cos(uv.x), sin(uv.y) * sin(uv.x), cos(uv.y)};
   }
-  force_inline Vec3 dpdv(const R2 &uv) const override {
+  inline Vec3 dpdv(const R2 &uv) const override {
     return {cos(uv.y) * cos(uv.x), cos(uv.y) * sin(uv.x), -sin(uv.y)};
   }
 
@@ -65,8 +65,8 @@ struct Sphere : public Shape {
 
 /// @brief unit plane: [-1,1]x[-1,1]
 struct Plane : public Shape {
-  force_inline Nrm3 normal(const R2 &uv) const override { return {0, 0, 1}; }
-  force_inline Vec3 dpdv(const R2 &uv) const override { return {0, 1, 0}; }
+  inline Nrm3 normal(const R2 &uv) const override { return {0, 0, 1}; }
+  inline Vec3 dpdv(const R2 &uv) const override { return {0, 1, 0}; }
 
   constexpr Bounds          bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;

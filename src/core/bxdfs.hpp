@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.5
-/// @date 2026-08-03
+/// @version 0.6
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -49,6 +49,7 @@ template <typename T> concept BxDFInterface = requires(
 // *********************************************************************************************
 /// @section BxDF definitions
 
+/// @brief lambertian diffuse transmission
 class LambertianBRDF {
   Attenuation k_d;
 
@@ -63,11 +64,52 @@ public:
   inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
     Vec3 w   = sampleUnitHemisphereCosine(U); // cosine weighted sampling
     R1   pdf = pdfUnitHemisphereCosine(w.z);  // sample pdf
-    return {pdf, w, f(w, ctx.w)};
+    return {pdf, w, INV_PI * k_d};
   };
   inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const {
     return pdfUnitHemisphereCosine(w.z);
   };
+};
+
+/// @brief lambertian diffuse transmission, no fresnel calculation
+class LambertianBTDF {
+  Attenuation k_t;
+
+public:
+  bool delta = false;
+
+  LambertianBTDF(const Attenuation &k) : k_t(k) {}
+
+  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+    return (w_i.z * w_o.z < 0) ? INV_PI * k_t : 0;
+  }
+  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
+    Vec3 w   = sampleUnitHemisphereCosine(U);
+    R1   pdf = pdfUnitHemisphereCosine(w.z);
+    w.z *= -1; // flip to opposite hemisphere
+    return {pdf, w, INV_PI * k_t};
+  }
+  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const {
+    return pdfUnitHemisphereCosine(-w.z);
+  }
+};
+
+/// @brief delta reflection
+class DeltaBRDF {
+  Attenuation k_s;
+
+public:
+  bool delta = true;
+
+  DeltaBRDF(const Attenuation &k) : k_s(k) {}
+
+  inline Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
+  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
+    Vec3 w   = {-ctx.w.x, -ctx.w.y, ctx.w.z};
+    R1   pdf = 1;
+    return {pdf, w, k_s};
+  }
+  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const { return 0; }
 };
 
 // *********************************************************************************************
@@ -75,7 +117,8 @@ public:
 
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
-using BxDF = BxDFVariant<LambertianBRDF>; ///< variant including all implemented BxDFs
+/// @brief variant including all implemented BxDFs
+using BxDF = BxDFVariant<LambertianBRDF, LambertianBTDF, DeltaBRDF>;
 namespace bxdf {
 
 /// @brief bxdf delta distribution query

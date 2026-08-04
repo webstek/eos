@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.6
-/// @date 2026-08-03
+/// @version 0.7
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Integrator definitions
 // ******************************
@@ -87,10 +87,10 @@ public:
 
 /// @brief surface importance integrator
 class SurfaceImportanceIntegrator : public Integrator {
-  u32 max_intr;
+  u32 max_segs; ///< maximum number of segments to integrate
 
 public:
-  SurfaceImportanceIntegrator(ReqPtr<Scene> scene, u32 N) : Integrator(scene), max_intr(N) {}
+  SurfaceImportanceIntegrator(ReqPtr<Scene> scene, u32 N) : Integrator(scene), max_segs(N) {}
   Radiance Li(const Ray &ray, IntegratorSamplers &samplers) const override;
 };
 

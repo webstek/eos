@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file aggregates.hpp
-/// @version 0.5
-/// @date 2026-07-27
+/// @version 0.6
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Aggregate definitions
 // *****************************
@@ -31,7 +31,14 @@ public:
 /// @brief flat list of instances
 class GroupAggregate : public Aggregate {
 public:
-  /// @brief construct from an initializer list of instance pointers
+  /// @brief construct from a vector of instance references
+  GroupAggregate(const std::vector<Instance> &insts) {
+    instances.reserve(insts.size());
+    for (const auto &inst : insts) {
+      instances.emplace_back(inst);
+      bound += inst.bounds();
+    }
+  }
   GroupAggregate(std::initializer_list<ReqPtr<Instance>> insts) {
     instances.reserve(insts.size());
     for (auto inst : insts) {

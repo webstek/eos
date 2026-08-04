@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.10
-/// @date 2026-08-03
+/// @version 0.11
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -32,8 +32,8 @@ int main(int argc, char *argv[]) {
   std::string        in_path    = "";
 
   // integrator options
-  eos::IntegratorType integrator_type  = eos::IntegratorType::IMPORTANCE_SURF;
-  eos::u32            max_interactions = 8;
+  eos::IntegratorType integrator_type = eos::IntegratorType::IMPORTANCE_SURF;
+  eos::u32            max_segments    = 1;
 
   // *******************************************************************************************
   /// @section parse command line args and run
@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
   app.add_option("--integrator", integrator_type, "Integrator type")
       ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 
-  app.add_option("-b,--max-interactions", max_interactions, "Maximum number of interactions")
+  app.add_option("-b,--max-segments", max_segments, "Maximum number of path segments")
       ->capture_default_str();
 
   CLI11_PARSE(app, argc, argv);
@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
   eos::EosConfig config;
   config.film       = {spp, width, height, tiling, out_path};
   config.scene      = {scene_mode, in_path};
-  config.integrator = {integrator_type, max_interactions};
+  config.integrator = {integrator_type, max_segments};
 
   eos::Eos eos = eos::Eos(config);
   eos.run();

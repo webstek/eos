@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.4
-/// @date 2026-08-01
+/// @version 0.5
+/// @date 2026-08-04
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
@@ -33,7 +33,7 @@ struct Ray {
   Pnt3 o;
   Vec3 u;
 
-  force_inline Pnt3 operator()(R1 t) const { return o + t * u; } ///< point at distance t
+  inline Pnt3 operator()(R1 t) const { return o + t * u; } ///< point at distance t
 };
 
 /// @brief Basis of R3
