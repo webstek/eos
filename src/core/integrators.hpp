@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.7
-/// @date 2026-08-04
+/// @version 0.8
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Integrator definitions
 // ******************************
@@ -45,13 +45,15 @@ struct IntegratorSamplers {
   R1Sampler rr;         ///< russian roulette
   R1Sampler light;      ///< light selection
   R2Sampler area_light; ///< point on area light
+  R1Sampler lobe;       ///< bxdf lobe selection
   R2Sampler bxdf;       ///< bxdf direction
 
   static inline IntegratorSamplers seed(const N2 &px, u32 n_sample, u64 base) {
     return IntegratorSamplers{R1Sampler(hash(px.x, px.y, n_sample, 1, base)),
         R1Sampler(hash(px.x, px.y, n_sample, 2, base)),
         R2Sampler(hash(px.x, px.y, n_sample, 3, base)),
-        R2Sampler(hash(px.x, px.y, n_sample, 4, base))};
+        R1Sampler(hash(px.x, px.y, n_sample, 4, base)),
+        R2Sampler(hash(px.x, px.y, n_sample, 5, base))};
   }
 };
 

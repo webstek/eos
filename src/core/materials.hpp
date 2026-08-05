@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.5
-/// @date 2026-08-04
+/// @version 0.6
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
@@ -40,16 +40,6 @@ public:
   inline BxDF bxdf(const R2 &uv) const override { return LambertianBRDF(k_d); }
 };
 
-/// @brief labertian transmission material
-class LambertianTransmission : public Material {
-  Attenuation k_t;
-
-public:
-  LambertianTransmission(const Attenuation &k) : k_t(k) {}
-
-  inline BxDF bxdf(const R2 &uv) const override { return LambertianBTDF(k_t); }
-};
-
 /// @brief delta reflection material
 class DeltaReflection : public Material {
   Attenuation k_r;
@@ -58,6 +48,12 @@ public:
   DeltaReflection(const Attenuation &k) : k_r(k) {}
 
   inline BxDF bxdf(const R2 &uv) const override { return DeltaBRDF(k_r); }
+};
+
+/// @brief delta dielectric material
+class DeltaDielectric : public Material {
+public:
+  inline BxDF bxdf(const R2 &uv) const override { return DeltaDielectricBSDF(); }
 };
 
 /// TODO: fresnel dielectric, microfacet, etc.

@@ -1,0 +1,40 @@
+// *********************************************************************************************
+/// @file bxdfs.cpp
+/// @version 0.1
+/// @date 2026-08-05
+/// @author Kyle Webster
+/// @brief implementations of complicated BxDF functions
+// *****************************************************
+
+#include "core/bxdfs.hpp"
+
+namespace eos {
+
+// *********************************************************************************************
+/// @section DeltaDielectricBSDF implementations
+
+Option<BxDFSample> DeltaDielectricBSDF::sampleDir(
+    const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
+  const Vec3 w_o      = ctx.w;
+  R1         abs_cosu = abs(w_o.z);
+  R1         R        = dielectricFr(abs_cosu, ctx.ior_i, ctx.ior_t);
+  R1         T        = 1 - R;
+
+  R1 pdf_r = R;
+  R1 pdf_t = T;
+
+  if (U_lobe < pdf_r) { // sample delta reflection
+    const Vec3        w_i = {-w_o.x, -w_o.y, w_o.z};
+    const Attenuation f_r = R / max(R1_EPS, abs_cosu);
+    return {pdf_r, w_i, f_r, false};
+
+  } else { // sample delta transmission
+    const auto w_t = refract(w_o, ctx.ior_i, ctx.ior_t);
+    if (!w_t) [[unlikely]] { return {}; } // TIR ~ shouldn't happen because lobe sampling on T
+
+    const Attenuation f_t = T * sqr(ctx.ior_i / ctx.ior_t) / max(R1_EPS, abs(w_t->z));
+    return {pdf_t, w_t.val, f_t, true};
+  }
+}
+
+} // namespace eos

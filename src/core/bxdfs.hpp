@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.7
-/// @date 2026-08-04
+/// @version 0.8
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -9,6 +9,7 @@
 
 #include "base/numeric.hpp"
 #include "base/sampling.hpp"
+#include "base/scattering.hpp"
 #include "base/spatial.hpp"
 #include "base/transport.hpp"
 #include "base/utils.hpp"
@@ -21,29 +22,30 @@ namespace eos {
 // *********************************************************************************************
 /// @section bxdf structs
 
-/// @brief bxdf sample context
-/// @details
-/// All bxdf samples use normal vector of +z
-struct BxDFSampleCtx {
-  Vec3 w; ///< tangent-space conditioning direction
+/// @brief bxdf evaluation/sampling context
+struct BxDFCtx {
+  Vec3 w;     ///< tangent-space direction (used for conditioning in sampling)
+  R1   ior_i; ///< index of refraction on w-hemisphere
+  R1   ior_t; ///< index of refraction on other hemisphere
 };
 
 /// @brief bxdf sample information
 struct BxDFSample {
-  R1          pdf; ///< solid angle measure pdf of w
-  Vec3        w;   ///< direction sampled
-  Attenuation f;   ///< bxdf evaluated for sample
+  R1          pdf;          ///< solid angle measure pdf of w
+  Vec3        w;            ///< direction sampled
+  Attenuation f;            ///< bxdf evaluated for sample
+  bool        transmission; ///< true if sample is transmission
 };
 
 // *********************************************************************************************
 /// @section BxDF concept (interface definition)
 
-template <typename T> concept BxDFInterface = requires(
-    const T &bxdf, const Vec3 &wo, const Vec3 &wi, const BxDFSampleCtx &ctx, const R2 &U) {
+template <typename T> concept BxDFInterface = requires(const T &bxdf, const Vec3 &w_o,
+    const Vec3 &w_i, R1 ior_i, R1 ior_t, const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) {
   { bxdf.delta };
-  { bxdf.f(wo, wi) } -> std::same_as<Attenuation>;                // BxDF value
-  { bxdf.sampleDir(ctx, U) } -> std::same_as<Option<BxDFSample>>; // I.S. direction sample
-  { bxdf.pdfDir(ctx, wi) } -> std::same_as<R1>;                   // solid-angle measure pdf
+  { bxdf.f(w_o, w_i, ior_i, ior_t) } -> std::same_as<Attenuation>;            // BxDF value
+  { bxdf.sampleDir(ctx, U_lobe, U_dir) } -> std::same_as<Option<BxDFSample>>; // w|ctx sampling
+  { bxdf.pdfDir(ctx, w_i) } -> std::same_as<R1>; // solid-angle measure pdf
 };
 
 // *********************************************************************************************
@@ -58,40 +60,17 @@ public:
 
   LambertianBRDF(const Attenuation &k_d) : k_d(k_d) {}
 
-  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+  inline Attenuation f(const Vec3 &w_o, const Vec3 &w_i, R1 ior_i, R1 ior_t) const {
     return (w_i.z * w_o.z > 0) ? INV_PI * k_d : 0;
   }
-  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
-    Vec3 w   = sampleUnitHemisphereCosine(U); // cosine weighted sampling
-    R1   pdf = pdfUnitHemisphereCosine(w.z);  // sample pdf
-    return {pdf, w, INV_PI * k_d};
-  };
-  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const {
+  inline R1 pdfDir(const BxDFCtx &ctx, const Vec3 &w) const {
     return pdfUnitHemisphereCosine(w.z);
   };
-};
-
-/// @brief lambertian diffuse transmission, no fresnel calculation
-class LambertianBTDF {
-  Attenuation k_t;
-
-public:
-  bool delta = false;
-
-  LambertianBTDF(const Attenuation &k) : k_t(k) {}
-
-  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
-    return (w_i.z * w_o.z < 0) ? INV_PI * k_t : 0;
-  }
-  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
-    Vec3 w   = sampleUnitHemisphereCosine(U);
-    R1   pdf = pdfUnitHemisphereCosine(w.z);
-    w.z *= -1; // flip to opposite hemisphere
-    return {pdf, w, INV_PI * k_t};
-  }
-  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const {
-    return pdfUnitHemisphereCosine(-w.z);
-  }
+  inline Option<BxDFSample> sampleDir(const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
+    Vec3 w   = sampleUnitHemisphereCosine(U_dir); // cosine weighted sampling
+    R1   pdf = pdfUnitHemisphereCosine(w.z);      // sample pdf
+    return {pdf, w, INV_PI * k_d, false};
+  };
 };
 
 /// @brief delta reflection
@@ -103,13 +82,25 @@ public:
 
   DeltaBRDF(const Attenuation &k) : k_s(k) {}
 
-  inline Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
-  inline Option<BxDFSample> sampleDir(const BxDFSampleCtx &ctx, const R2 &U) const {
+  inline Attenuation f(const Vec3 &w_o, const Vec3 &w_i, R1 ior_i, R1 ior_t) const { return 0; }
+  inline R1          pdfDir(const BxDFCtx &ctx, const Vec3 &w) const { return 0; }
+  inline Option<BxDFSample> sampleDir(const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
     Vec3 w   = {-ctx.w.x, -ctx.w.y, ctx.w.z};
     R1   pdf = 1;
-    return {pdf, w, k_s / ctx.w.z};
+    return {pdf, w, k_s / ctx.w.z, false};
   }
-  inline R1 pdfDir(const BxDFSampleCtx &ctx, const Vec3 &w) const { return 0; }
+};
+
+/// @brief delta dielectric bsdf
+class DeltaDielectricBSDF {
+public:
+  bool delta = true;
+
+  DeltaDielectricBSDF() {}
+
+  inline Attenuation f(const Vec3 &w_o, const Vec3 &w_i, R1 ior_i, R1 ior_t) const { return 0; }
+  inline R1          pdfDir(const BxDFCtx &ctx, const Vec3 &w) const { return 0; }
+  Option<BxDFSample> sampleDir(const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const;
 };
 
 // *********************************************************************************************
@@ -118,7 +109,7 @@ public:
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
 /// @brief variant including all implemented BxDFs
-using BxDF = BxDFVariant<LambertianBRDF, LambertianBTDF, DeltaBRDF>;
+using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF>;
 namespace bxdf {
 
 /// @brief bxdf delta distribution query
@@ -133,8 +124,8 @@ inline bool isDelta(const BxDF &bxdf) {
 /// @param w_i local-space unit-vector of incoming direction
 /// @param w_o local-space unit-vector of outgoing direction
 /// @return bxdf attenuation (Radiance)
-inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
-  return std::visit([&](const auto b) { return b.f(w_i, w_o); }, bxdf);
+inline Attenuation f(const BxDF &bxdf, const BxDFCtx &ctx, const Vec3 &w_i) {
+  return std::visit([&](const auto b) { return b.f(ctx.w, w_i, ctx.ior_i, ctx.ior_t); }, bxdf);
 }
 
 /// @brief bxdf direction sampling
@@ -142,8 +133,9 @@ inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
 /// @param ctx bxdf sample context
 /// @param U 2D uniform random sample
 /// @return optional bxdf sample
-inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const R2 &U) {
-  return std::visit([&](const auto b) { return b.sampleDir(ctx, U); }, bxdf);
+inline Option<BxDFSample> sampleDir(
+    const BxDF &bxdf, const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) {
+  return std::visit([&](const auto b) { return b.sampleDir(ctx, U_lobe, U_dir); }, bxdf);
 }
 
 /// @brief bxdf direction sampling solid-angle pdf
@@ -151,7 +143,7 @@ inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, 
 /// @param ctx bxdf sample context
 /// @param w local-space unit-vector of direction
 /// @return solid-angle measure pdf
-inline R1 pdfDir(const BxDF &bxdf, const BxDFSampleCtx &ctx, const Vec3 &w) {
+inline R1 pdfDir(const BxDF &bxdf, const BxDFCtx &ctx, const Vec3 &w) {
   return std::visit([&](const auto b) { return b.pdfDir(ctx, w); }, bxdf);
 }
 

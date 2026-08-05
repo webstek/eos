@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.7
-/// @date 2026-08-04
+/// @version 0.8
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Integrator implementations
 // **********************************
@@ -51,7 +51,10 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
       continue; // occluded
     }
 
-    L += Li_sample->Li * bxdf::f(bxdf, w_o, w_l) * abs(w_l.z) / Li_sample->pdf;
+    const R1      ior_i = intr->media.exterior->ior;
+    const R1      ior_t = intr->media.interior->ior;
+    const BxDFCtx f_ctx = {.w = w_o, .ior_i = ior_i, .ior_t = ior_t};
+    L += Li_sample->Li * bxdf::f(bxdf, f_ctx, w_l) * abs(w_l.z) / Li_sample->pdf;
   }
 
   return L;
@@ -61,11 +64,12 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
 /// @section Importance surface scattering integrator
 
 Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
-  Radiance    L        = 0;
-  Attenuation beta     = 1;
-  u32         segments = 0;
-  Ray         r        = ray;
-  bool        delta_f  = false;
+  Radiance    L           = 0;
+  Attenuation beta        = 1;
+  R1          eta_scaling = 1;
+  u32         segments    = 0;
+  Ray         r           = ray;
+  bool        delta_f     = false;
 
   // MIS variables
   R1             pdf_i_from_f;
@@ -97,7 +101,7 @@ Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &sam
     const Radiance L_e = intr->surf->Le;
     if (L_e.nonzero() && intr->surf->emission) { // hits surface, add emission
 
-      if (delta_f) { // no MIS from previous bounce
+      if (segments == 0 || delta_f) { // no MIS from previous bounce
         L += beta * L_e;
       } else { // f estimator MIS contribution from prev bounce
         const R1 pdf_i_from_l = light_sampler.pmfLight(prev_ls_ctx, intr->surf->emission) *
@@ -112,8 +116,14 @@ Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &sam
     const auto bxdf = intr->surf->bxdf;
     delta_f         = bxdf::isDelta(bxdf);
 
-    const Vec3 u_o = -r.u;
-    const Vec3 w_o = intr->geom.toLocal(u_o); // tangent-space outgoing direction
+    // bxdf sampling context
+    const Vec3     u_o      = -r.u;
+    const Vec3     w_o      = intr->geom.toLocal(u_o); // tangent-space outgoing direction
+    ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
+    ReqPtr<Medium> medium_t = intr->geom.exiting ? intr->media.exterior : intr->media.interior;
+    const R1       ior_i    = medium_i->ior;
+    const R1       ior_t    = medium_t->ior;
+    const BxDFCtx  f_ctx    = {.w = w_o, .ior_i = ior_i, .ior_t = ior_t};
 
     /// TODO: refactor direct lighting estimator to another function
     if (!delta_f) { // L_d estimator MIS contribution
@@ -126,37 +136,39 @@ Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &sam
             light_sample->light->sampleLi(light_ctx, samplers.area_light.R2());
 
         // make sure f is non-zero
-        const Vec3        w_l = intr->geom.toLocal(Li_sample->w_l);
-        const Attenuation f   = bxdf::f(bxdf, w_l, w_o) * abs(w_l.z);
-        if (Li_sample && f.nonzero() &&
-            !aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL,
-                Li_sample->d - TOL)) { // unoccluded, add contribution
-          const R1 pdf_l_from_l = light_sample->pmf * Li_sample->pdf;
+        if (Li_sample) {
+          const Vec3        w_l = intr->geom.toLocal(Li_sample->w_l);
+          const Attenuation f   = bxdf::f(bxdf, f_ctx, w_l) * abs(w_l.z);
+          if (f.nonzero() && !aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL,
+                                 Li_sample->d - TOL)) { // unoccluded, add contribution
+            const R1 pdf_l_from_l = light_sample->pmf * Li_sample->pdf;
 
-          if (light_sample->light->delta) { // delta-light, no MIS
-            L += beta * Li_sample->Li * f / pdf_l_from_l;
-          } else {
-            const R1 pdf_l_from_f = bxdf::pdfDir(bxdf, {w_o}, w_l);
-            const R1 w_l          = powerHeuristic(1, pdf_l_from_l, 1, pdf_l_from_f);
-            L += beta * w_l * Li_sample->Li * f / pdf_l_from_l;
+            if (light_sample->light->delta) { // delta-light, no MIS
+              L += beta * Li_sample->Li * f / pdf_l_from_l;
+            } else {
+              const R1 pdf_l_from_f = bxdf::pdfDir(bxdf, f_ctx, w_l);
+              const R1 w_l          = powerHeuristic(1, pdf_l_from_l, 1, pdf_l_from_f);
+              L += beta * w_l * Li_sample->Li * f / pdf_l_from_l;
+            }
           }
         }
       }
     }
 
     // bxdf u_i sampling
-    const auto bxdf_sample = bxdf::sampleDir(bxdf, {w_o}, samplers.bxdf.R2());
-    if (!bxdf_sample) { break; } // no new direction, return L
+    const auto f_sample = bxdf::sampleDir(bxdf, f_ctx, samplers.lobe.R1(), samplers.bxdf.R2());
+    if (!f_sample) { break; } // no new direction, return L
 
     // update throughput and MIS variables
-    const Vec3 w_i = bxdf_sample->w;
-    pdf_i_from_f   = bxdf_sample->pdf;
+    const Vec3 w_i = f_sample->w;
+    pdf_i_from_f   = f_sample->pdf;
     prev_ls_ctx    = {intr->geom.p};
-    beta *= bxdf_sample->f * abs(w_i.z) / pdf_i_from_f;
+    beta *= f_sample->f * abs(w_i.z) / pdf_i_from_f;
 
-    const R1 beta_max = beta.supNorm();
+    if (f_sample->transmission) { eta_scaling *= sqr(ior_t / ior_i); }
+    const R1 beta_max = beta.supNorm() * eta_scaling;
     if (beta_max < 1 && segments > 2) { // russian roulette termination
-      R1 rr_pdf = min(beta.supNorm(), 1.f);
+      R1 rr_pdf = min(beta_max, 1.f);
       if (samplers.rr.R1() > rr_pdf) { break; }
       beta *= 1.0 / rr_pdf;
     }

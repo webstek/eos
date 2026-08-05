@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.9
-/// @date 2026-08-04
+/// @version 0.10
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -16,6 +16,8 @@ namespace {
 #include "core/aggregates.hpp"
 #include "core/cameras.hpp"
 #include "core/lights.hpp"
+#include "core/materials.hpp"
+#include "core/media.hpp"
 
 #include <filesystem>
 
@@ -23,7 +25,7 @@ namespace {
 std::unique_ptr<Scene> sceneFunction() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  Pnt3 from         = {0, -0.499, 0.45};
+  Pnt3 from         = {-0.5, -0.499, 0.1};
   Pnt3 to           = {0, -0.025, 0.23};
   R1   film_w       = 0.036;
   R1   aspect_ratio = 16.f / 9.f;
@@ -36,7 +38,11 @@ std::unique_ptr<Scene> sceneFunction() {
   scene->camera = std::make_unique<PerspectiveCamera>(
       look(from, to), film_dim, focal_length, focus_dist, f_stop);
 
-  // scene->media = {};
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back(
+      std::make_unique<HomogenousMedium>(1.52, MediumProperties(0, 0, 0, {})));
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
 
   // geometry
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
@@ -44,27 +50,27 @@ std::unique_ptr<Scene> sceneFunction() {
 
   // materials
   const R3 white = 1.0;
-  const R3 black = 0.0;
+  // const R3 black = 0.0;
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.5, 0.5, 0.5)));  // gray
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.45, 0.8, 0.2))); // green
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.0, 0.1, 0.75))); // blue
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.9, 0.2, 0.2)));  // red
-  scene->materials.emplace_back(std::make_unique<Lambertian>(white));              // white
   scene->materials.emplace_back(std::make_unique<DeltaReflection>(white));         // mirror
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());              // dielectric
 
   // primitives
-  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
-      Surface(scene->materials[4].get(), nullptr)); // whiteish sphere
-  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+      Surface(scene->materials[4].get(), nullptr)); // mirror sphere
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
       Surface(scene->materials[1].get(), nullptr)); // green sphere
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(nullptr, nullptr),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
       Surface(scene->materials[0].get(), nullptr)); // gray plane
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(nullptr, nullptr),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
       Surface(scene->materials[2].get(), nullptr)); // blue plane
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(nullptr, nullptr),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
       Surface(scene->materials[3].get(), nullptr)); // red plane
-  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(nullptr, nullptr),
-      Surface(scene->materials[5].get(), nullptr)); // mirrored sphere
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, vacuum),
+      Surface(scene->materials[5].get(), nullptr)); // glass sphere
 
   // instances
   scene->instances.emplace_back( // gray sphere
@@ -88,7 +94,7 @@ std::unique_ptr<Scene> sceneFunction() {
       &scene->primitives[2],
       translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, PI_2), {0, -0.5, 0.5}));
   scene->instances.emplace_back( // mirrored sphere
-      &scene->primitives[5], translate(scale({0.15}), {0, 0.1, 0.15}));
+      &scene->primitives[5], translate(scale({0.1}), {0, 0.1, 0.1}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
