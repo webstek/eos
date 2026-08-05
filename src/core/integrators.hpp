@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.8
+/// @version 0.9
 /// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Integrator definitions
@@ -20,21 +20,15 @@
 namespace eos {
 
 // *********************************************************************************************
-/// @section declarations
-struct IntegratorConfig; ///< integrator options
-class Integrator;        ///< base class and interface
-class DIIntegrator;      ///< direct illumination integrator
-
-// *********************************************************************************************
 /// @section integrator structs and enums
 
 /// @brief integrator type enum for runtime instantiation
-enum IntegratorType { DIRECT_ILLUM, IMPORTANCE_SURF, IMPORTANCE_VOL };
+enum IntegratorType { DIRECT_ILLUM, SURF_RADIANCE, VOL_RADIANCE, SURF_VOL_RADIANCE };
 
 /// @brief integrator config
 struct IntegratorConfig {
-  IntegratorType type;             ///< integrator type to use
-  u32            max_interactions; ///< maximum number of interactions
+  IntegratorType type;         ///< integrator type to use
+  u32            max_segments; ///< maximum number of segments per path
 
   /// @brief creates an integrator from the current configuration
   std::unique_ptr<Integrator> instantiate(ReqPtr<Scene> scene) const;
@@ -87,12 +81,22 @@ public:
   Radiance Li(const Ray &ray, IntegratorSamplers &samplers) const override;
 };
 
-/// @brief surface importance integrator
-class SurfaceImportanceIntegrator : public Integrator {
+/// @brief surface scattering radiance integrator
+class SurfaceRadianceIntegrator : public Integrator {
   u32 max_segs; ///< maximum number of segments to integrate
 
 public:
-  SurfaceImportanceIntegrator(ReqPtr<Scene> scene, u32 N) : Integrator(scene), max_segs(N) {}
+  SurfaceRadianceIntegrator(ReqPtr<Scene> scene, u32 N) : Integrator(scene), max_segs(N) {}
+  Radiance Li(const Ray &ray, IntegratorSamplers &samplers) const override;
+};
+
+/// @brief volume scattering radiance integrator
+class VolumeRadianceIntegrator : public Integrator {
+  u32 max_segs; ///< maximum number of segments to integrate
+  // TransmittanceSampler Tr_sampler; ///< transmittance sampler
+
+public:
+  VolumeRadianceIntegrator(ReqPtr<Scene> scene, u32 N) : Integrator(scene), max_segs(N) {}
   Radiance Li(const Ray &ray, IntegratorSamplers &samplers) const override;
 };
 

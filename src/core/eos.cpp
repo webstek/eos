@@ -22,7 +22,7 @@ namespace {
 #include <filesystem>
 
 /// @brief scene definition in function rather than file
-std::unique_ptr<Scene> sceneFunction() {
+std::unique_ptr<Scene> cornellBox() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   Pnt3 from         = {-0.5, -0.499, 0.1};
@@ -113,7 +113,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(sceneFunction);
+    scene = scene_loader.loadScene(cornellBox);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);

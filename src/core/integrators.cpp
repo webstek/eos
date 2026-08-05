@@ -14,10 +14,12 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
   switch (type) {
   case DIRECT_ILLUM:
     return std::make_unique<DIIntegrator>(scene);
-  case IMPORTANCE_SURF:
-    return std::make_unique<SurfaceImportanceIntegrator>(scene, max_interactions);
-  case IMPORTANCE_VOL:
-    throw;
+  case SURF_RADIANCE:
+    return std::make_unique<SurfaceRadianceIntegrator>(scene, max_segments);
+  case VOL_RADIANCE:
+    throw; // not implemented
+  case SURF_VOL_RADIANCE:
+    throw; // not implemented
   }
 }
 
@@ -63,7 +65,7 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
 // *********************************************************************************************
 /// @section Importance surface scattering integrator
 
-Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
+Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
   Radiance    L           = 0;
   Attenuation beta        = 1;
   R1          eta_scaling = 1;
