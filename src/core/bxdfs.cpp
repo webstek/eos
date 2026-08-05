@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file bxdfs.cpp
-/// @version 0.1
+/// @version 0.2
 /// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief implementations of complicated BxDF functions
@@ -25,15 +25,16 @@ Option<BxDFSample> DeltaDielectricBSDF::sampleDir(
 
   if (U_lobe < pdf_r) { // sample delta reflection
     const Vec3        w_i = {-w_o.x, -w_o.y, w_o.z};
-    const Attenuation f_r = R / max(R1_EPS, abs_cosu);
-    return {pdf_r, w_i, f_r, false};
+    const Attenuation f_r = R / abs_cosu;
+    return {pdf_r, w_i, f_r, 1, false};
 
   } else { // sample delta transmission
     const auto w_t = refract(w_o, ctx.ior_i, ctx.ior_t);
     if (!w_t) [[unlikely]] { return {}; } // TIR ~ shouldn't happen because lobe sampling on T
 
-    const Attenuation f_t = T * sqr(ctx.ior_i / ctx.ior_t) / max(R1_EPS, abs(w_t->z));
-    return {pdf_t, w_t.val, f_t, true};
+    const R1          eta2 = sqr(ctx.ior_i / ctx.ior_t);
+    const Attenuation f_t  = T * eta2 / abs(w_t->z);
+    return {pdf_t, w_t.val, f_t, eta2, true};
   }
 }
 

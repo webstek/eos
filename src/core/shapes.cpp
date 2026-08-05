@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.5
-/// @date 2026-08-04
+/// @version 0.6
+/// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -19,7 +19,7 @@ bool Sphere::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   const R1 b    = ray.u % ray.o;
   const R1 c    = ray.o % ray.o - 1;
   const R1 desc = b * b - a * c;
-  if (desc < 0) return false; // ray misses
+  if (desc <= 0) return false; // ray misses
   const R1 sqrt_desc = sqrt(desc);
   R1       a_t       = -b - sqrt_desc;
   if (a_t < a * t_min) a_t = -b + sqrt_desc;
@@ -33,7 +33,7 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   const R1 b    = ray.u % ray.o;
   const R1 c    = ray.o % ray.o - 1;
   const R1 desc = b * b - a * c;
-  if (desc < 0) return {}; // ray misses
+  if (desc <= 0) return {}; // ray misses
   const R1 sqrt_desc = sqrt(desc);
   R1       a_t       = -b - sqrt_desc;
   if (a_t < a * t_min) a_t = -b + sqrt_desc;

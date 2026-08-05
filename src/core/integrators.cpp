@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.8
+/// @version 0.9
 /// @date 2026-08-05
 /// @author Kyle Webster
 /// @brief Integrator implementations
@@ -163,7 +163,7 @@ Radiance SurfaceImportanceIntegrator::Li(const Ray &ray, IntegratorSamplers &sam
     const Vec3 w_i = f_sample->w;
     pdf_i_from_f   = f_sample->pdf;
     prev_ls_ctx    = {intr->geom.p};
-    beta *= f_sample->f * abs(w_i.z) / pdf_i_from_f;
+    beta *= f_sample->weight;
 
     if (f_sample->transmission) { eta_scaling *= sqr(ior_t / ior_i); }
     const R1 beta_max = beta.supNorm() * eta_scaling;

@@ -101,7 +101,7 @@ std::unique_ptr<Scene> sceneFunction() {
 
   // lights
   // scene->lights.emplace_back(std::make_unique<BackgroundLight>(Radiance(0.25)));
-  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0.2, -0.25, 0.5), Radiance(0.5)));
+  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0.2, -0.25, 0.5), Radiance(1)));
 
   return scene;
 }

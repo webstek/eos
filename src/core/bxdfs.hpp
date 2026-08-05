@@ -34,6 +34,7 @@ struct BxDFSample {
   R1          pdf;          ///< solid angle measure pdf of w
   Vec3        w;            ///< direction sampled
   Attenuation f;            ///< bxdf evaluated for sample
+  Attenuation weight;       ///< simplified f cosu / pdf
   bool        transmission; ///< true if sample is transmission
 };
 
@@ -69,7 +70,7 @@ public:
   inline Option<BxDFSample> sampleDir(const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
     Vec3 w   = sampleUnitHemisphereCosine(U_dir); // cosine weighted sampling
     R1   pdf = pdfUnitHemisphereCosine(w.z);      // sample pdf
-    return {pdf, w, INV_PI * k_d, false};
+    return {pdf, w, INV_PI * k_d, k_d, false};
   };
 };
 
@@ -87,7 +88,7 @@ public:
   inline Option<BxDFSample> sampleDir(const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
     Vec3 w   = {-ctx.w.x, -ctx.w.y, ctx.w.z};
     R1   pdf = 1;
-    return {pdf, w, k_s / ctx.w.z, false};
+    return {pdf, w, k_s / ctx.w.z, k_s, false};
   }
 };
 
