@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.9
-/// @date 2026-08-05
+/// @version 0.10
+/// @date 2026-08-06
 /// @author Kyle Webster
 /// @brief Integrator definitions
 // ******************************
@@ -18,6 +18,8 @@
 #include <vector>
 
 namespace eos {
+
+class Integrator; // forward declaration
 
 // *********************************************************************************************
 /// @section integrator structs and enums

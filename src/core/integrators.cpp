@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.9
-/// @date 2026-08-05
+/// @version 0.10
+/// @date 2026-08-06
 /// @author Kyle Webster
 /// @brief Integrator implementations
 // **********************************
@@ -63,7 +63,7 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
 }
 
 // *********************************************************************************************
-/// @section Importance surface scattering integrator
+/// @section surface scattering radiance integrator
 
 Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
   Radiance    L           = 0;
@@ -100,6 +100,12 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
       continue;
     }
 
+    // get medium ray is traveling through for transmittance from last hit
+    ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
+    const Attenuation Tr    = medium_i->transmittance(r, intr->geom.t);
+    if (!Tr.nonzero()) { break; } // zero transmittance
+    beta *= Tr;
+
     const Radiance L_e = intr->surf->Le;
     if (L_e.nonzero() && intr->surf->emission) { // hits surface, add emission
 
@@ -121,7 +127,6 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
     // bxdf sampling context
     const Vec3     u_o      = -r.u;
     const Vec3     w_o      = intr->geom.toLocal(u_o); // tangent-space outgoing direction
-    ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
     ReqPtr<Medium> medium_t = intr->geom.exiting ? intr->media.exterior : intr->media.interior;
     const R1       ior_i    = medium_i->ior;
     const R1       ior_t    = medium_t->ior;

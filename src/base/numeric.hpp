@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.13
-/// @date 2026-08-05
+/// @version 0.14
+/// @date 2026-08-06
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -172,6 +172,10 @@ template <typename T> constexpr Vector3<T> max(const Vector3<T> &u, const Vector
 template <typename T> constexpr Vector3<T> min(const Vector3<T> &u, const Vector3<T> &v) {
   return {std::min(u.x, v.x), std::min(u.y, v.y), std::min(u.z, v.z)};
 }
+template <typename T> constexpr Vector3<T> exp(const Vector3<T> &u) {
+  return {std::exp(u.x), std::exp(u.y), std::exp(u.z)};
+}
+
 using N3 = Vector3<u32>;
 using Z3 = Vector3<i32>;
 using R3 = Vector3<f32>;

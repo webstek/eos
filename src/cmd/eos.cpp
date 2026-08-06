@@ -32,7 +32,7 @@ int main(int argc, char *argv[]) {
   std::string        in_path    = "";
 
   // integrator options
-  eos::IntegratorType integrator_type = eos::IntegratorType::IMPORTANCE_SURF;
+  eos::IntegratorType integrator_type = eos::IntegratorType::SURF_RADIANCE;
   eos::u32            max_segments    = 1;
 
   // *******************************************************************************************
@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
 
   std::map<std::string, eos::IntegratorType> integrator_map{
       {"direct", eos::IntegratorType::DIRECT_ILLUM},
-      {"surf-importance", eos::IntegratorType::IMPORTANCE_SURF}};
+      {"surf-importance", eos::IntegratorType::SURF_RADIANCE}};
   app.add_option("--integrator", integrator_type, "Integrator type")
       ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.3
-/// @date 2026-08-04
+/// @version 0.4
+/// @date 2026-08-06
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
@@ -15,18 +15,29 @@ namespace eos {
 // *********************************************************************************************
 /// @section medium related structs
 
+enum TransferType { ABSORBED, SCATTERED, EXITED };
+
+/// @brief medium transfer sample information
+struct TransferSample {
+  TransferType type; ///< free path interaction sampled
+  Attenuation  Tr;   ///< transmittance for any type
+  R1           csd;  ///< combined sample density (pdf) of sample
+  R1           d;    ///< sampled free path distance
+
+  /// @section absorption type values
+  Radiance    L_e     = 0; ///< emitted radiance at p
+  Attenuation sigma_a = 0; ///< absorption coefficient at p
+
+  /// @section scattering type values ~ medium holds phase function
+  Attenuation sigma_s = 0; ///< scattering coefficient at p
+};
+
 /// @brief medium properties
 struct MediumProperties {
   Attenuation           sigma_a; ///< absorption coefficient
   Attenuation           sigma_s; ///< scattering coefficient
   Radiance              L_e;     ///< emission
   Option<PhaseFunction> pf;      ///< phase-function
-};
-
-/// @brief majorant info along a ray segment
-struct RaySegmentMajorant {
-  R1          t_min, t_max;
-  Attenuation majorant; ///< majorant: sigma_t = sigma_a + sigma_s + sigma_n
 };
 
 // *********************************************************************************************
@@ -39,7 +50,12 @@ public:
 
   virtual ~Medium() = default;
 
+  /// @brief get the medium properties at point p
   virtual ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const = 0;
+  /// @brief evaluate the transmittance along a ray segment
+  virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
+  /// @brief sample the transfer of a ray through the medium
+  virtual TransferSample           sampleTransfer(const Ray &ray, R1 t_max) const = 0;
 };
 
 // *********************************************************************************************
@@ -55,6 +71,36 @@ public:
   inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
     return properties;
   }
+  inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
+  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max) const override {
+    return {TransferType::EXITED, 1, 1, t_max};
+  }
+};
+
+/// @brief non-scattering medium
+class NonScatteringMedium : public Medium {
+  Attenuation             sigma_a;
+  Radiance                L_e;
+  inline MediumProperties properties() const {
+    return {sigma_a, 0, L_e, {}};
+  }
+
+public:
+  NonScatteringMedium(R1 _ior, const Attenuation _sigma_a, const Radiance _L_e)
+      : sigma_a(_sigma_a), L_e(_L_e) {
+    ior = _ior;
+  }
+
+  inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
+    return properties();
+  }
+  inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
+    return exp(-sigma_a * t_max);
+  }
+  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max) const override {
+    /// TODO: full transfer sampling
+    return {TransferType::EXITED, transmittance(ray, t_max), 1, t_max};
+  }
 };
 
 /// @brief spatially uniform medium
@@ -66,7 +112,17 @@ public:
     ior = _ior;
   }
 
-  ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override { return properties; }
+  inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
+    return properties;
+  }
+  inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
+    const Attenuation sigma_t = properties.sigma_a + properties.sigma_s;
+    return exp(-sigma_t * t_max);
+  }
+  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max) const override {
+    /// TODO: full transfer sampling
+    return {TransferType::EXITED, transmittance(ray, t_max), 1, t_max};
+  };
 };
 
 // *********************************************************************************************

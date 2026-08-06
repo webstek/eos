@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.10
-/// @date 2026-08-05
+/// @version 0.11
+/// @date 2026-08-06
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -40,7 +40,7 @@ std::unique_ptr<Scene> cornellBox() {
 
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   scene->media.emplace_back(
-      std::make_unique<HomogenousMedium>(1.52, MediumProperties(0, 0, 0, {})));
+      std::make_unique<HomogenousMedium>(1.52, MediumProperties(R3(5, 0, 10), 0, 0, {})));
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
 
