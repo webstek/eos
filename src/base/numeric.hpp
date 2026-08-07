@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.14
-/// @date 2026-08-06
+/// @version 0.15
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -138,6 +138,7 @@ template <typename T> struct Vector3 {
   constexpr Vector3        operator-() const { return {-x, -y, -z}; }
   constexpr friend Vector3 operator*(T s, const Vector3 &v) { return v * s; }
   constexpr friend Vector3 operator/(T s, const Vector3 &v) { return Vector3(s) / v; }
+  constexpr friend Vector3 operator-(T s, const Vector3 &v) { return Vector3(s) - v; }
 
   constexpr void operator*=(const Vector3 &v) {
     x *= v.x;
@@ -153,6 +154,18 @@ template <typename T> struct Vector3 {
     x /= d;
     y /= d;
     z /= d;
+  }
+
+  /// @section accessor operator
+  constexpr T operator[](u8 i) const {
+    if (i == 2) return z;
+    if (i == 1) return y;
+    return x;
+  }
+  T &operator[](u8 i) {
+    if (i == 2) return z;
+    if (i == 1) return y;
+    return x;
   }
 
   /// @section member functions

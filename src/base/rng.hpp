@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file rng.hpp
-/// @version 0.3
-/// @date 2026-07-31
+/// @version 0.4
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Random number generation
 // ********************************
@@ -24,7 +24,7 @@ constexpr u64 mixbits(u64 x) {
   return x;
 }
 
-/// @brief hash a sequence of numbers together
+/// @brief hash a sequence of arguments together
 template <typename... Args> constexpr u64 hash(Args... args) {
   u64 h = 0;
   ((h = mixbits(h ^ static_cast<u64>(args))), ...);

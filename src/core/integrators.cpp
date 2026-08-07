@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.10
-/// @date 2026-08-06
+/// @version 0.11
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Integrator implementations
 // **********************************
@@ -17,7 +17,7 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
   case SURF_RADIANCE:
     return std::make_unique<SurfaceRadianceIntegrator>(scene, max_segments);
   case VOL_RADIANCE:
-    throw; // not implemented
+    return std::make_unique<VolumeRadianceIntegrator>(scene, max_segments);
   case SURF_VOL_RADIANCE:
     throw; // not implemented
   }
@@ -69,7 +69,7 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
   Radiance    L           = 0;
   Attenuation beta        = 1;
   R1          eta_scaling = 1;
-  u32         segments    = 0;
+  u32         segments    = 1;
   Ray         r           = ray;
   bool        delta_f     = false;
 
@@ -83,7 +83,7 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
     if (!intr) { // misses scene, apply infinite lights
       for (auto inf_light : infinite_lights) {
         const Radiance L_e = inf_light->Le(r);
-        if (segments == 0 || delta_f) { // no f estimate to do MIS for
+        if (segments == 1 || delta_f) { // no f estimate to do MIS for
           L += beta * L_e;
         } else { // f estimator MIS contribution from prev bounce
           const R1 pdf_i_from_l = light_sampler.pmfLight(prev_ls_ctx, inf_light) *
@@ -95,21 +95,21 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
       break;
     }
 
-    if (!intr->surf) { // skip primitives with no surface
-      r = {intr->geom.p, r.u};
-      continue;
-    }
-
     // get medium ray is traveling through for transmittance from last hit
     ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
     const Attenuation Tr    = medium_i->transmittance(r, intr->geom.t);
     if (!Tr.nonzero()) { break; } // zero transmittance
     beta *= Tr;
 
+    if (!intr->surf) { // skip primitives with no surface
+      r = {intr->geom.p, r.u};
+      continue;
+    }
+
     const Radiance L_e = intr->surf->Le;
     if (L_e.nonzero() && intr->surf->emission) { // hits surface, add emission
 
-      if (segments == 0 || delta_f) { // no MIS from previous bounce
+      if (segments == 1 || delta_f) { // no MIS from previous bounce
         L += beta * L_e;
       } else { // f estimator MIS contribution from prev bounce
         const R1 pdf_i_from_l = light_sampler.pmfLight(prev_ls_ctx, intr->surf->emission) *
@@ -163,7 +163,8 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
     }
 
     // bxdf u_i sampling
-    const auto f_sample = bxdf::sampleDir(bxdf, f_ctx, samplers.lobe.R1(), samplers.bxdf.R2());
+    const auto f_sample =
+        bxdf::sampleDir(bxdf, f_ctx, samplers.lobe.R1(), samplers.scatter.R2());
     if (!f_sample) { break; } // no new direction, return L
 
     // update throughput and MIS variables
@@ -182,6 +183,54 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
     r = {intr->geom.p, intr->geom.toWorld(w_i)};
   }
 
+  return L;
+}
+
+// *********************************************************************************************
+/// @brief volume scattering radiance integrator
+
+Radiance VolumeRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
+  Radiance    L        = 0;
+  Attenuation beta     = 1;
+  u32         segments = 1;
+  Ray         r        = ray;
+
+  while (true) {
+    const auto intr = aggregate->intersect(r);
+
+    if (!intr) { // misses scene, apply infinite lights
+      for (auto inf_light : infinite_lights) { L += beta * inf_light->Le(r); }
+      break;
+    }
+
+    if (intr->surf) { break; } // volume scattering only
+
+    // get medium sampling context for current ray
+    const R1       t_max  = intr->geom.t;
+    ReqPtr<Medium> medium = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
+
+    // sample radiative transfer of the medium
+    const auto tr_sample = medium->sampleTransfer(r, t_max, samplers.transfer.R1());
+    beta *= tr_sample.Tr / tr_sample.csd; // throughput update
+
+    if (tr_sample.type == ABSORBED) { // apply emission, end path
+      L += beta * tr_sample.sigma_a * tr_sample.L_e;
+      break;
+
+    } else if (tr_sample.type == SCATTERED) { // sample pf, continue path
+      const PFSampleCtx pf_ctx = {.w = r.u};
+      const auto pf_sample     = pf::sampleDir(tr_sample.pf.val, pf_ctx, samplers.scatter.R2());
+      if (!pf_sample) break; // no valid scattering direction returned
+      beta *= tr_sample.sigma_s * pf_sample->weight;
+      r = {r(tr_sample.d), pf_sample->w};
+
+    } else if (tr_sample.type == EXITED) { // update throughput, continue path
+      beta *= tr_sample.Tr / tr_sample.csd;
+      r = {r(t_max), r.u};
+    }
+
+    if (segments++ == max_segs) break; // check for max segs before adding another
+  }
   return L;
 }
 

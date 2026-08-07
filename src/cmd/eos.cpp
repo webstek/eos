@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.11
-/// @date 2026-08-04
+/// @version 0.12
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -50,8 +50,9 @@ int main(int argc, char *argv[]) {
   app.add_option("-f,--scene", in_path, "Scene file path")->check(CLI::ExistingFile);
 
   std::map<std::string, eos::IntegratorType> integrator_map{
-      {"direct", eos::IntegratorType::DIRECT_ILLUM},
-      {"surf-importance", eos::IntegratorType::SURF_RADIANCE}};
+      {"direct lighting", eos::IntegratorType::DIRECT_ILLUM},
+      {"surface scattering", eos::IntegratorType::SURF_RADIANCE},
+      {"volume scattering", eos::IntegratorType::VOL_RADIANCE}};
   app.add_option("--integrator", integrator_type, "Integrator type")
       ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 

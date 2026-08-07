@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.7
-/// @date 2026-08-04
+/// @version 0.8
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -12,7 +12,15 @@
 namespace eos {
 
 // *********************************************************************************************
-/// @section point and direction sampling
+/// @section distribution sampling
+
+/// @brief samples an exponential distribution
+/// @details
+/// f(x) = a*exp(-ax)
+/// F(x) = 1 - exp(-ax)
+/// x ~ -ln(1-u)/a, pdf(x) = a*exp(-ax)
+inline R1 sampleExponential(R1 a, R1 u) { return -std::log(1 - u) / a; }
+inline R1 pdfExponential(R1 a, R1 x) { return a * std::exp(-a * x); }
 
 /// @brief samples a disk's area uniformly
 /// @details

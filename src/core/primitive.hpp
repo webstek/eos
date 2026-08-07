@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.5
-/// @date 2026-07-31
+/// @version 0.6
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -29,8 +29,10 @@ class Primitive : public Intersectable<PrimitiveInteraction> {
   Option<Surface>  surf;  ///< surface properties
 
 public:
-  Primitive(ReqPtr<Geometry> g, const MediumBoundary &mb, const Surface &s)
-      : geom(g), media(mb), surf(s) {}
+  Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media)
+      : geom(_geom), media(_media), surf({}) {}
+  Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media, const Surface &_surf)
+      : geom(_geom), media(_media), surf(_surf) {}
 
   /// @brief gets the primitive's bounds
   inline Bounds                       bounds() const { return geom->bounds(); }

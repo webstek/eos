@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file phasefunctions.hpp
-/// @version 0.1
-/// @date 2026-08-04
+/// @version 0.2
+/// @date 2026-08-07
 /// @author Kyle Webster
 /// @brief Phase function interface and definitions
 // ************************************************
@@ -27,9 +27,10 @@ struct PFSampleCtx {
 
 /// @brief phase function sample information
 struct PFSample {
-  R1          pdf; ///< solid angle measure pdf of w
-  Vec3        w;   ///< direction sampled
-  Attenuation phi; ///< phase function evaluated for sample
+  R1   pdf;    ///< solid angle measure pdf of w
+  R1   phi;    ///< phase function evaluated for sample
+  R1   weight; ///< phi/pdf
+  Vec3 w;      ///< direction sampled
 };
 
 // *********************************************************************************************
@@ -50,7 +51,7 @@ public:
   inline Attenuation      phi(const Vec3 &w_i, const Vec3 &w_o) const { return INV_4PI; }
   inline Option<PFSample> sampleDir(const PFSampleCtx &ctx, const R2 &U) const {
     Vec3 w = sampleUnitSphereUniform(U);
-    return {INV_4PI, w, INV_4PI};
+    return {INV_4PI, INV_4PI, 1, w};
   }
   inline R1 pdfDir(const PFSampleCtx &ctx, const Vec3 &w_i) const { return INV_4PI; }
 };
