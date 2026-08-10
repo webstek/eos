@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.1
-/// @date 2026-08-07
+/// @version 0.2
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -13,88 +13,53 @@ namespace eos {
 // *********************************************************************************************
 /// @section NonScatteringMedium implementation
 
-TransferSample NonScatteringMedium::sampleTransfer(const Ray &ray, R1 t_max, R1 U) const {
+TransferSample NonScatteringMedium::sampleTransfer(
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
   if (!sigma_a.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no absorption
-  // sampling setup
-  R1Sampler rng(hash(1e7 * U));
-
-  /// TODO: refactor weighted channel selection into sampling file
-  R1 r   = sigma_a.component(0);
-  R1 g   = sigma_a.component(1);
-  R1 b   = sigma_a.component(2);
-  R1 tot = r + g + b;
-  R3 w   = R3(r, g, b) / tot;
 
   // select channel to use
-  u8 sigma_i;
-  R1 U_channel = rng.R1();
-  if (U_channel < w[2]) {
-    sigma_i = b;
-  } else if (U_channel < w[2] + w[1]) {
-    sigma_i = g;
-  } else {
-    sigma_i = r;
-  }
-
-  Attenuation T_exit = exp(-sigma_a * t_max);
+  R3          w       = sigma_a / sigma_a.sum();
+  u32         i       = samplePMF<3>({w[0], w[1], w[2]}, U_component);
+  R1          sigma_i = sigma_a.component(i);
+  Attenuation T_exit  = exp(-sigma_a * t_max);
 
   // csd free path sample
-  R1 d = sampleExponential(sigma_i, rng.R1());
+  R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    R1 exit_csd = w % T_exit.val.rgb;
+    R1 exit_csd = w % T_exit;
     return {TransferType::EXITED, T_exit, exit_csd};
   }
 
   // absorbed
-  Attenuation Tr  = exp(-sigma_a * d);
-  R1 absorbed_csd = w % R3(pdfExponential(r, d), pdfExponential(g, d), pdfExponential(b, d));
+  Attenuation Tr           = exp(-sigma_a * d);
+  R1          absorbed_csd = w % (sigma_a * Tr);
   return {TransferType::ABSORBED, Tr, absorbed_csd, L_e, sigma_a};
 }
 
 // *********************************************************************************************
 /// @section HomogenousMedium implementation
 
-TransferSample HomogenousMedium::sampleTransfer(const Ray &ray, R1 t_max, R1 U) const {
+TransferSample HomogenousMedium::sampleTransfer(
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
   if (!sigma_t.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no attenuation
-  // sampling setup
-  R1Sampler rng(hash(1e7 * U));
-
-  /// TODO: refactor weighted channel selection into sampling file
-  R1 r   = sigma_t.component(0);
-  R1 g   = sigma_t.component(1);
-  R1 b   = sigma_t.component(2);
-  R1 tot = r + g + b;
-  R3 w   = R3(r, g, b) / tot;
 
   // select channel to use
-  u8 i;
-  R1 sigma_i;
-  R1 U_channel = rng.R1();
-  if (U_channel < w[2]) {
-    i       = 2;
-    sigma_i = b;
-  } else if (U_channel < w[2] + w[1]) {
-    i       = 1;
-    sigma_i = g;
-  } else {
-    i       = 0;
-    sigma_i = r;
-  }
-
-  Attenuation T_exit = exp(-sigma_t * t_max);
+  R3          w       = sigma_t / sigma_t.sum();
+  u32         i       = samplePMF<3>({w[0], w[1], w[2]}, U_component);
+  R1          sigma_i = sigma_t.component(i);
+  Attenuation T_exit  = exp(-sigma_t * t_max);
 
   // csd free path sample
-  R1 d = sampleExponential(sigma_i, rng.R1());
+  R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    R1 exit_csd = w % T_exit.val.rgb;
+    R1 exit_csd = w % T_exit;
     return {TransferType::EXITED, T_exit, exit_csd};
   }
 
-  Attenuation Tr    = exp(-sigma_a * d);
-  R1          t_csd = w % R3(pdfExponential(r, d), pdfExponential(g, d), pdfExponential(b, d));
+  Attenuation Tr    = exp(-sigma_t * d);
+  R1          t_csd = w % (sigma_t * Tr);
 
   // absorption/scattering choice
-  R1 U_type   = rng.R1();
   R1 p_absorb = sigma_a.component(i) / sigma_i;
   if (U_type < p_absorb) { // absorbed
     R1 absorbed_csd = t_csd * p_absorb;

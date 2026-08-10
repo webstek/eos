@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.7
-/// @date 2026-08-04
+/// @version 0.8
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -57,10 +57,12 @@ struct Sphere : public Shape {
   Sphere() { closed = true; }
 
   inline Vec3 dpdv(const R2 &uv) const override {
-    return {cos(uv.y) * cos(uv.x), cos(uv.y) * sin(uv.x), -sin(uv.y)};
+    const R1 phi   = uv.x * 2 * PI - PI;
+    const R1 theta = uv.y * PI;
+    return {cos(theta) * cos(phi), cos(theta) * sin(phi), -sin(theta)};
   }
+  inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
 
-  constexpr Bounds          bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
 };
@@ -69,11 +71,105 @@ struct Sphere : public Shape {
 struct Plane : public Shape {
   Plane() { closed = false; }
 
-  inline Vec3 dpdv(const R2 &uv) const override { return {0, 1, 0}; }
+  inline Vec3   dpdv(const R2 &uv) const override { return {0, 1, 0}; }
+  inline Bounds bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
 
-  constexpr Bounds          bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+};
+
+/// @brief unit cube: [-1,1]^3
+/// @details
+/// uv mapped by unwrapping:
+/// [+z]      [-x] [-y]
+/// [+x] [+y]      [-z]
+/// +x -> [0,1/4)   x [0,1/2)
+/// +y -> [1/4,1/2) x [0,1/2)
+/// +z -> [0,1/4)   x [1/2,1)
+/// -x -> [1/2,3/4) x [1/2,1)
+/// -y -> [3/4,1)   x [1/2,1)
+/// -z -> [3/4,1)   x [0,1/2)
+struct Cube : public Shape {
+  Cube() { closed = true; }
+
+  inline Vec3   dpdv(const R2 &uv) const override { return dpdv(p(uv)); };
+  inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
+
+  bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
+  Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+private:
+  inline Nrm3 normal(const Pnt3 &p) const {
+    const R1 abs_x = abs(p.x);
+    const R1 abs_y = abs(p.y);
+    const R1 abs_z = abs(p.z);
+    if (abs_x > abs_y && abs_x > abs_z) { // x
+      return {sign(p.x), 0, 0};
+    } else if (abs_y > abs_z) { // y
+      return {0, sign(p.y), 0};
+    } else { // z
+      return {0, 0, sign(p.z)};
+    }
+  }
+  inline Vec3 dpdv(const Pnt3 &p) const {
+    const R1 abs_x = abs(p.x);
+    const R1 abs_y = abs(p.y);
+    const R1 abs_z = abs(p.z);
+    if (abs_x > abs_y && abs_x > abs_z) { // x
+      return {0, 0, 1};
+    } else if (abs_y > abs_z) { // y
+      return {0, 0, 1};
+    } else { // z
+      return {0, 1, 0};
+    }
+  }
+  inline R2 uv(const Pnt3 &p) const {
+    const R1 abs_x = abs(p.x);
+    const R1 abs_y = abs(p.y);
+    const R1 abs_z = abs(p.z);
+    if (abs_x > abs_y && abs_x > abs_z) {
+      if (p.x > 0) { // +x
+        return {(p.y + 1) / 8, (p.z + 1) / 4};
+      } else { // -x
+        return {(p.y + 1) / 8 + 0.5f + R1_EPS, (p.z + 1) / 4 + 0.5f};
+      }
+    } else if (abs_y > abs_z) {
+      if (p.y > 0) { // +y
+        return {(p.x + 1) / 8 + 0.25f, (p.z + 1) / 4};
+      } else { // -y
+        return {(p.x + 1) / 8 + 0.75f, (p.z + 1) / 4 + 0.5f};
+      }
+    } else {
+      if (p.z > 0) { // +z
+        return {(p.x + 1) / 8, (p.y + 1) / 4 + 0.5f};
+      } else { // -z
+        return {(p.x + 1) / 8 + 0.75f, (p.y + 1) / 4};
+      }
+    }
+  }
+  inline Pnt3 p(const R2 &uv) const {
+    if (uv.x <= 0.5) {
+      if (uv.x <= 0.25 && uv.y < 0.5) { return {1, uv.x * 8 - 1, uv.y * 4 - 1}; } // +x
+      if (uv.x > 0.25 && uv.y <= 0.5) {                                           // +y
+        return {(uv.x - 0.25f) * 8 - 1, 1, uv.y * 4 - 1};
+      }
+      if (uv.x <= 0.25 && uv.y >= 0.5) {
+        return {uv.x * 8 - 1, (uv.y - 0.5f) * 4 - 1, 1};
+      } // +z
+    } else {
+      if (uv.x < 0.75 && uv.y >= 0.5) { // -x
+        return {-1, (uv.x - 0.5f) * 8 - 1, (uv.y - 0.5f) * 4 - 1};
+      }
+      if (uv.x >= 0.75 && uv.y >= 0.5) { // -y
+        return {(uv.x - 0.75f) * 8 - 1, -1, (uv.y - 0.5f) * 4 - 1};
+      }
+      if (uv.x >= 0.75 && uv.y < 0.5) { // -z
+        return {(uv.x - 0.75f) * 8 - 1, (uv.y) * 4 - 1, -1};
+      }
+    }
+    assert(false && "p(uv) called from unallowed uv");
+    return {0, 0, 0};
+  }
 };
 
 /// @brief Triangle in 3d space

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.12
-/// @date 2026-08-07
+/// @version 0.13
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -13,9 +13,9 @@
 
 int main(int argc, char *argv[]) {
 
-#if defined(EOS_DEBUG)
-  feenableexcept(FE_INVALID | FE_DIVBYZERO);
-#endif
+  // #if defined(EOS_DEBUG)
+  //   feenableexcept(FE_INVALID | FE_DIVBYZERO);
+  // #endif
 
   // *******************************************************************************************
   /// @section defaults
@@ -32,8 +32,8 @@ int main(int argc, char *argv[]) {
   std::string        in_path    = "";
 
   // integrator options
-  eos::IntegratorType integrator_type = eos::IntegratorType::SURF_RADIANCE;
-  eos::u32            max_segments    = 1;
+  eos::PathIntegratorType integrator_type = eos::PathIntegratorType::SURF_RADIANCE;
+  eos::u32                max_segments    = 1;
 
   // *******************************************************************************************
   /// @section parse command line args and run
@@ -49,11 +49,11 @@ int main(int argc, char *argv[]) {
 
   app.add_option("-f,--scene", in_path, "Scene file path")->check(CLI::ExistingFile);
 
-  std::map<std::string, eos::IntegratorType> integrator_map{
-      {"direct lighting", eos::IntegratorType::DIRECT_ILLUM},
-      {"surface scattering", eos::IntegratorType::SURF_RADIANCE},
-      {"volume scattering", eos::IntegratorType::VOL_RADIANCE}};
-  app.add_option("--integrator", integrator_type, "Integrator type")
+  std::map<std::string, eos::PathIntegratorType> integrator_map{
+      {"direct lighting", eos::PathIntegratorType::DIRECT_ILLUM},
+      {"surface scattering", eos::PathIntegratorType::SURF_RADIANCE},
+      {"volume scattering", eos::PathIntegratorType::VOL_RADIANCE}};
+  app.add_option("--integrator", integrator_type, "PathIntegrator type")
       ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 
   app.add_option("-b,--max-segments", max_segments, "Maximum number of path segments")

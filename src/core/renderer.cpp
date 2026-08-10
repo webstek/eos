@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.6
-/// @date 2026-07-31
+/// @version 0.7
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -16,7 +16,7 @@ void Renderer::renderMonolithic() const {
 #endif
   for (u32 y = 0; y < film->px.h; y++) {
     for (u32 x = 0; x < film->px.w; x++) {
-      R4Sampler cam_rng(y * film->px.w + x);
+      R4Sampler cam_rng(hash(x, y, seed));
       for (u32 i = 0; i < film->max_spp; i++) {
         const Radiance L = lightFieldStratumSample({x, y}, i, cam_rng);
         film->splat(x, y, L.val);
@@ -45,7 +45,7 @@ void Renderer::renderTile(FilmTile *tile, const N2 &px, const N2 &dim) const {
 
 Radiance const Renderer::lightFieldStratumSample(
     const N2 &idx, u32 n_sample, R4Sampler &rng) const {
-  auto samplers = IntegratorSamplers::seed(idx, n_sample, seed);
+  auto samplers = PathIntegratorSamplers::seed(idx, n_sample, seed);
 
   // generate camera sample
   const R4 xi      = rng.R4();

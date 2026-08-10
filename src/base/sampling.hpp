@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.8
-/// @date 2026-08-07
+/// @version 0.9
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -9,10 +9,26 @@
 
 #include "base/numeric.hpp"
 
+#include <array>
+
 namespace eos {
 
 // *********************************************************************************************
-/// @section distribution sampling
+/// @section discrete distribution sampling
+
+/// @brief samples one of n discrete outcomes with probabilities p_i
+/// @warning sum of all probabilities should be 1
+template <u32 n> inline u32 samplePMF(const std::array<R1, n> p, R1 u) {
+  R1 cdf = 0;
+  for (u32 i = 0; i < n; i++) {
+    cdf += p[i];
+    if (u < cdf) return i;
+  }
+  return n - 1;
+}
+
+// *********************************************************************************************
+/// @section continuous distribution sampling
 
 /// @brief samples an exponential distribution
 /// @details

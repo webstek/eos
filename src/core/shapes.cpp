@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.6
-/// @date 2026-08-05
+/// @version 0.7
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -45,11 +45,11 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
 
   // theta, phi parameterization of p
   const R1   cos_theta = clamp(-1, p.z, 1);
-  const R1   theta     = acos(cos_theta);
-  const R1   phi       = clamp(-PI, atan2f(p.y, p.x), PI);
+  const R1   u         = (clamp(-PI, atan2f(p.y, p.x), PI) + PI) * INV_2PI;
+  const R1   v         = acos(cos_theta) * INV_PI;
   const bool exiting   = p % ray.u > 0;
 
-  return {t, R2(phi, theta), p, p, exiting};
+  return {t, R2(u, v), p, p, exiting};
 }
 
 // *********************************************************************************************
@@ -57,8 +57,13 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
 /// TODO: plane surface sampling
 
 bool Plane::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
-  return static_cast<bool>(intersect(ray, t_min, t_max));
+  if (ray.u.z == 0) { return false; }
+  const R1 t = -ray.o.z / ray.u.z;
+  if (t < t_min || t > t_max) { return false; }
+  const Pnt3 p = ray(t);
+  return abs(p.x) <= 1 && abs(p.y) <= 1;
 }
+
 Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
   if (ray.u.z == 0.f) { return {}; } // parallel to plane
   const R1 t = -ray.o.z / ray.u.z;
@@ -71,6 +76,47 @@ Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) c
   const R1   v = 0.5 * (p.y + 1);
   const Nrm3 n = {0, 0, sign(ray.o.z)}; // normal always points towards ray origin
   return {t, R2(u, v), p, n, false};
+}
+
+// *********************************************************************************************
+/// @section cube implementation
+
+bool Cube::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  R3       inv_u = 1 / ray.u;
+  const R3 o     = ray.o;
+  R1       t_0x  = (-1 - o.x) * inv_u.x;
+  R1       t_1x  = (1 - o.x) * inv_u.x;
+  if (t_0x > t_1x) std::swap(t_0x, t_1x);
+  R1 t_0y = (-1 - o.y) * inv_u.y;
+  R1 t_1y = (1 - o.y) * inv_u.y;
+  if (t_0y > t_1y) std::swap(t_0y, t_1y);
+  R1 t_0z = (-1 - o.z) * inv_u.z;
+  R1 t_1z = (1 - o.z) * inv_u.z;
+  if (t_0z > t_1z) std::swap(t_0z, t_1z);
+  const R1 t_near = max(t_min, t_0x, t_0y, t_0z);
+  const R1 t_far  = min(t_max, t_1x, t_1y, t_1z);
+  return t_near < t_far;
+}
+
+Option<ShapeIntersection> Cube::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  const R3 inv_u = 1 / ray.u;
+  const R3 o     = ray.o;
+  R1       t_0x  = (-1 - o.x) * inv_u.x;
+  R1       t_1x  = (1 - o.x) * inv_u.x;
+  if (t_0x > t_1x) std::swap(t_0x, t_1x);
+  R1 t_0y = (-1 - o.y) * inv_u.y;
+  R1 t_1y = (1 - o.y) * inv_u.y;
+  if (t_0y > t_1y) std::swap(t_0y, t_1y);
+  R1 t_0z = (-1 - o.z) * inv_u.z;
+  R1 t_1z = (1 - o.z) * inv_u.z;
+  if (t_0z > t_1z) std::swap(t_0z, t_1z);
+  const R1 t_near = max(t_min, t_0x, t_0y, t_0z);
+  const R1 t_far  = min(t_max, t_1x, t_1y, t_1z);
+  if (t_near >= t_far) return {};                // misses
+  const bool exiting = t_near == t_min;          // origin already past every entry plane
+  const R1   t       = exiting ? t_far : t_near; // choose closest intersection
+  const R3   p       = ray(t);
+  return {t, uv(p), p, normal(p), exiting};
 }
 
 // *********************************************************************************************

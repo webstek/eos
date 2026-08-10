@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.6
-# date: 2026-08-01
+# version: 0.7
+# date: 2026-08-10
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -19,7 +19,7 @@ LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
 OMP := 1
 BASEFLAGS := $(OPTFLAGS)
-CFLAGS = $(BASEFLAGS) $(if $(filter 1,$(OMP)),$(OMPFLAGS))
+CFLAGS = $(BASEFLAGS) $(if $(filter 1,$(OMP)),$(OMPFLAGS)) -DEOS_LOW_DISCREPANCY
 
 # ** Phony targets *****************************************************************************
 all: bin eos

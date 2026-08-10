@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file rng.hpp
-/// @version 0.4
-/// @date 2026-08-07
+/// @version 0.5
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Random number generation
 // ********************************
@@ -9,7 +9,12 @@
 
 #include "base/numeric.hpp"
 
+#include <array>
+
 namespace eos {
+
+// *********************************************************************************************
+/// @section utility functions
 
 /// @brief Hashes x by mixing its bits
 /// @details
@@ -31,6 +36,20 @@ template <typename... Args> constexpr u64 hash(Args... args) {
   return h;
 }
 
+/// @brief halton sequence for a given index and base
+constexpr float halton(u32 idx, u32 base) {
+  float inv_base = 1.f / static_cast<float>(base);
+  float rad_inv  = 0.f;
+  for (u32 i = idx; i > 0; i /= base) {   // for each digit
+    rad_inv += (i % base) * inv_base;     // add fp contribution to radical inverse
+    inv_base /= static_cast<float>(base); // remove power of base from inv_base
+  }
+  return rad_inv;
+}
+
+// *********************************************************************************************
+/// @section random sequences
+
 /// @brief Permuted Congruential Generator
 /// @details
 /// Based on minimal PCG / (c) 2015 M.E. O'Neill / pcg-random.org
@@ -39,7 +58,8 @@ class PCG32 {
   u64 inc;   ///< increment
 
 public:
-  PCG32(u64 seed) { init(seed); } ///< construct from seed
+  PCG32(u64 seed) { init(seed); }                       ///< construct from seed
+  PCG32(u64 _stream, u64 _idx) { init(_stream, _idx); } ///< construct from stream and index
 
   /// @brief random unsigned 32bit integer
   constexpr u32 uinteger() {
@@ -63,6 +83,18 @@ private:
     state += idx;
     uinteger();
   }
+};
+
+/// @brief Precomputed Halton sequence
+template <u32 n, u32 base> class HaltonSequence {
+  static constexpr std::array<R1, n> seq = []() {
+    std::array<R1, n> temp;
+    for (u32 i = 0; i < n; i++) temp[i] = halton(i, base);
+    return temp;
+  }();
+
+public:
+  constexpr R1 operator[](u64 i) const { return seq[i]; }
 };
 
 } // namespace eos

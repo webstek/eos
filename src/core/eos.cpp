@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.12
-/// @date 2026-08-07
+/// @version 0.13
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -44,33 +44,36 @@ std::unique_ptr<Scene> volumeTest() {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, R3(5, 0, 10), 0));
   Medium &green = *scene->media[1].get();
   scene->media.emplace_back(
-      std::make_unique<HomogenousMedium>(1, 0, 5 * R3(0.784, 0.769, 0.753), 0, IsotropicPF()));
+      std::make_unique<HomogenousMedium>(1, 1, 5 * R3(0.784, 0.769, 0.753), 0, IsotropicPF()));
   Medium &fog = *scene->media[2].get();
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1, 10, R3(0.8, 0.1, 0.1)));
+  scene->media.emplace_back(
+      std::make_unique<NonScatteringMedium>(1, 10, 100 * R3(0.8, 0.1, 0.1)));
   Medium &vol_light = *scene->media[3].get();
 
   // geometry
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   Geometry *sphere = scene->geometry[0].get();
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  Geometry *cube = scene->geometry[1].get();
 
   // primitives
-  scene->primitives.emplace_back(sphere, MediumBoundary(fog, vacuum));
+  scene->primitives.emplace_back(cube, MediumBoundary(fog, vacuum));
   scene->primitives.emplace_back(sphere, MediumBoundary(green, fog));
   scene->primitives.emplace_back(sphere, MediumBoundary(vol_light, fog));
 
   // instances
   scene->instances.emplace_back( // fog
-      &scene->primitives[0], translate(scale({0.25}), {0, 0, 0.25}));
-  // scene->instances.emplace_back( // green sphere
-  //     &scene->primitives[1], translate(scale({0.1}), {0, 0.1, 0.1}));
-  // scene->instances.emplace_back( // vol_light
-  //     &scene->primitives[2], translate(scale({0.1}), {0.3, 0.2, 0.1}));
+      &scene->primitives[0], translate(scale({1}), {0, 0, 0}));
+  scene->instances.emplace_back( // green sphere
+      &scene->primitives[1], translate(scale({0.1}), {0, 0.1, 0.1}));
+  scene->instances.emplace_back( // vol_light
+      &scene->primitives[2], translate(scale({0.1}), {0.3, 0.2, 0.1}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
 
   // lights
-  scene->lights.emplace_back(std::make_unique<BackgroundLight>(0.7 * R3(0.2, 0.6, 0.9)));
+  scene->lights.emplace_back(std::make_unique<BackgroundLight>(0.2 * R3(0.2, 0.6, 0.9)));
 
   return scene;
 }

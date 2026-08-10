@@ -1,23 +1,23 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.11
-/// @date 2026-08-07
+/// @version 0.12
+/// @date 2026-08-10
 /// @author Kyle Webster
-/// @brief Integrator implementations
+/// @brief PathIntegrator implementations
 // **********************************
 
 #include "integrators.hpp"
 
 namespace eos {
 
-std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) const {
+std::unique_ptr<PathIntegrator> PathIntegratorConfig::instantiate(ReqPtr<Scene> scene) const {
   switch (type) {
   case DIRECT_ILLUM:
-    return std::make_unique<DIIntegrator>(scene);
+    return std::make_unique<DIPathIntegrator>(scene);
   case SURF_RADIANCE:
-    return std::make_unique<SurfaceRadianceIntegrator>(scene, max_segments);
+    return std::make_unique<SurfaceRadiancePathIntegrator>(scene, max_segments);
   case VOL_RADIANCE:
-    return std::make_unique<VolumeRadianceIntegrator>(scene, max_segments);
+    return std::make_unique<VolumeRadiancePathIntegrator>(scene, max_segments);
   case SURF_VOL_RADIANCE:
     throw; // not implemented
   }
@@ -26,7 +26,7 @@ std::unique_ptr<Integrator> IntegratorConfig::instantiate(ReqPtr<Scene> scene) c
 // *********************************************************************************************
 /// @section Direct Illumination integrator
 
-Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
+Radiance DIPathIntegrator::Li(const Ray &ray, PathIntegratorSamplers &samplers) const {
   Radiance L = 0;
 
   const auto intr = aggregate->intersect(ray);
@@ -65,7 +65,8 @@ Radiance DIIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
 // *********************************************************************************************
 /// @section surface scattering radiance integrator
 
-Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
+Radiance SurfaceRadiancePathIntegrator::Li(
+    const Ray &ray, PathIntegratorSamplers &samplers) const {
   Radiance    L           = 0;
   Attenuation beta        = 1;
   R1          eta_scaling = 1;
@@ -189,7 +190,8 @@ Radiance SurfaceRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sampl
 // *********************************************************************************************
 /// @brief volume scattering radiance integrator
 
-Radiance VolumeRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &samplers) const {
+Radiance VolumeRadiancePathIntegrator::Li(
+    const Ray &ray, PathIntegratorSamplers &samplers) const {
   Radiance    L        = 0;
   Attenuation beta     = 1;
   u32         segments = 1;
@@ -203,14 +205,13 @@ Radiance VolumeRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sample
       break;
     }
 
-    if (intr->surf) { break; } // volume scattering only
-
     // get medium sampling context for current ray
     const R1       t_max  = intr->geom.t;
     ReqPtr<Medium> medium = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
 
     // sample radiative transfer of the medium
-    const auto tr_sample = medium->sampleTransfer(r, t_max, samplers.transfer.R1());
+    const R3   U_tr      = samplers.transfer.R3();
+    const auto tr_sample = medium->sampleTransfer(r, t_max, U_tr[0], U_tr[1], U_tr[2]);
     beta *= tr_sample.Tr / tr_sample.csd; // throughput update
 
     if (tr_sample.type == ABSORBED) { // apply emission, end path
@@ -218,18 +219,31 @@ Radiance VolumeRadianceIntegrator::Li(const Ray &ray, IntegratorSamplers &sample
       break;
 
     } else if (tr_sample.type == SCATTERED) { // sample pf, continue path
-      const PFSampleCtx pf_ctx = {.w = r.u};
-      const auto pf_sample     = pf::sampleDir(tr_sample.pf.val, pf_ctx, samplers.scatter.R2());
-      if (!pf_sample) break; // no valid scattering direction returned
+      const PhaseFunction pf        = tr_sample.pf.val;
+      const PFSampleCtx   pf_ctx    = {.w = r.u};
+      const auto          pf_sample = pf::sampleDir(pf, pf_ctx, samplers.scatter.R2());
+      if (!pf_sample) { break; } // no valid scattering direction returned
+
+      // update throughput and ray
       beta *= tr_sample.sigma_s * pf_sample->weight;
       r = {r(tr_sample.d), pf_sample->w};
 
-    } else if (tr_sample.type == EXITED) { // update throughput, continue path
-      beta *= tr_sample.Tr / tr_sample.csd;
+    } else if (tr_sample.type == EXITED) { // continue path
       r = {r(t_max), r.u};
     }
 
-    if (segments++ == max_segs) break; // check for max segs before adding another
+    /// TODO: surface scattering
+    if (intr->surf) { break; }             // volume scattering only
+    if (segments++ == max_segs) { break; } // check for max segs before adding another
+
+    // Russian roulette termination
+    const R1 beta_max = beta.supNorm();
+    if (!beta_max) { break; } // zero throughput
+    if (beta_max < 1 && segments > 2) {
+      R1 rr_pdf = min(beta_max, 1.f);
+      if (samplers.rr.R1() > rr_pdf) { break; }
+      beta *= 1.0 / rr_pdf;
+    }
   }
   return L;
 }

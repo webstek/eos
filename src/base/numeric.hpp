@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.15
-/// @date 2026-08-07
+/// @version 0.16
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -200,7 +200,15 @@ using R3 = Vector3<f32>;
 template <typename T> struct Vector4 {
   T x, y, z, w;
 
-  /// TODO: constructors and arithmetic operators
+  constexpr Vector4() = default;
+  constexpr Vector4(T s) : x(s), y(s), z(s), w(s) {} ///< scalar constructor
+  constexpr Vector4(T _x, T _y, T _z, T _w)
+      : x(_x), y(_y), z(_z), w(_w) {} ///< construct from values
+
+  /// @section operators
+  inline Vector4 operator+(const Vector4 &v) const {
+    return {x + v.x, y + v.y, z + v.z, w + v.w};
+  }
 };
 using N4 = Vector4<u32>;
 using Z4 = Vector4<i32>;

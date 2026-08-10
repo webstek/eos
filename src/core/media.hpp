@@ -1,12 +1,13 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.5
-/// @date 2026-08-07
+/// @version 0.6
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
 #pragma once
 
+#include "base/sampling.hpp"
 #include "base/utils.hpp"
 #include "core/numsamplers.hpp"
 #include "core/phasefunctions.hpp"
@@ -57,7 +58,8 @@ public:
   /// @brief evaluate the transmittance along a ray segment
   virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
   /// @brief sample the transfer of a ray through the medium
-  virtual TransferSample           sampleTransfer(const Ray &ray, R1 t_max, R1 U) const = 0;
+  virtual TransferSample           sampleTransfer(
+      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const = 0;
 };
 
 // *********************************************************************************************
@@ -74,7 +76,8 @@ public:
     return properties;
   }
   inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
-  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, R1 U) const override {
+  inline TransferSample sampleTransfer(
+      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override {
     return {TransferType::EXITED, 1, 1};
   }
 };
@@ -99,7 +102,8 @@ public:
   inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
     return exp(-sigma_a * t_max);
   }
-  TransferSample sampleTransfer(const Ray &ray, R1 t_max, R1 U) const override;
+  TransferSample sampleTransfer(
+      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
 };
 
 /// @brief spatially uniform medium
@@ -124,7 +128,8 @@ public:
   inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
     return exp(-sigma_t * t_max);
   }
-  TransferSample sampleTransfer(const Ray &ray, R1 t_max, R1 U) const override;
+  TransferSample sampleTransfer(
+      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
 };
 
 // *********************************************************************************************

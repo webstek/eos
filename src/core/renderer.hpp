@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.6
-/// @date 2026-07-31
+/// @version 0.7
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
@@ -21,14 +21,14 @@ namespace eos {
 
 /// @brief controls sampling across
 class Renderer {
-  Film              *film;       ///< film to splat samples to
-  ReqPtr<Scene>      scene;      ///< view of scene to render
-  ReqPtr<Integrator> integrator; ///< integrator for rendering
+  Film                  *film;       ///< film to splat samples to
+  ReqPtr<Scene>          scene;      ///< view of scene to render
+  ReqPtr<PathIntegrator> integrator; ///< integrator for rendering
 
 public:
   u64 seed = 555; ///< rng base seed
 
-  Renderer(Film *film, ReqPtr<Scene> scene, ReqPtr<Integrator> integrator)
+  Renderer(Film *film, ReqPtr<Scene> scene, ReqPtr<PathIntegrator> integrator)
       : film(film), scene(scene), integrator(integrator) {}
 
   /// @brief rendering dispatch to single machine or using mpi

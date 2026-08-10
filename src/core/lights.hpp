@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.5
-/// @date 2026-07-31
+/// @version 0.6
+/// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -114,6 +114,29 @@ public:
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
 
   inline Radiance Le(const Ray &ray) const override { return L_e; }
+  inline Radiance L() const override {
+    assert(false && "L called from non-area-light");
+    return 0;
+  }
+};
+
+/// @brief directional light
+class DirectionLight : public Light {
+  Vec3     w_l;
+  Radiance L_e;
+
+public:
+  DirectionLight(const Vec3 &_l, const Radiance &_L_e) : w_l(-_l.normalized()), L_e(_L_e) {
+    infinite = true;
+    delta    = true;
+  }
+
+  inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
+    return {1, L_e, w_l, R1_SUP};
+  }
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
+
+  inline Radiance Le(const Ray &ray) const override { return 0; }
   inline Radiance L() const override {
     assert(false && "L called from non-area-light");
     return 0;
