@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file color.hpp
-/// @version 0.5
-/// @date 2026-07-26
+/// @version 0.6
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Color types and spaces
 // ******************************
@@ -45,5 +45,22 @@ struct RGB24 {
 
 /// @brief Gamma correction
 inline RGBf LinRGB2GammaRGB(const RGBf &c) { return c.rgb ^ (1.f / 2.2f); }
+
+/// @subsection tone mapping
+
+/// @brief parametric filmic tone map
+constexpr R1 filmicToneMap(R1 x, R1 A, R1 B, R1 C, R1 D, R1 E) {
+  return (x * (A * x + B)) / (x * (C * x + D) + E);
+}
+
+/// @brief Uncharted 2 filmic whitepoint
+constexpr R1 const UC2WhitePoint =
+    filmicToneMap(11.2, 0.22, 0.30 * 0.10, 0.22, 0.30, 0.20 * 0.30);
+
+/// @brief Uncharted 2 tonemap approximation
+constexpr R1 UC2Filmic(R1 L) {
+  return filmicToneMap(L, 0.22, 0.30 * 0.10, 0.22, 0.30, 0.20 * 0.30) / UC2WhitePoint;
+}
+inline R3 UC2Filmic(const R3 &c) { return {UC2Filmic(c.x), UC2Filmic(c.y), UC2Filmic(c.z)}; }
 
 } // namespace eos

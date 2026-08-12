@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.12
-/// @date 2026-08-10
+/// @version 0.13
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -36,25 +36,6 @@ struct PathIntegratorConfig {
   std::unique_ptr<PathIntegrator> instantiate(ReqPtr<Scene> scene) const;
 };
 
-/// @brief bundle of samplers needed for ray integration
-struct PathIntegratorSamplers {
-  PureRandomR1 rr;         ///< russian roulette
-  PureRandomR1 light;      ///< light selection
-  PureRandomR2 area_light; ///< point on area light
-  PureRandomR1 lobe;       ///< bxdf lobe selection
-  PureRandomR2 scatter;    ///< bxdf or phase function scattering direction
-  PureRandomR3 transfer;   ///< radiative transfer
-
-  static inline PathIntegratorSamplers seed(const N2 &px, u32 n_sample, u64 base) {
-    return PathIntegratorSamplers{PureRandomR1(hash(px.x, px.y, n_sample, 1, base)),
-        PureRandomR1(hash(px.x, px.y, n_sample, 2, base)),
-        PureRandomR2(hash(px.x, px.y, n_sample, 3, base)),
-        PureRandomR1(hash(px.x, px.y, n_sample, 4, base)),
-        PureRandomR2(hash(px.x, px.y, n_sample, 5, base)),
-        PureRandomR3(hash(px.x, px.y, n_sample, 6, base))};
-  }
-};
-
 // *********************************************************************************************
 /// @section path integrator definitions
 
@@ -75,14 +56,14 @@ public:
   }
 
   /// @brief integrates differential irradiance along a ray
-  virtual Radiance Li(const Ray &ray, PathIntegratorSamplers &samplers) const = 0;
+  virtual Radiance Li(const Ray &ray, NumSampler &sampler) const = 0;
 };
 
 /// @brief direct illumination integration only
 class DIPathIntegrator : public PathIntegrator {
 public:
   using PathIntegrator::PathIntegrator;
-  Radiance Li(const Ray &ray, PathIntegratorSamplers &samplers) const override;
+  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
 };
 
 /// @brief surface scattering radiance integrator
@@ -92,7 +73,7 @@ class SurfaceRadiancePathIntegrator : public PathIntegrator {
 public:
   SurfaceRadiancePathIntegrator(ReqPtr<Scene> scene, u32 N)
       : PathIntegrator(scene), max_segs(N) {}
-  Radiance Li(const Ray &ray, PathIntegratorSamplers &samplers) const override;
+  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
 };
 
 /// @brief volume scattering radiance integrator
@@ -103,7 +84,7 @@ class VolumeRadiancePathIntegrator : public PathIntegrator {
 public:
   VolumeRadiancePathIntegrator(ReqPtr<Scene> scene, u32 N)
       : PathIntegrator(scene), max_segs(N) {}
-  Radiance Li(const Ray &ray, PathIntegratorSamplers &samplers) const override;
+  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
 };
 
 } // namespace eos

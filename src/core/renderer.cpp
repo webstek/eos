@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.cpp
-/// @version 0.7
-/// @date 2026-08-10
+/// @version 0.8
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Renderer implementation
 // *******************************
@@ -16,9 +16,10 @@ void Renderer::renderMonolithic() const {
 #endif
   for (u32 y = 0; y < film->px.h; y++) {
     for (u32 x = 0; x < film->px.w; x++) {
-      R4Sampler cam_rng(hash(x, y, seed));
-      for (u32 i = 0; i < film->max_spp; i++) {
-        const Radiance L = lightFieldStratumSample({x, y}, i, cam_rng);
+      NumSampler sampler(hash(x, y, seed));
+      for (u32 k = 0; k < film->max_spp; k++) {
+        sampler.setSampleIdx(k);
+        const Radiance L = lightFieldStratumSample({x, y}, sampler);
         film->splat(x, y, L.val);
       }
     }
@@ -34,27 +35,27 @@ void Renderer::renderMPI() const {
 void Renderer::renderTile(FilmTile *tile, const N2 &px, const N2 &dim) const {
   for (u32 j = 0; j < dim.y; j++) {
     for (u32 i = 0; i < dim.x; i++) {
-      R4Sampler cam_rng(hash(px.x + i, px.y + j, seed));
+      NumSampler sampler(hash(px.x + i, px.y + j, seed));
       for (u32 k = 0; k < tile->max_spp; k++) {
-        const Radiance L = lightFieldStratumSample({px.x + i, px.y + j}, k, cam_rng);
+        sampler.setSampleIdx(k);
+        const Radiance L = lightFieldStratumSample({px.x + i, px.y + j}, sampler);
         tile->splat(i, j, L.val);
       }
     }
   }
 }
 
-Radiance const Renderer::lightFieldStratumSample(
-    const N2 &idx, u32 n_sample, R4Sampler &rng) const {
-  auto samplers = PathIntegratorSamplers::seed(idx, n_sample, seed);
+Radiance const Renderer::lightFieldStratumSample(const N2 &stratum, NumSampler &sampler) const {
 
   // generate camera sample
-  const R4 xi      = rng.R4();
-  const R2 uv_film = {(idx.x + xi.x) / film->px.w, (film->px.h - idx.y - xi.y) / film->px.h};
-  const R2 U_lens  = {xi.w, xi.z};
+  const R4 xi      = sampler.R4();
+  const R2 uv_film = {
+      (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
+  const R2 U_lens = {xi.z, xi.w};
 
   const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
   const auto            cam_sample = scene->camera->sampleRay(cs_ctx);
-  return integrator->Li(cam_sample.ray, samplers) / cam_sample.weight;
+  return integrator->Li(cam_sample.ray, sampler) / cam_sample.weight;
 }
 
 } // namespace eos

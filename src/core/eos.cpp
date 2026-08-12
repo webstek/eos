@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.13
-/// @date 2026-08-10
+/// @version 0.14
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -44,10 +44,10 @@ std::unique_ptr<Scene> volumeTest() {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, R3(5, 0, 10), 0));
   Medium &green = *scene->media[1].get();
   scene->media.emplace_back(
-      std::make_unique<HomogenousMedium>(1, 1, 5 * R3(0.784, 0.769, 0.753), 0, IsotropicPF()));
+      std::make_unique<HomogenousMedium>(1, R3(0.784, 0.769, 0.753), 3, 0, IsotropicPF()));
   Medium &fog = *scene->media[2].get();
   scene->media.emplace_back(
-      std::make_unique<NonScatteringMedium>(1, 10, 100 * R3(0.8, 0.1, 0.1)));
+      std::make_unique<NonScatteringMedium>(1, 10, 30 * R3(0.4, 0.6, 0.9)));
   Medium &vol_light = *scene->media[3].get();
 
   // geometry
@@ -63,7 +63,7 @@ std::unique_ptr<Scene> volumeTest() {
 
   // instances
   scene->instances.emplace_back( // fog
-      &scene->primitives[0], translate(scale({1}), {0, 0, 0}));
+      &scene->primitives[0], translate(scale({0.4}), {0, 0, 0}));
   scene->instances.emplace_back( // green sphere
       &scene->primitives[1], translate(scale({0.1}), {0, 0.1, 0.1}));
   scene->instances.emplace_back( // vol_light
@@ -73,7 +73,7 @@ std::unique_ptr<Scene> volumeTest() {
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
 
   // lights
-  scene->lights.emplace_back(std::make_unique<BackgroundLight>(0.2 * R3(0.2, 0.6, 0.9)));
+  scene->lights.emplace_back(std::make_unique<BackgroundLight>(0.4));
 
   return scene;
 }
@@ -89,7 +89,7 @@ std::unique_ptr<Scene> cornellBox() {
   R1   aspect_ratio = 16.f / 9.f;
   R1   focal_length = 0.020;
   R1   focus_dist   = (to - from).norm();
-  R1   f_stop       = 2.8;
+  R1   f_stop       = 0.25;
   R2   film_dim     = {film_w, film_w / aspect_ratio};
 
   // camera
@@ -159,7 +159,7 @@ std::unique_ptr<Scene> cornellBox() {
 
   // lights
   // scene->lights.emplace_back(std::make_unique<BackgroundLight>(Radiance(0.25)));
-  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0.2, -0.25, 0.5), Radiance(1)));
+  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0.2, -0.25, 0.5), Radiance(2)));
 
   return scene;
 }

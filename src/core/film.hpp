@@ -90,7 +90,7 @@ public:
 
 private:
   /// @brief tone-mapping function for each pixel
-  inline static RGBf toneMap(const RGBf &c) { return min(R3(1), c.rgb); }
+  inline static RGBf toneMap(const RGBf &c) { return UC2Filmic(c.rgb); }
 
   /// @brief apply tone-mapping to buffer
   constexpr void toneMap() {

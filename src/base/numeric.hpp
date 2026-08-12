@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.16
-/// @date 2026-08-10
+/// @version 0.17
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -31,15 +31,16 @@ using R1 = f32;
 /// TODO: complex number
 
 /// @subsection constants
-constexpr R1 R1_SUP  = 0x1.fffffep127f; ///< (0xfffff 111)0 mantissa, 0xfe-127 exponent
-constexpr R1 R1_EPS  = 0x1.0p-23f;      ///< (0x00000 001) mantissa, 0x00 exponent
-constexpr R1 TOL     = 3.452669830e-4f; ///< sqrt(R1_EPS)
-constexpr R1 PI      = M_PI;
-constexpr R1 TWO_PI  = 2.0 * PI;
-constexpr R1 PI_2    = 0.5 * PI;
-constexpr R1 INV_PI  = 1.0 / PI;
-constexpr R1 INV_2PI = 0.5 / PI;
-constexpr R1 INV_4PI = 0.25 / PI;
+constexpr R1 R1_SUP        = 0x1.fffffep127f; ///< (0xfffff 111)0 mantissa, 0xfe (127) exponent
+constexpr R1 R1_EPS        = 0x1.0p-23f;      ///< (0x00000 001) mantissa, 0x00 exponent
+constexpr R1 ONE_MINUS_EPS = 0x1.fffffep-1;   ///< closest number less than 1
+constexpr R1 TOL           = 3.452669830e-4f; ///< sqrt(R1_EPS)
+constexpr R1 PI            = M_PI;
+constexpr R1 TWO_PI        = 2.0 * PI;
+constexpr R1 PI_2          = 0.5 * PI;
+constexpr R1 INV_PI        = 1.0 / PI;
+constexpr R1 INV_2PI       = 0.5 / PI;
+constexpr R1 INV_4PI       = 0.25 / PI;
 
 /// @subsection function wrappers
 template <typename... Args> [[nodiscard]] constexpr R1 min(Args... args) noexcept {
@@ -92,8 +93,13 @@ template <typename T> struct Vector2 {
     T d = T(1) / s;
     return {x * d, y * d};
   }
+  constexpr friend Vector2 operator+(T s, const Vector2 &v) { return Vector2(s) + v; }
   constexpr friend Vector2 operator*(T s, const Vector2 &v) { return v * s; }
   constexpr friend Vector2 operator/(T s, const Vector2 &v) { return Vector2(s) / v; }
+
+  /// @section accessor operator
+  constexpr T operator[](u8 i) const { return i == 1 ? y : x; }
+  T          &operator[](u8 i) { return i == 1 ? y : x; }
 };
 using N2 = Vector2<u32>;
 using Z2 = Vector2<i32>;
@@ -208,6 +214,21 @@ template <typename T> struct Vector4 {
   /// @section operators
   inline Vector4 operator+(const Vector4 &v) const {
     return {x + v.x, y + v.y, z + v.z, w + v.w};
+  }
+  constexpr friend Vector4 operator+(T s, const Vector4 &v) { return Vector4(s) + v; }
+
+  /// @section accessor operator
+  constexpr T operator[](u8 i) const {
+    if (i == 3) return w;
+    if (i == 2) return z;
+    if (i == 1) return y;
+    return x;
+  }
+  T &operator[](u8 i) {
+    if (i == 3) return w;
+    if (i == 2) return z;
+    if (i == 1) return y;
+    return x;
   }
 };
 using N4 = Vector4<u32>;

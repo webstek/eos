@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numsamplers.hpp
-/// @version 0.4
-/// @date 2026-08-10
+/// @version 0.5
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Number sampler interface, implementations, and type alias on compiler flag
 // **********************************************************************************
@@ -14,221 +14,160 @@
 
 namespace eos {
 
-/// @section sampler interfaces
-template <typename S> concept R1SamplerInterface = requires(S s, u64 seed) {
+// *********************************************************************************************
+/// @section Sampler interface
+
+template <typename S> concept SamplerInterface = requires(S s, u64 seed, u32 idx) {
   { S(seed) } -> std::same_as<S>;
   { s.R1() } -> std::same_as<R1>;
-};
-template <typename S> concept R2SamplerInterface = requires(S s, u64 seed) {
-  { S(seed) } -> std::same_as<S>;
   { s.R2() } -> std::same_as<R2>;
-};
-template <typename S> concept R3SamplerInterface = requires(S s, u64 seed) {
-  { S(seed) } -> std::same_as<S>;
-  { s.R3() } -> std::same_as<R3>;
-};
-template <typename S> concept R4SamplerInterface = requires(S s, u64 seed) {
-  { S(seed) } -> std::same_as<S>;
   { s.R4() } -> std::same_as<R4>;
+  { s.setSampleIdx(idx) };
 };
 
 // *********************************************************************************************
-/// @section pure random samplers
+/// @section pure random sampler
 
 /// @brief pure random number sampler base class
 class PureRandomSampler {
-protected:
   PCG32 pcg;
 
 public:
   PureRandomSampler(u64 seed) : pcg(seed) {};
   PureRandomSampler(u64 stream, u64 idx) : pcg(stream, idx) {};
-};
 
-/// @brief 1d pure random sample
-struct PureRandomR1 : private PureRandomSampler {
-  using PureRandomSampler::PureRandomSampler;
-  inline eos::R1 R1() { return pcg.flt(); }
-};
-static_assert(
-    R1SamplerInterface<PureRandomR1>, "PureRandomR1 does not fulfill R1SamplerInterface");
+  constexpr void setSampleIdx(u32 idx) {}
 
-/// @brief 2d pure random sample
-struct PureRandomR2 : private PureRandomSampler {
-  using PureRandomSampler::PureRandomSampler;
-  inline eos::R2 R2() { return {pcg.flt(), pcg.flt()}; }
+  inline R1 R1() { return pcg.flt(); }
+  inline R2 R2() { return {pcg.flt(), pcg.flt()}; }
+  inline R4 R4() { return {pcg.flt(), pcg.flt(), pcg.flt(), pcg.flt()}; }
 };
-static_assert(
-    R2SamplerInterface<PureRandomR2>, "PureRandomR2 does not fulfill R2SamplerInterface");
-
-/// @brief 3d pure random sample
-struct PureRandomR3 : private PureRandomSampler {
-  using PureRandomSampler::PureRandomSampler;
-  inline eos::R3 R3() { return {pcg.flt(), pcg.flt(), pcg.flt()}; }
-};
-static_assert(
-    R3SamplerInterface<PureRandomR3>, "PureRandomR3 does not fulfill R3SamplerInterface");
-
-/// @brief 4d pure random sample
-struct PureRandomR4 : private PureRandomSampler {
-  using PureRandomSampler::PureRandomSampler;
-  inline eos::R4 R4() { return {pcg.flt(), pcg.flt(), pcg.flt(), pcg.flt()}; }
-};
-static_assert(
-    R4SamplerInterface<PureRandomR4>, "PureRandomR4 does not fulfill R4SamplerInterface");
+static_assert(SamplerInterface<PureRandomSampler>, "PureRandomSampler is insufficient");
 
 //**********************************************************************************************
 /// @section low discrepancy samplers
 
-/// TODO: replace wrapping with Owen digit scrambling to allow for recursive reuse without
-/// correlation
-
-/// @brief 1d halton sampler
-template <u32 n> struct HaltonR1Sampler {
-  R1                   offset;
-  u32                  idx;
-  HaltonSequence<n, 2> seq;
+/// @brief Halton Sampler
+template <u32 n> class HaltonSampler {
+  R1                   offset_R1;
+  R1                   offset_R2;
+  R1                   offset_R4;
+  u32                  idx_R1;
+  u32                  idx_R2;
+  u32                  idx_R4;
+  HaltonSequence<n, 2> seq2_R1;
+  HaltonSequence<n, 2> seq2_R2;
+  HaltonSequence<n, 2> seq2_R4;
+  HaltonSequence<n, 3> seq3_R2;
+  HaltonSequence<n, 3> seq3_R4;
+  HaltonSequence<n, 5> seq5_R4;
+  HaltonSequence<n, 7> seq7_R4;
   PCG32                pcg;
 
-  HaltonR1Sampler(u64 seed) : pcg(seed) {
-    offset = pcg.flt();
-    idx    = 0;
+public:
+  HaltonSampler(u64 seed) : pcg(seed) {
+    idx_R1    = 0;
+    idx_R2    = 0;
+    idx_R4    = 0;
+    offset_R1 = pcg.flt();
+    offset_R2 = pcg.flt();
+    offset_R4 = pcg.flt();
   }
+
+  constexpr void setSampleIdx(u32 idx) { idx_R1 = idx_R2 = idx_R4 = idx; }
+
   inline eos::R1 R1() {
-    eos::R1 x = offset + seq[idx];
+    eos::R1 x = offset_R1 + seq2_R1[idx_R1];
     if (x >= 1) x -= 1;
-    if (++idx == n) {
-      idx    = 0;
-      offset = pcg.flt();
+    if (++idx_R1 == n) {
+      idx_R1    = 0;
+      offset_R1 = pcg.flt();
     }
     return x;
   }
-};
-static_assert(R1SamplerInterface<HaltonR1Sampler<1024>>,
-    "HaltonR1Sampler does not fulfill R1SamplerInterface");
 
-/// @brief 2d halton sampler
-template <u32 n> struct HaltonR2Sampler {
-  R2                   offset;
-  N2                   idx;
-  HaltonSequence<n, 2> seq_x;
-  HaltonSequence<n, 3> seq_y;
-  PCG32                pcg;
-
-  HaltonR2Sampler(u64 seed) : pcg(seed) {
-    offset = {pcg.flt(), pcg.flt()};
-    idx    = 0;
-  }
   inline eos::R2 R2() {
-    eos::R2 x = offset + eos::R2(seq_x[idx.x], seq_y[idx.y]);
+    eos::R2 x = offset_R2 + eos::R2(seq2_R2[idx_R2], seq3_R2[idx_R2]);
     if (x.x >= 1) x.x -= 1;
     if (x.y >= 1) x.y -= 1;
-    if (++idx.x == n) {
-      idx.x    = 0;
-      offset.x = pcg.flt();
-    }
-    if (++idx.y == n) {
-      idx.y    = 0;
-      offset.y = pcg.flt();
+    if (++idx_R2 == n) {
+      idx_R2    = 0;
+      offset_R2 = pcg.flt();
     }
     return x;
   }
-};
-static_assert(R2SamplerInterface<HaltonR2Sampler<1024>>,
-    "HaltonR2Sampler does not fulfill R2SamplerInterface");
 
-/// @brief 3d halton sampler
-template <u32 n> struct HaltonR3Sampler {
-  R3                   offset;
-  N3                   idx;
-  HaltonSequence<n, 2> seq_x;
-  HaltonSequence<n, 3> seq_y;
-  HaltonSequence<n, 5> seq_z;
-  PCG32                pcg;
-
-  HaltonR3Sampler(u64 seed) : pcg(seed) {
-    offset = {pcg.flt(), pcg.flt(), pcg.flt()};
-    idx    = 0;
-  }
-  inline eos::R3 R3() {
-    eos::R3 x = offset + eos::R3(seq_x[idx.x], seq_y[idx.y], seq_z[idx.z]);
-    if (x.x >= 1) x.x -= 1;
-    if (x.y >= 1) x.y -= 1;
-    if (x.z >= 1) x.z -= 1;
-    if (++idx.x == n) {
-      idx.x    = 0;
-      offset.x = pcg.flt();
-    }
-    if (++idx.y == n) {
-      idx.y    = 0;
-      offset.y = pcg.flt();
-    }
-    if (++idx.z == n) {
-      idx.z    = 0;
-      offset.z = pcg.flt();
-    }
-    return x;
-  }
-};
-static_assert(R3SamplerInterface<HaltonR3Sampler<1024>>,
-    "HaltonR3Sampler does not fulfill R3SamplerInterface");
-
-/// @brief 4d halton sampler
-template <u32 n> struct HaltonR4Sampler {
-  R4                   offset;
-  N4                   idx;
-  HaltonSequence<n, 2> seq_x;
-  HaltonSequence<n, 3> seq_y;
-  HaltonSequence<n, 5> seq_z;
-  HaltonSequence<n, 7> seq_w;
-  PCG32                pcg;
-
-  HaltonR4Sampler(u64 seed) : pcg(seed) {
-    offset = {pcg.flt(), pcg.flt(), pcg.flt(), pcg.flt()};
-    idx    = 0;
-  }
   inline eos::R4 R4() {
-    eos::R4 x = offset + eos::R4(seq_x[idx.x], seq_y[idx.y], seq_z[idx.z], seq_w[idx.w]);
+    eos::R4 x =
+        offset_R4 + eos::R4(seq2_R4[idx_R4], seq3_R4[idx_R4], seq5_R4[idx_R4], seq7_R4[idx_R4]);
     if (x.x >= 1) x.x -= 1;
     if (x.y >= 1) x.y -= 1;
     if (x.z >= 1) x.z -= 1;
     if (x.w >= 1) x.w -= 1;
-    if (++idx.x == n) {
-      idx.x    = 0;
-      offset.x = pcg.flt();
-    }
-    if (++idx.y == n) {
-      idx.y    = 0;
-      offset.y = pcg.flt();
-    }
-    if (++idx.z == n) {
-      idx.z    = 0;
-      offset.z = pcg.flt();
-    }
-    if (++idx.w == n) {
-      idx.w    = 0;
-      offset.w = pcg.flt();
+    if (++idx_R4 == n) {
+      idx_R4    = 0;
+      offset_R4 = pcg.flt();
     }
     return x;
   }
 };
-static_assert(R4SamplerInterface<HaltonR4Sampler<1024>>,
-    "HaltonR4Sampler does not fulfill R4SamplerInterface");
+static_assert(SamplerInterface<HaltonSampler<1024>>, "HaltonR1Sampler is insufficient");
+
+/// @subsection Sobol samplers
+
+/// TODO: High-dimensional Sobol Sampler
+// /// @brief Sobol-Owen sampler
+
+/// @brief Padded Sobol-Owen sampler
+class PaddedSobolSampler {
+  u32 sampler_seed;
+  u32 sample_idx;
+  u32 dimension;
+
+public:
+  PaddedSobolSampler(u64 seed) : sampler_seed(static_cast<u32>(seed)) {}
+
+  inline void setSampleIdx(u32 idx) {
+    sample_idx = idx;
+    dimension  = 0;
+  }
+
+  inline eos::R1 R1() {
+    u32 seed = hash32(dimension++, sampler_seed);
+    u32 idx  = nestedUniformScramble(sample_idx, seed);
+    return draw(0, idx, hash32(seed));
+  }
+
+  inline eos::R2 R2() {
+    u64 seed = hash(dimension, sampler_seed);
+    u32 idx  = nestedUniformScramble(sample_idx, seed);
+    dimension += 2;
+    return {draw(0, idx, hash32(seed, 0)), draw(1, idx, hash32(seed, 1))};
+  }
+
+  inline eos::R4 R4() {
+    u32 seed = hash32(dimension, sampler_seed);
+    u32 idx  = nestedUniformScramble(sample_idx, seed);
+    dimension += 4;
+    return {draw(0, idx, hash32(seed, 0)), draw(1, idx, hash32(seed, 1)),
+        draw(2, idx, hash32(seed, 2)), draw(3, idx, hash32(seed, 3))};
+  }
+
+private:
+  inline eos::R1 draw(u32 dim, u32 idx, u32 seed) {
+    return toUnitInterval(nestedUniformScramble(sobol(idx, dim), seed));
+  }
+};
+static_assert(SamplerInterface<PaddedSobolSampler>, "PaddedSobolSampler is insufficient");
 
 // *********************************************************************************************
 /// @section alias generic sampler on compiler flag
 
 #if defined(EOS_LOW_DISCREPANCY)
-using R1Sampler = HaltonR1Sampler<1024>;
-using R2Sampler = HaltonR2Sampler<1024>;
-using R3Sampler = HaltonR3Sampler<1024>;
-using R4Sampler = HaltonR4Sampler<1024>;
+using NumSampler = PaddedSobolSampler;
 
 #else // fallback to pure random
-using R1Sampler = PureRandomR1;
-using R2Sampler = PureRandomR2;
-using R3Sampler = PureRandomR3;
-using R4Sampler = PureRandomR4;
+using NumSampler = PureRandomSampler;
 #endif
 
 } // namespace eos

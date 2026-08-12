@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.7
-/// @date 2026-08-10
+/// @version 0.8
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
@@ -47,7 +47,7 @@ private:
       FilmTile *tile, const N2 &px, const N2 &dim) const; ///< renders a tile of the image
 
   /// @brief returns the value of a light field sample within the strata index
-  Radiance const lightFieldStratumSample(const N2 &idx, u32 n_sample, R4Sampler &rng) const;
+  Radiance const lightFieldStratumSample(const N2 &stratum, NumSampler &sampler) const;
 };
 
 } // namespace eos

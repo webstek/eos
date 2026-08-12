@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.7
-# date: 2026-08-10
+# version: 0.8
+# date: 2026-08-12
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -17,14 +17,21 @@ OPTFLAGS := -O3 -ffast-math
 DBGFLAGS := -g -Wall -DEOS_DEBUG
 LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
+SIMDFLAGS := -mavx2 -march=native
+LDFLAGS := -DEOS_LOW_DISCREPANCY
 OMP := 1
+SIMD := 1
+LOWDISCREPANCY := 1
 BASEFLAGS := $(OPTFLAGS)
-CFLAGS = $(BASEFLAGS) $(if $(filter 1,$(OMP)),$(OMPFLAGS)) -DEOS_LOW_DISCREPANCY
+CFLAGS = $(BASEFLAGS) \
+	$(if $(filter 1,$(OMP)),$(OMPFLAGS)) \
+	$(if $(filter 1,$(SIMD)),$(SIMDFLAGS)) \
+	$(if $(filter 1,$(LOWDISCREPANCY)),$(LDFLAGS))
 
 # ** Phony targets *****************************************************************************
 all: bin eos
 
-.PHONY: all dbg clean bin debug noomp
+.PHONY: all dbg clean bin debug noomp nosimd nolowdiscrepancy
 
 dbg: bin debug eos
 
@@ -41,6 +48,14 @@ debug:
 
 noomp:
 	@$(eval OMP := 0)
+	@:
+
+nosimd:
+	@$(eval SIMD := 0)
+	@:
+
+nolowdiscrepancy:
+	@$(eval LOWDISCREPANCY := 0)
 	@:
 
 # ** Build targets *****************************************************************************

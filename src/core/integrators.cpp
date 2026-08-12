@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.12
-/// @date 2026-08-10
+/// @version 0.13
+/// @date 2026-08-12
 /// @author Kyle Webster
 /// @brief PathIntegrator implementations
 // **********************************
@@ -26,7 +26,7 @@ std::unique_ptr<PathIntegrator> PathIntegratorConfig::instantiate(ReqPtr<Scene> 
 // *********************************************************************************************
 /// @section Direct Illumination integrator
 
-Radiance DIPathIntegrator::Li(const Ray &ray, PathIntegratorSamplers &samplers) const {
+Radiance DIPathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
   Radiance L = 0;
 
   const auto intr = aggregate->intersect(ray);
@@ -45,7 +45,7 @@ Radiance DIPathIntegrator::Li(const Ray &ray, PathIntegratorSamplers &samplers) 
   auto bxdf = intr->surf->bxdf;
 
   for (auto light : light_sampler.lights) { // loop through lights
-    const auto Li_sample = light->sampleLi({intr->geom.p}, samplers.area_light.R2());
+    const auto Li_sample = light->sampleLi({intr->geom.p}, sampler.R2());
     if (!Li_sample) continue;
 
     const Vec3 w_l = intr->geom.toLocal(Li_sample->w_l);
@@ -65,8 +65,7 @@ Radiance DIPathIntegrator::Li(const Ray &ray, PathIntegratorSamplers &samplers) 
 // *********************************************************************************************
 /// @section surface scattering radiance integrator
 
-Radiance SurfaceRadiancePathIntegrator::Li(
-    const Ray &ray, PathIntegratorSamplers &samplers) const {
+Radiance SurfaceRadiancePathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
   Radiance    L           = 0;
   Attenuation beta        = 1;
   R1          eta_scaling = 1;
@@ -136,12 +135,11 @@ Radiance SurfaceRadiancePathIntegrator::Li(
     /// TODO: refactor direct lighting estimator to another function
     if (!delta_f) { // L_d estimator MIS contribution
       // light sampling
-      const LightSampleCtx light_ctx = {intr->geom.p};
-      const auto light_sample = light_sampler.sampleLight(light_ctx, samplers.light.R1());
+      const LightSampleCtx light_ctx    = {intr->geom.p};
+      const auto           light_sample = light_sampler.sampleLight(light_ctx, sampler.R1());
 
       if (light_sample) { // L_d sampling
-        const auto Li_sample =
-            light_sample->light->sampleLi(light_ctx, samplers.area_light.R2());
+        const auto Li_sample = light_sample->light->sampleLi(light_ctx, sampler.R2());
 
         // make sure f is non-zero
         if (Li_sample) {
@@ -164,8 +162,7 @@ Radiance SurfaceRadiancePathIntegrator::Li(
     }
 
     // bxdf u_i sampling
-    const auto f_sample =
-        bxdf::sampleDir(bxdf, f_ctx, samplers.lobe.R1(), samplers.scatter.R2());
+    const auto f_sample = bxdf::sampleDir(bxdf, f_ctx, sampler.R1(), sampler.R2());
     if (!f_sample) { break; } // no new direction, return L
 
     // update throughput and MIS variables
@@ -178,7 +175,7 @@ Radiance SurfaceRadiancePathIntegrator::Li(
     const R1 beta_max = beta.supNorm() * eta_scaling;
     if (beta_max < 1 && segments > 2) { // russian roulette termination
       R1 rr_pdf = min(beta_max, 1.f);
-      if (samplers.rr.R1() > rr_pdf) { break; }
+      if (sampler.R1() > rr_pdf) { break; }
       beta *= 1.0 / rr_pdf;
     }
     r = {intr->geom.p, intr->geom.toWorld(w_i)};
@@ -190,8 +187,7 @@ Radiance SurfaceRadiancePathIntegrator::Li(
 // *********************************************************************************************
 /// @brief volume scattering radiance integrator
 
-Radiance VolumeRadiancePathIntegrator::Li(
-    const Ray &ray, PathIntegratorSamplers &samplers) const {
+Radiance VolumeRadiancePathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
   Radiance    L        = 0;
   Attenuation beta     = 1;
   u32         segments = 1;
@@ -210,8 +206,8 @@ Radiance VolumeRadiancePathIntegrator::Li(
     ReqPtr<Medium> medium = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
 
     // sample radiative transfer of the medium
-    const R3   U_tr      = samplers.transfer.R3();
-    const auto tr_sample = medium->sampleTransfer(r, t_max, U_tr[0], U_tr[1], U_tr[2]);
+    const auto tr_sample =
+        medium->sampleTransfer(r, t_max, sampler.R1(), sampler.R1(), sampler.R1());
     beta *= tr_sample.Tr / tr_sample.csd; // throughput update
 
     if (tr_sample.type == ABSORBED) { // apply emission, end path
@@ -221,7 +217,7 @@ Radiance VolumeRadiancePathIntegrator::Li(
     } else if (tr_sample.type == SCATTERED) { // sample pf, continue path
       const PhaseFunction pf        = tr_sample.pf.val;
       const PFSampleCtx   pf_ctx    = {.w = r.u};
-      const auto          pf_sample = pf::sampleDir(pf, pf_ctx, samplers.scatter.R2());
+      const auto          pf_sample = pf::sampleDir(pf, pf_ctx, sampler.R2());
       if (!pf_sample) { break; } // no valid scattering direction returned
 
       // update throughput and ray
@@ -241,7 +237,7 @@ Radiance VolumeRadiancePathIntegrator::Li(
     if (!beta_max) { break; } // zero throughput
     if (beta_max < 1 && segments > 2) {
       R1 rr_pdf = min(beta_max, 1.f);
-      if (samplers.rr.R1() > rr_pdf) { break; }
+      if (sampler.R1() > rr_pdf) { break; }
       beta *= 1.0 / rr_pdf;
     }
   }
