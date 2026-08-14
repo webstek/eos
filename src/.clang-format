@@ -1,5 +1,6 @@
 BasedOnStyle: llvm
 IndentWidth: 2
+ContinuationIndentWidth: 2
 ColumnLimit: 96
 MaxEmptyLinesToKeep: 1
 AccessModifierOffset: -2
