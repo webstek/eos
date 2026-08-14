@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.2
-/// @date 2026-08-10
+/// @version 0.3
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -14,7 +14,7 @@ namespace eos {
 /// @section NonScatteringMedium implementation
 
 TransferSample NonScatteringMedium::sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
+  const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
   if (!sigma_a.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no absorption
 
   // select channel to use
@@ -40,24 +40,23 @@ TransferSample NonScatteringMedium::sampleTransfer(
 /// @section HomogenousMedium implementation
 
 TransferSample HomogenousMedium::sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
+  const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
   if (!sigma_t.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no attenuation
 
   // select channel to use
-  R3          w       = sigma_t / sigma_t.sum();
-  u32         i       = samplePMF<3>({w[0], w[1], w[2]}, U_component);
-  R1          sigma_i = sigma_t.component(i);
-  Attenuation T_exit  = exp(-sigma_t * t_max);
+  u32 i       = samplePMF<3>({1 / 3, 1 / 3, 1 / 3}, U_component);
+  R1  sigma_i = sigma_t.component(i);
 
   // csd free path sample
   R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    R1 exit_csd = w % T_exit;
+    Attenuation T_exit   = exp(-sigma_t * t_max);
+    R1          exit_csd = T_exit.avg();
     return {TransferType::EXITED, T_exit, exit_csd};
   }
 
   Attenuation Tr    = exp(-sigma_t * d);
-  R1          t_csd = w % (sigma_t * Tr);
+  R1          t_csd = (sigma_t * Tr).avg();
 
   // absorption/scattering choice
   R1 p_absorb = sigma_a.component(i) / sigma_i;

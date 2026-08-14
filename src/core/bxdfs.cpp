@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.cpp
-/// @version 0.2
-/// @date 2026-08-05
+/// @version 0.3
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief implementations of complicated BxDF functions
 // *****************************************************
@@ -14,10 +14,10 @@ namespace eos {
 /// @section DeltaDielectricBSDF implementations
 
 Option<BxDFSample> DeltaDielectricBSDF::sampleDir(
-    const BxDFCtx &ctx, R1 U_lobe, const R2 &U_dir) const {
-  const Vec3 w_o      = ctx.w;
+  const Vec3 &w, R1 U_lobe, const R2 &U_dir) const {
+  const Vec3 w_o      = w;
   R1         abs_cosu = abs(w_o.z);
-  R1         R        = dielectricFr(abs_cosu, ctx.ior_i, ctx.ior_t);
+  R1         R        = dielectricFr(abs_cosu, ior_i, ior_t);
   R1         T        = 1 - R;
 
   R1 pdf_r = R;
@@ -29,10 +29,10 @@ Option<BxDFSample> DeltaDielectricBSDF::sampleDir(
     return {pdf_r, w_i, f_r, 1, false};
 
   } else { // sample delta transmission
-    const auto w_t = refract(w_o, ctx.ior_i, ctx.ior_t);
+    const auto w_t = refract(w_o, ior_i, ior_t);
     if (!w_t) [[unlikely]] { return {}; } // TIR ~ shouldn't happen because lobe sampling on T
 
-    const R1          eta2 = sqr(ctx.ior_i / ctx.ior_t);
+    const R1          eta2 = sqr(ior_i / ior_t);
     const Attenuation f_t  = T * eta2 / abs(w_t->z);
     return {pdf_t, w_t.val, f_t, eta2, true};
   }

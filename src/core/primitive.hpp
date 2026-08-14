@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.6
-/// @date 2026-08-07
+/// @version 0.7
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -20,6 +20,14 @@ struct PrimitiveInteraction {
   GeometryIntersection       geom;  ///< geometry of interaction
   MediumBoundary             media; ///< interior and exterior media
   Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
+
+  inline Ray continueRay(const Ray &ray) const { return {geom.p + TOL * geom.N(ray.u), ray.u}; }
+  inline ReqPtr<Medium> medium() const {
+    return geom.exiting ? media.interior : media.exterior;
+  }
+  inline ReqPtr<Medium> transmittedMedium() const {
+    return geom.exiting ? media.exterior : media.interior;
+  }
 };
 
 /// @brief primitive object: geometry + surface + medium
@@ -41,7 +49,7 @@ public:
     auto gintr = geom->intersect(ray, t_min, t_max);
     if (!gintr) return {};
     if (!surf) return {gintr.val, media, Option<SurfaceInteraction>{}};
-    return {gintr.val, media, surf->interaction(gintr.val)};
+    return {gintr.val, media, surf->interaction(gintr.val, media)};
   }
   /// @brief returns true if the ray intersects the primitive at all
   inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {

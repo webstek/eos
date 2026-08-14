@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.17
-/// @date 2026-08-12
+/// @version 0.18
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -53,6 +53,7 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
   ((ub = std::max(ub, static_cast<R1>(args))), ...);
   return ub;
 }
+[[nodiscard]] constexpr R1 safeDiv(R1 x) noexcept { return x == 0 ? R1_SUP : 1 / x; }
 [[nodiscard]] constexpr R1 sqr(R1 x) noexcept { return x * x; }
 [[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }
 [[nodiscard]] constexpr R1 cos(R1 u) noexcept { return std::cosf(u); }

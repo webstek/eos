@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.7
-/// @date 2026-08-10
+/// @version 0.8
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -41,6 +41,7 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   if (a_t > a * t_max) return {}; // beyond z_max
 
   const R1 t = a_t / a;
+  assert(t >= t_min);
   const R3 p = ray(t);
 
   // theta, phi parameterization of p
@@ -75,6 +76,7 @@ Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) c
   const R1   u = 0.5 * (p.x + 1);
   const R1   v = 0.5 * (p.y + 1);
   const Nrm3 n = {0, 0, sign(ray.o.z)}; // normal always points towards ray origin
+  assert(t >= t_min);
   return {t, R2(u, v), p, n, false};
 }
 
@@ -99,23 +101,26 @@ bool Cube::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
 }
 
 Option<ShapeIntersection> Cube::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
-  const R3 inv_u = 1 / ray.u;
-  const R3 o     = ray.o;
-  R1       t_0x  = (-1 - o.x) * inv_u.x;
-  R1       t_1x  = (1 - o.x) * inv_u.x;
+  const R1 inv_u_x = safeDiv(ray.u.x);
+  const R1 inv_u_y = safeDiv(ray.u.y);
+  const R1 inv_u_z = safeDiv(ray.u.z);
+  const R3 o       = ray.o;
+  R1       t_0x    = (-1 - o.x) * inv_u_x;
+  R1       t_1x    = (1 - o.x) * inv_u_x;
   if (t_0x > t_1x) std::swap(t_0x, t_1x);
-  R1 t_0y = (-1 - o.y) * inv_u.y;
-  R1 t_1y = (1 - o.y) * inv_u.y;
+  R1 t_0y = (-1 - o.y) * inv_u_y;
+  R1 t_1y = (1 - o.y) * inv_u_y;
   if (t_0y > t_1y) std::swap(t_0y, t_1y);
-  R1 t_0z = (-1 - o.z) * inv_u.z;
-  R1 t_1z = (1 - o.z) * inv_u.z;
+  R1 t_0z = (-1 - o.z) * inv_u_z;
+  R1 t_1z = (1 - o.z) * inv_u_z;
   if (t_0z > t_1z) std::swap(t_0z, t_1z);
   const R1 t_near = max(t_min, t_0x, t_0y, t_0z);
   const R1 t_far  = min(t_max, t_1x, t_1y, t_1z);
-  if (t_near >= t_far) return {};                // misses
-  const bool exiting = t_near == t_min;          // origin already past every entry plane
-  const R1   t       = exiting ? t_far : t_near; // choose closest intersection
+  if (t_near >= t_far) return {};       // misses
+  const bool exiting = t_near == t_min; // origin already past every entry plane
+  const R1   t       = exiting ? max(t_min, t_far) : t_near; // choose closest intersection
   const R3   p       = ray(t);
+  assert(t >= t_min);
   return {t, uv(p), p, normal(p), exiting};
 }
 

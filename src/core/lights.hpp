@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.6
-/// @date 2026-08-10
+/// @version 0.7
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -65,8 +65,13 @@ public:
     delta    = true;
   }
 
-  Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
+  inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
+    const Vec3 l  = p - ctx.p;
+    R1         d2 = l.normSquared();
+    return {1.f, L_e / d2, l.normalized(), sqrt(d2)};
+  };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
+
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite-light");
     return 0;
@@ -102,15 +107,18 @@ public:
 
 /// @brief background light
 class BackgroundLight : public Light {
+  R1       dist; // must be greater than the scene diameter
   Radiance L_e;
 
 public:
-  BackgroundLight(const Radiance &L) : L_e(L) {
+  BackgroundLight(R1 _dist, const Radiance &_L_e) : dist(_dist), L_e(_L_e) {
     infinite = true;
     delta    = false;
   }
 
-  Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
+  inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
+    return {pdfS2(), L_e, sampleS2(U), dist};
+  };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
 
   inline Radiance Le(const Ray &ray) const override { return L_e; }
@@ -122,17 +130,19 @@ public:
 
 /// @brief directional light
 class DirectionLight : public Light {
+  R1       dist; // must be greater than the scene diameter
   Vec3     w_l;
   Radiance L_e;
 
 public:
-  DirectionLight(const Vec3 &_l, const Radiance &_L_e) : w_l(-_l.normalized()), L_e(_L_e) {
+  DirectionLight(R1 _dist, const Vec3 &_l, const Radiance &_L_e)
+      : dist(_dist), w_l(-_l.normalized()), L_e(_L_e) {
     infinite = true;
     delta    = true;
   }
 
   inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
-    return {1, L_e, w_l, R1_SUP};
+    return {1, L_e, w_l, dist};
   }
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
 

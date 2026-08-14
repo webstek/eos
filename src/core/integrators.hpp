@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.13
-/// @date 2026-08-12
+/// @version 0.14
+/// @date 2026-08-14
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -13,6 +13,7 @@
 #include "core/lights.hpp"
 #include "core/lightsamplers.hpp"
 #include "core/numsamplers.hpp"
+#include "core/scatteringfunctions.hpp"
 #include "core/scene.hpp"
 
 #include <vector>
@@ -63,28 +64,43 @@ public:
 class DIPathIntegrator : public PathIntegrator {
 public:
   using PathIntegrator::PathIntegrator;
-  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
+  Radiance Li(const Ray &ray, NumSampler &sampler) const override;
 };
 
 /// @brief surface scattering radiance integrator
-class SurfaceRadiancePathIntegrator : public PathIntegrator {
+class SurfaceScatteringPathIntegrator : public PathIntegrator {
   u32 max_segs; ///< maximum number of segments to integrate
 
 public:
-  SurfaceRadiancePathIntegrator(ReqPtr<Scene> scene, u32 N)
+  SurfaceScatteringPathIntegrator(ReqPtr<Scene> scene, u32 N)
       : PathIntegrator(scene), max_segs(N) {}
-  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
+  Radiance Li(const Ray &ray, NumSampler &sampler) const override;
 };
 
 /// @brief volume scattering radiance integrator
-class VolumeRadiancePathIntegrator : public PathIntegrator {
+class VolumeScatteringPathIntegrator : public PathIntegrator {
   u32 max_segs; ///< maximum number of segments to integrate
-  // TransmittanceSampler Tr_sampler; ///< transmittance sampler
 
 public:
-  VolumeRadiancePathIntegrator(ReqPtr<Scene> scene, u32 N)
+  VolumeScatteringPathIntegrator(ReqPtr<Scene> scene, u32 N)
       : PathIntegrator(scene), max_segs(N) {}
-  Radiance Li(const Ray &ray, NumSampler &samplers) const override;
+
+  Radiance Li(const Ray &ray, NumSampler &sampler) const override;
+  Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const PhaseFunction &pf,
+    Attenuation beta, ReqPtr<Medium> medium, NumSampler &sampler) const;
+};
+
+/// @brief surface and volume scattering path integrator
+class SurfVolScatteringPathIntegrator : public PathIntegrator {
+  u32 max_segs;
+
+public:
+  SurfVolScatteringPathIntegrator(ReqPtr<Scene> scene, u32 N)
+      : PathIntegrator(scene), max_segs(N) {}
+
+  Radiance Li(const Ray &ray, NumSampler &sampler) const override;
+  Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
+    Attenuation beta, ReqPtr<Medium> medium, NumSampler &sampler) const;
 };
 
 } // namespace eos
