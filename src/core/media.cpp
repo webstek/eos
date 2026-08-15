@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.4
+/// @version 0.5
 /// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Medium implementations
@@ -18,21 +18,21 @@ TransferSample NonScatteringMedium::sampleTransfer(
   if (!sigma_a.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no absorption
 
   // select channel to use
-  u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
-  R1  sigma_i = sigma_a.component(i);
+  const u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
+  const R1  sigma_i = sigma_a.component(i);
 
   // csd free path sample
-  R1 d = sampleExponential(sigma_i, U_dist);
+  const R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    Attenuation T_exit   = exp(-sigma_a * t_max);
-    R1          exit_csd = T_exit.avg();
-    return {TransferType::EXITED, T_exit, exit_csd};
+    const Attenuation T_exit = exp(-sigma_a * t_max);
+    const R3          pdf    = T_exit;
+    return {TransferType::EXITED, T_exit, pdf};
   }
 
   // absorbed
-  Attenuation Tr           = exp(-sigma_a * d);
-  R1          absorbed_csd = (sigma_a * Tr).avg();
-  return {TransferType::ABSORBED, Tr, absorbed_csd, L_e, sigma_a};
+  const Attenuation Tr  = exp(-sigma_a * d);
+  const R3          pdf = sigma_a * Tr;
+  return {TransferType::ABSORBED, Tr, pdf, L_e, sigma_a};
 }
 
 // *********************************************************************************************
@@ -43,28 +43,27 @@ TransferSample HomogenousMedium::sampleTransfer(
   if (!sigma_t.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no attenuation
 
   // select channel to use
-  u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
-  R1  sigma_i = sigma_t.component(i);
+  const u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
+  const R1  sigma_i = sigma_t.component(i);
 
   // csd free path sample
-  R1 d = sampleExponential(sigma_i, U_dist);
+  const R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    Attenuation T_exit   = exp(-sigma_t * t_max);
-    R1          exit_csd = T_exit.avg();
-    return {TransferType::EXITED, T_exit, exit_csd};
+    const Attenuation T_exit = exp(-sigma_t * t_max);
+    const R3          pdf    = T_exit;
+    return {TransferType::EXITED, T_exit, pdf};
   }
 
-  Attenuation Tr    = exp(-sigma_t * d);
-  R1          t_csd = (sigma_t * Tr).avg();
-
+  const Attenuation Tr = exp(-sigma_t * d);
   // absorption/scattering choice
-  R1 p_absorb = sigma_a.component(i) / sigma_i;
+  const R1          p_absorb = sigma_a.component(i) / sigma_i;
   if (U_type < p_absorb) { // absorbed
-    R1 absorbed_csd = t_csd * p_absorb;
-    return {TransferType::ABSORBED, Tr, absorbed_csd, L_e, sigma_a};
+    const R3 pdf = sigma_a * Tr * p_absorb;
+    return {TransferType::ABSORBED, Tr, pdf, L_e, sigma_a};
   } else { // scattered
-    R1 scattered_csd = t_csd * (1 - p_absorb);
-    return {TransferType::SCATTERED, Tr, scattered_csd, 0, 0, sigma_s, d, pf};
+    const R1 p_scatter = 1 - p_absorb;
+    const R3 pdf       = sigma_s * Tr * p_scatter;
+    return {TransferType::SCATTERED, Tr, pdf, L_e, sigma_a, sigma_s, d, pf};
   }
 }
 

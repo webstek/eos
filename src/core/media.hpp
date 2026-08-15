@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.6
+/// @version 0.7
 /// @date 2026-08-10
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
@@ -23,7 +23,7 @@ enum TransferType { ABSORBED, SCATTERED, EXITED };
 struct TransferSample {
   TransferType type; ///< free path interaction sampled
   Attenuation  Tr;   ///< transmittance for any type
-  R1           csd;  ///< combined sample density (pdf) of sample
+  R3           pdf;  ///< per-channel pdf of sample
 
   /// @section absorption type values
   Radiance    L_e     = 0; ///< emitted radiance at p
@@ -59,7 +59,7 @@ public:
   virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
   /// @brief sample the transfer of a ray through the medium
   virtual TransferSample           sampleTransfer(
-      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const = 0;
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const = 0;
 };
 
 // *********************************************************************************************
@@ -77,7 +77,7 @@ public:
   }
   inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
   inline TransferSample sampleTransfer(
-      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override {
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override {
     return {TransferType::EXITED, 1, 1};
   }
 };
@@ -103,7 +103,7 @@ public:
     return exp(-sigma_a * t_max);
   }
   TransferSample sampleTransfer(
-      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
 };
 
 /// @brief spatially uniform medium
@@ -117,7 +117,7 @@ class HomogenousMedium : public Medium {
 
 public:
   HomogenousMedium(R1 _ior, const Attenuation &_sigma_a, const Attenuation &_sigma_s,
-      const Radiance &_L_e, PhaseFunction _pf)
+    const Radiance &_L_e, PhaseFunction _pf)
       : sigma_a(_sigma_a), sigma_s(_sigma_s), sigma_t(_sigma_a + _sigma_s), L_e(_L_e), pf(_pf) {
     ior = _ior;
   }
@@ -129,7 +129,7 @@ public:
     return exp(-sigma_t * t_max);
   }
   TransferSample sampleTransfer(
-      const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
+    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
 };
 
 // *********************************************************************************************

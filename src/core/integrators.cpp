@@ -203,7 +203,7 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
     // sample free-path distance
     const auto tr_sample =
       medium->sampleTransfer(r, t_max, sampler.R1(), sampler.R1(), sampler.R1());
-    beta *= tr_sample.Tr / tr_sample.csd;
+    beta *= tr_sample.Tr / tr_sample.pdf.avg();
 
     if (tr_sample.type == TransferType::ABSORBED) {
       L += beta * tr_sample.sigma_a * tr_sample.L_e;
@@ -292,16 +292,15 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
 
 Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
   // path variables
-  Radiance    L         = 0;
-  Attenuation beta      = 1;
-  Ray         r         = ray;
-  R1          eta_scale = 1;
-  u32         segs      = 1;
-
-  // MIS variables
-  bool           delta_scatter = false;
-  R1             pdf_scatter;
+  Ray            r         = ray;
+  u32            segs      = 1;
+  R1             eta_scale = 1;
+  Radiance       L         = 0;
+  Attenuation    T         = 1; // path attenuation
+  R3             p_s       = 1; // per-channel path pdf from scattering sampling
+  R3             p_l       = 1; // per-channel path pdf from light sampling
   LightSampleCtx prev_l_ctx;
+  bool           delta_scatter = false;
 
   while (true) {
     const auto intr = aggregate->intersect(r);
@@ -309,13 +308,12 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     if (!intr) { // misses scene - assumes vacuum required to exit scene
       for (const auto light : infinite_lights) { // accumulate from infinite lights
         Radiance L_e = light->Le(r);
-        if (segs == 1 || delta_scatter) { // no light sample to MIS with
-          L += beta * L_e;
-        } else { // scattering estimator with MIS
+        if (segs == 1 || delta_scatter) { // only channel MIS
+          L += T * L_e / p_s.avg();
+        } else { // channel and light path sampling (LPS) MIS
           const R1 pdf_l =
             light_sampler.pmfLight(prev_l_ctx, light) * light->pdfLi(prev_l_ctx, r.u);
-          const R1 weight_scatter = powerHeuristic(1, pdf_scatter, 1, pdf_l);
-          L += beta * weight_scatter * L_e;
+          L += T * L_e / (p_s + p_l * pdf_l).avg();
         }
       }
       break;
@@ -328,41 +326,45 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     const auto     tr_sample =
       medium->sampleTransfer(r, intr->geom.t, sampler.R1(), sampler.R1(), sampler.R1());
     if (tr_sample.type == TransferType::ABSORBED) { // absorbed
-      L += beta * tr_sample.Tr * tr_sample.sigma_a * tr_sample.L_e / tr_sample.csd;
+      L += T * tr_sample.Tr * tr_sample.sigma_a * tr_sample.L_e / (p_s * tr_sample.pdf).avg();
       break;
     } else if (tr_sample.type == TransferType::SCATTERED) { // scattered
       // check max segments
       if (segs++ == max_segs) { break; }
 
       // update throughput for scattering event
-      beta *= tr_sample.Tr * tr_sample.sigma_s / tr_sample.csd;
+      T *= tr_sample.Tr * tr_sample.sigma_s;
+      p_s *= tr_sample.pdf;
+      p_l = p_s;
 
       vol_scatter                   = true;
       const PhaseFunction pf        = tr_sample.pf.val;
       const auto          pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
       if (!pf_sample) { break; }
-      pdf_scatter   = pf_sample->pdf;
       delta_scatter = false;
 
       // direct lighting sampling
       const Pnt3           p = r(tr_sample.d);
       const LightSampleCtx l_ctx(p);
-      L += beta * sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler);
+      L += sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler, T, p_s);
       prev_l_ctx = l_ctx;
 
       // update throughput for phase-function scattering
-      beta *= pf_sample->weight;
+      T *= pf_sample->phi;
+      p_s *= pf_sample->pdf;
       r = {p, pf_sample->w};
 
       // rr termination
-      const R1 beta_max = beta.supNorm() * eta_scale;
+      const R1 beta_max = (T / p_s.avg()).supNorm() * eta_scale;
       if (beta_max < 1 && segs > 2) {
         if (sampler.R1() > beta_max) { break; }
-        beta *= 1 / beta_max;
+        p_s *= beta_max;
       }
 
     } else { // exited
-      beta *= tr_sample.Tr / tr_sample.csd;
+      T *= tr_sample.Tr;
+      p_s *= tr_sample.pdf;
+      p_l *= tr_sample.pdf;
     }
 
     // surface scattering
@@ -375,12 +377,11 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     const Radiance L_e = intr->surf->Le;
     if (L_e.nonzero() && intr->surf->emission) { // emission from area-lights
       if (segs == 1 || delta_scatter) {          // no light sample at previous bounce
-        L += beta * L_e;
+        L += T * L_e / p_s.avg();
       } else {
-        const R1 pdf_l          = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
-                                  intr->surf->emission->pdfLi(prev_l_ctx, r.u);
-        const R1 weight_scatter = powerHeuristic(1, pdf_scatter, 1, pdf_l);
-        L += beta * weight_scatter * L_e;
+        const R1 pdf_l = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
+                         intr->surf->emission->pdfLi(prev_l_ctx, r.u);
+        L += T * L_e / (p_s + p_l * pdf_l).avg();
       }
     }
 
@@ -391,8 +392,9 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
 
     const LightSampleCtx l_ctx(intr->geom);
     if (!delta_scatter) { // direct lighting at non-delta surface scattering
-      L += beta *
-           sampleLd(l_ctx, w_o, bxdf, intr->medium(), intr->transmittedMedium().ptr, sampler);
+      L += sampleLd(
+        l_ctx, w_o, bxdf, intr->medium(), intr->transmittedMedium().ptr, sampler, T, p_s);
+      prev_l_ctx = l_ctx;
     }
 
     // bxdf sampling
@@ -400,17 +402,17 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     if (!f_sample) { break; }
 
     // update state variables
-    beta *= f_sample->weight;
-    pdf_scatter = f_sample->pdf;
-    prev_l_ctx  = l_ctx;
-    r           = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
+    T *= f_sample->f;
+    p_s *= f_sample->pdf;
+    p_l = p_s;
+    r   = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
 
     // rr termination
     if (f_sample->transmission) { eta_scale *= sqr(bxdf::invEta(bxdf)); }
-    const R1 beta_max = beta.supNorm() * eta_scale;
+    const R1 beta_max = (T / p_s.avg()).supNorm() * eta_scale;
     if (beta_max < 1 && segs > 2) {
       if (sampler.R1() > beta_max) { break; }
-      beta *= 1 / beta_max;
+      p_s *= beta_max;
     }
   }
   return L;
@@ -418,7 +420,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
 
 Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o,
   const ScatteringFunction &sf, ReqPtr<Medium> medium, OptPtr<Medium> transmission_medium,
-  NumSampler &sampler) const {
+  NumSampler &sampler, Attenuation T, const R3 &p_p) const {
   // select a light
   const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
   const R2   U_Li         = sampler.R2();
@@ -439,9 +441,9 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   if (!f_hat.nonzero()) { return 0; }
 
   // get transmittance between point and light source
+  Attenuation Tr = 1;
   Ray         r  = {ctx.p, Li_sample->u_l};
   R1          d  = Li_sample->d;
-  Attenuation Tr = 1;
   if (transmission_medium && w_o.z * w_l.z < 0) { // determine medium ray starts in
     medium = transmission_medium;
   }
@@ -458,21 +460,21 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   }
   // final segment update
   Tr *= medium->transmittance(r, d);
-  if (!Tr.nonzero()) { return 0; }
+  if (!T.nonzero()) { return 0; }
+  T *= Tr;
 
   // L_d estimate
-  const R1 pdf_l = light_sample->pmf * Li_sample->pdf;
+  const R3 p_l = p_p * light_sample->pmf * Li_sample->pdf;
   if (light_sample->light->delta) { // delta-light, cannot be sampled by scattering functions
-    return Tr * f_hat * Li_sample->Li / pdf_l;
+    return T * f_hat * Li_sample->Li / p_l.avg();
   } else { // area-light, MIS
-    R1 pdf_scatter;
+    R3 p_s;
     if (sf.type == SFType::BXDF) {
-      pdf_scatter = bxdf::pdfDir(sf.bxdf, w_l, w_o);
+      p_s = p_p * Tr * bxdf::pdfDir(sf.bxdf, w_l, w_o);
     } else { // phase function
-      pdf_scatter = pf::pdfDir(sf.pf, w_l, w_o);
+      p_s = p_p * Tr * pf::pdfDir(sf.pf, w_l, w_o);
     }
-    const R1 weight_light = powerHeuristic(1, pdf_l, 1, pdf_scatter);
-    return weight_light * Tr * f_hat * Li_sample->Li / pdf_l;
+    return T * f_hat * Li_sample->Li / (p_s + p_l).avg();
   }
 }
 

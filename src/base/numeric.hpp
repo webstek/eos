@@ -179,6 +179,7 @@ template <typename T> struct Vector3 {
   /// @section member functions
   constexpr bool nonzero() const { return x != 0 || y != 0 || z != 0; }
   constexpr T    normSquared() const { return (*this) % (*this); }
+  constexpr T    avg() const { return (x + y + z) / 3; }
   inline T       normSup() const { return max(abs(x), abs(y), abs(z)); }
   inline T       norm() const { return std::sqrt(normSquared()); }
   inline Vector3 normalized() const {
