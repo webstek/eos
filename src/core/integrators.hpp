@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.14
-/// @date 2026-08-14
+/// @version 0.15
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -13,6 +13,7 @@
 #include "core/lights.hpp"
 #include "core/lightsamplers.hpp"
 #include "core/numsamplers.hpp"
+#include "core/primitive.hpp"
 #include "core/scatteringfunctions.hpp"
 #include "core/scene.hpp"
 
@@ -26,7 +27,7 @@ class PathIntegrator; // forward declaration
 /// @section integrator structs and enums
 
 /// @brief integrator type enum for runtime instantiation
-enum PathIntegratorType { DIRECT_ILLUM, SURF_RADIANCE, VOL_RADIANCE, SURF_VOL_RADIANCE };
+enum PathIntegratorType { DIRECT_ILLUM, SURF_SCATTERING, VOL_SCATTERING, SURF_VOL_SCATTERING };
 
 /// @brief integrator config
 struct PathIntegratorConfig {
@@ -87,7 +88,7 @@ public:
 
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const PhaseFunction &pf,
-    Attenuation beta, ReqPtr<Medium> medium, NumSampler &sampler) const;
+    ReqPtr<Medium> medium, NumSampler &sampler) const;
 };
 
 /// @brief surface and volume scattering path integrator
@@ -100,7 +101,7 @@ public:
 
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
-    Attenuation beta, ReqPtr<Medium> medium, NumSampler &sampler) const;
+    ReqPtr<Medium> medium, const Medium *transmission_medium, NumSampler &sampler) const;
 };
 
 } // namespace eos

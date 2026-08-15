@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file scattering.hpp
-/// @version 0.1
-/// @date 2026-08-05
+/// @version 0.2
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Scattering routines
 // ***************************
@@ -28,7 +28,7 @@ inline Option<Vec3> refract(const Vec3 &w_i, R1 ior_i, R1 ior_t) {
 
   R1   cosu_t = sqrt(max(0, 1 - sin2u_t));
   Vec3 w_t    = {-eta * w_i.x, -eta * w_i.y, -sign(w_i.z) * cosu_t};
-  return {w_t};
+  return {w_t.normalized()};
 }
 
 /// @brief dielectric fresnel equations

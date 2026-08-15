@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.8
-/// @date 2026-08-10
+/// @version 0.9
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -24,6 +24,7 @@ struct ShapeIntersection {
   R2   uv;      ///< parametric coordinates of p
   Pnt3 p;       ///< intersection point on shape's surface
   Nrm3 n;       ///< geometric normal at p
+  Vec3 dpdv;    ///< bitangent at p
   bool exiting; ///< true if ray comes from the shape's interior
 };
 
@@ -45,8 +46,6 @@ public:
   bool closed; ///< true if shape has an interior
 
   virtual ~Shape() = default;
-
-  virtual Vec3 dpdv(const R2 &uv) const = 0; ///< bitangent vector at uv
 };
 
 // *********************************************************************************************
@@ -56,26 +55,30 @@ public:
 struct Sphere : public Shape {
   Sphere() { closed = true; }
 
-  inline Vec3 dpdv(const R2 &uv) const override {
-    const R1 phi   = uv.x * 2 * PI - PI;
-    const R1 theta = uv.y * PI;
-    return {cos(theta) * cos(phi), cos(theta) * sin(phi), -sin(theta)};
-  }
   inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+private:
+  inline Vec3 dpdv(const R2 &uv) const {
+    const R1 phi   = uv.x * 2 * PI - PI;
+    const R1 theta = uv.y * PI;
+    return {cos(theta) * cos(phi), cos(theta) * sin(phi), -sin(theta)};
+  }
 };
 
 /// @brief unit plane: [-1,1]x[-1,1]
 struct Plane : public Shape {
   Plane() { closed = false; }
 
-  inline Vec3   dpdv(const R2 &uv) const override { return {0, 1, 0}; }
   inline Bounds bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+private:
+  inline Vec3 dpdv() const { return {0, 1, 0}; }
 };
 
 /// @brief unit cube: [-1,1]^3
@@ -92,7 +95,6 @@ struct Plane : public Shape {
 struct Cube : public Shape {
   Cube() { closed = true; }
 
-  inline Vec3   dpdv(const R2 &uv) const override { return dpdv(p(uv)); };
   inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;

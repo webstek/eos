@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.7
-/// @date 2026-08-14
+/// @version 0.8
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -24,12 +24,24 @@ namespace eos {
 struct LightLiSample {
   R1       pdf; ///< probability of sampling Li and w_l
   Radiance Li;  ///< radiance coming from direction w_l
-  Vec3     w_l; ///< direction to point on light source
+  Vec3     u_l; ///< direction to point on light source
   R1       d;   ///< distance to point on light from sample context point
 };
 
 /// @brief sample context
-struct LightSampleCtx { Pnt3 p; };
+struct LightSampleCtx {
+  Pnt3 p;    ///< point to sample from
+  Nrm3 n;    ///< normal at p
+  Vec3 dpdu; ///< tangent at p
+  Vec3 dpdv; ///< bitangent at p
+
+  LightSampleCtx() = default;
+  LightSampleCtx(const Vec3 &_p) : p(_p) {}
+  LightSampleCtx(const GeometryIntersection &geom)
+      : p(geom.p), n(geom.n), dpdu(geom.dpdu), dpdv(geom.dpdv) {}
+  inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
+  inline Vec3 toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
+};
 
 /// @brief Light interface
 class Light {
@@ -98,6 +110,7 @@ public:
   inline R1       pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite light");
+    return 0;
   }
   inline Radiance L() const override { return L_e; }
 };

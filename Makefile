@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.8
-# date: 2026-08-12
+# version: 0.9
+# date: 2026-08-15
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -13,7 +13,8 @@ BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
 LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
-OPTFLAGS := -O3 -ffast-math
+OPTFLAGS := -O3 -DNDEBUG
+MATHFLAGS := -ffast-math -fno-finite-math-only
 DBGFLAGS := -g -Wall -DEOS_DEBUG
 LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
@@ -67,7 +68,7 @@ eos: bin $(EOS_OBJ)
 
 $(BUILD)/%.o: ./src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) -c $< -o $@
+	$(CXX) $(STD) $(CFLAGS) $(MATHFLAGS) $(INCLUDE) -c $< -o $@
 
 $(BUILD)/lib/%.o: ./lib/%.cpp
 	@mkdir -p $(dir $@)

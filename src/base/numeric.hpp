@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.18
-/// @date 2026-08-14
+/// @version 0.19
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -35,6 +35,7 @@ constexpr R1 R1_SUP        = 0x1.fffffep127f; ///< (0xfffff 111)0 mantissa, 0xfe
 constexpr R1 R1_EPS        = 0x1.0p-23f;      ///< (0x00000 001) mantissa, 0x00 exponent
 constexpr R1 ONE_MINUS_EPS = 0x1.fffffep-1;   ///< closest number less than 1
 constexpr R1 TOL           = 3.452669830e-4f; ///< sqrt(R1_EPS)
+constexpr R1 INV_MAX       = 0x1.0p63f;       ///< sqr(INV_MAX) doesn't overflow
 constexpr R1 PI            = M_PI;
 constexpr R1 TWO_PI        = 2.0 * PI;
 constexpr R1 PI_2          = 0.5 * PI;
@@ -53,7 +54,6 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
   ((ub = std::max(ub, static_cast<R1>(args))), ...);
   return ub;
 }
-[[nodiscard]] constexpr R1 safeDiv(R1 x) noexcept { return x == 0 ? R1_SUP : 1 / x; }
 [[nodiscard]] constexpr R1 sqr(R1 x) noexcept { return x * x; }
 [[nodiscard]] constexpr R1 sqrt(R1 x) noexcept { return std::sqrtf(x); }
 [[nodiscard]] constexpr R1 cos(R1 u) noexcept { return std::cosf(u); }
@@ -63,6 +63,7 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
 [[nodiscard]] constexpr R1 abs(R1 x) noexcept { return std::abs(x); }
 [[nodiscard]] constexpr R1 sign(R1 x) noexcept { return x >= 0 ? 1 : -1; }
 [[nodiscard]] constexpr R1 clamp(R1 lb, R1 x, R1 ub) noexcept { return min(ub, max(x, lb)); }
+[[nodiscard]] constexpr R1 safeInv(R1 x) noexcept { return clamp(-INV_MAX, 1 / x, INV_MAX); }
 
 // *********************************************************************************************
 /// @section 2-dimensional numbers

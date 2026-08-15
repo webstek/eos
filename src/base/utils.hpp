@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file utils.hpp
-/// @version 0.7
-/// @date 2026-08-12
+/// @version 0.8
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Utilities
 // *****************
@@ -53,10 +53,9 @@ public:
 template <typename T> using OptPtr = const T *;
 
 /// @brief pointer to const that can NOT be nullptr (i.e. a const reference)
-template <typename T> class ReqPtr {
+template <typename T> struct ReqPtr {
   const T *ptr; ///< const reference to T
 
-public:
   ReqPtr(const T &ref) : ptr(&ref) {} ///< initialize from reference
   ReqPtr(const T *_ptr) : ptr(_ptr) {
     if (!ptr) assert(false && "ReqPtr initialized with nullptr");

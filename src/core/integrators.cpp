@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.14
-/// @date 2026-08-14
+/// @version 0.15
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -14,11 +14,11 @@ std::unique_ptr<PathIntegrator> PathIntegratorConfig::instantiate(ReqPtr<Scene> 
   switch (type) {
   case DIRECT_ILLUM:
     return std::make_unique<DIPathIntegrator>(scene);
-  case SURF_RADIANCE:
+  case SURF_SCATTERING:
     return std::make_unique<SurfaceScatteringPathIntegrator>(scene, max_segments);
-  case VOL_RADIANCE:
+  case VOL_SCATTERING:
     return std::make_unique<VolumeScatteringPathIntegrator>(scene, max_segments);
-  case SURF_VOL_RADIANCE:
+  case SURF_VOL_SCATTERING:
     return std::make_unique<SurfVolScatteringPathIntegrator>(scene, max_segments);
   }
 }
@@ -48,8 +48,8 @@ Radiance DIPathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
     const auto Li_sample = light->sampleLi({intr->geom.p}, sampler.R2());
     if (!Li_sample) continue;
 
-    const Vec3 w_l = intr->geom.toLocal(Li_sample->w_l);
-    if (aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL, Li_sample->d - TOL)) {
+    const Vec3 w_l = intr->geom.toLocal(Li_sample->u_l);
+    if (aggregate->intersectBool({intr->geom.p, Li_sample->u_l}, TOL, Li_sample->d - TOL)) {
       continue; // occluded
     }
 
@@ -136,9 +136,9 @@ Radiance SurfaceScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
 
         // make sure f is non-zero
         if (Li_sample) {
-          const Vec3        w_l = intr->geom.toLocal(Li_sample->w_l);
+          const Vec3        w_l = intr->geom.toLocal(Li_sample->u_l);
           const Attenuation f   = bxdf::f(bxdf, w_l, w_o) * abs(w_l.z);
-          if (f.nonzero() && !aggregate->intersectBool({intr->geom.p, Li_sample->w_l}, TOL,
+          if (f.nonzero() && !aggregate->intersectBool({intr->geom.p, Li_sample->u_l}, TOL,
                                Li_sample->d - TOL)) { // unoccluded, add contribution
             const R1 pdf_l_from_l = light_sample->pmf * Li_sample->pdf;
 
@@ -186,7 +186,6 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
   Attenuation    beta = 1;
   Ray            r    = ray;
   u32            segs = 1;
-  R1             pdf_pf;
   LightSampleCtx prev_l_ctx;
 
   while (true) {
@@ -219,12 +218,11 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
       beta *= tr_sample.sigma_s;
 
       // sample direct lighting at scattering point
-      const LightSampleCtx l_ctx = {.p = p};
-      L += sampleLd(l_ctx, u_o, pf, beta, intr->medium(), sampler);
+      const LightSampleCtx l_ctx(p);
+      L += beta * sampleLd(l_ctx, u_o, pf, intr->medium(), sampler);
 
       // update MIS temps for next loop
       prev_l_ctx = l_ctx;
-      pdf_pf     = pf_sample->pdf;
 
       beta *= pf_sample->weight;
       r = {p, pf_sample->w};
@@ -249,21 +247,21 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
 }
 
 Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o,
-  const PhaseFunction &pf, Attenuation beta, ReqPtr<Medium> medium, NumSampler &sampler) const {
+  const PhaseFunction &pf, ReqPtr<Medium> medium, NumSampler &sampler) const {
   const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1()); // choose a light
+  const R2   U_Li         = sampler.R2();
   if (!light_sample) { return 0; }
 
-  const auto Li_sample = light_sample->light->sampleLi(ctx, sampler.R2()); // sample L_i
+  const auto Li_sample = light_sample->light->sampleLi(ctx, U_Li); // sample L_i
   if (!Li_sample) { return 0; }
 
-  const Attenuation phi = pf::phi(pf, Li_sample->w_l, w_o); // check for zero phase function
+  const Attenuation phi = pf::phi(pf, Li_sample->u_l, w_o); // check for zero phase function
   if (!phi.nonzero()) { return 0; }
 
   // get transmittance between point and light source
-  Ray         ray   = {ctx.p, Li_sample->w_l};
-  R1          d     = Li_sample->d;
-  Attenuation Tr    = 1;
-  u32         iters = 0;
+  Ray         ray = {ctx.p, Li_sample->u_l};
+  R1          d   = Li_sample->d;
+  Attenuation Tr  = 1;
   while (d > TOL) {
     const auto intr = aggregate->intersect(ray, TOL, d);
     if (intr && intr->surf) { return 0; } // surface occlusion
@@ -281,11 +279,11 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
 
   const R1 l_pdf = light_sample->pmf * Li_sample->pdf;
   if (light_sample->light->delta) { // delta-light, no MIS
-    return beta * Tr * phi * Li_sample->Li / l_pdf;
+    return Tr * phi * Li_sample->Li / l_pdf;
   } else { // area-light, MIS
-    const R1 phi_pdf  = pf::pdfDir(pf, Li_sample->w_l, w_o) * Tr.avg();
+    const R1 phi_pdf  = pf::pdfDir(pf, Li_sample->u_l, w_o) * Tr.avg();
     const R1 weight_l = powerHeuristic(1, l_pdf, 1, phi_pdf);
-    return beta * weight_l * Tr * phi * Li_sample->Li / l_pdf;
+    return weight_l * Tr * phi * Li_sample->Li / l_pdf;
   }
 }
 
@@ -294,10 +292,11 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
 
 Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
   // path variables
-  Radiance    L    = 0;
-  Attenuation beta = 1;
-  Ray         r    = ray;
-  u32         segs = 1;
+  Radiance    L         = 0;
+  Attenuation beta      = 1;
+  Ray         r         = ray;
+  R1          eta_scale = 1;
+  u32         segs      = 1;
 
   // MIS variables
   bool           delta_scatter = false;
@@ -307,7 +306,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
   while (true) {
     const auto intr = aggregate->intersect(r);
 
-    if (!intr) {                                 // misses scene
+    if (!intr) { // misses scene - assumes vacuum required to exit scene
       for (const auto light : infinite_lights) { // accumulate from infinite lights
         Radiance L_e = light->Le(r);
         if (segs == 1 || delta_scatter) { // no light sample to MIS with
@@ -315,12 +314,166 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
         } else { // scattering estimator with MIS
           const R1 pdf_l =
             light_sampler.pmfLight(prev_l_ctx, light) * light->pdfLi(prev_l_ctx, r.u);
+          const R1 weight_scatter = powerHeuristic(1, pdf_scatter, 1, pdf_l);
+          L += beta * weight_scatter * L_e;
         }
       }
       break;
     }
+
+    // sample medium ray is passing through
+    const Vec3     u_o         = -r.u;
+    bool           vol_scatter = false;
+    ReqPtr<Medium> medium      = intr->medium();
+    const auto     tr_sample =
+      medium->sampleTransfer(r, intr->geom.t, sampler.R1(), sampler.R1(), sampler.R1());
+    if (tr_sample.type == TransferType::ABSORBED) { // absorbed
+      L += beta * tr_sample.Tr * tr_sample.sigma_a * tr_sample.L_e / tr_sample.csd;
+      break;
+    } else if (tr_sample.type == TransferType::SCATTERED) { // scattered
+      // check max segments
+      if (segs++ == max_segs) { break; }
+
+      // update throughput for scattering event
+      beta *= tr_sample.Tr * tr_sample.sigma_s / tr_sample.csd;
+
+      vol_scatter                   = true;
+      const PhaseFunction pf        = tr_sample.pf.val;
+      const auto          pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
+      if (!pf_sample) { break; }
+      pdf_scatter   = pf_sample->pdf;
+      delta_scatter = false;
+
+      // direct lighting sampling
+      const Pnt3           p = r(tr_sample.d);
+      const LightSampleCtx l_ctx(p);
+      L += beta * sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler);
+      prev_l_ctx = l_ctx;
+
+      // update throughput for phase-function scattering
+      beta *= pf_sample->weight;
+      r = {p, pf_sample->w};
+
+      // rr termination
+      const R1 beta_max = beta.supNorm() * eta_scale;
+      if (beta_max < 1 && segs > 2) {
+        if (sampler.R1() > beta_max) { break; }
+        beta *= 1 / beta_max;
+      }
+
+    } else { // exited
+      beta *= tr_sample.Tr / tr_sample.csd;
+    }
+
+    // surface scattering
+    if (vol_scatter) { continue; } // skip if volume scattering or no surface
+    if (!intr->surf) {             // skip if no surface
+      r = intr->continueRay(r);
+      continue;
+    }
+
+    const Radiance L_e = intr->surf->Le;
+    if (L_e.nonzero() && intr->surf->emission) { // emission from area-lights
+      if (segs == 1 || delta_scatter) {          // no light sample at previous bounce
+        L += beta * L_e;
+      } else {
+        const R1 pdf_l          = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
+                                  intr->surf->emission->pdfLi(prev_l_ctx, r.u);
+        const R1 weight_scatter = powerHeuristic(1, pdf_scatter, 1, pdf_l);
+        L += beta * weight_scatter * L_e;
+      }
+    }
+
+    if (segs++ == max_segs) { break; } // check for max path segments
+    const auto bxdf = intr->surf->bxdf;
+    delta_scatter   = bxdf::isDelta(bxdf);
+    const Vec3 w_o  = intr->geom.toLocal(u_o);
+
+    const LightSampleCtx l_ctx(intr->geom);
+    if (!delta_scatter) { // direct lighting at non-delta surface scattering
+      L += beta *
+           sampleLd(l_ctx, w_o, bxdf, intr->medium(), intr->transmittedMedium().ptr, sampler);
+    }
+
+    // bxdf sampling
+    const auto f_sample = bxdf::sampleDir(bxdf, w_o, sampler.R1(), sampler.R2());
+    if (!f_sample) { break; }
+
+    // update state variables
+    beta *= f_sample->weight;
+    pdf_scatter = f_sample->pdf;
+    prev_l_ctx  = l_ctx;
+    r           = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
+
+    // rr termination
+    if (f_sample->transmission) { eta_scale *= sqr(bxdf::invEta(bxdf)); }
+    const R1 beta_max = beta.supNorm() * eta_scale;
+    if (beta_max < 1 && segs > 2) {
+      if (sampler.R1() > beta_max) { break; }
+      beta *= 1 / beta_max;
+    }
   }
   return L;
+}
+
+Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o,
+  const ScatteringFunction &sf, ReqPtr<Medium> medium, OptPtr<Medium> transmission_medium,
+  NumSampler &sampler) const {
+  // select a light
+  const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
+  const R2   U_Li         = sampler.R2();
+  if (!light_sample) { return 0; }
+
+  // sample light L_i
+  const auto Li_sample = light_sample->light->sampleLi(ctx, U_Li);
+  if (!Li_sample) { return 0; }
+  const Vec3 &w_l = ctx.toLocal(Li_sample->u_l);
+
+  // check for zero scatter function
+  Attenuation f_hat;
+  if (sf.type == SFType::BXDF) { // attenuation from surface scattering
+    f_hat = bxdf::f(sf.bxdf, w_l, w_o) * abs(w_l.z);
+  } else { // attenuation from volume scattering
+    f_hat = pf::phi(sf.pf, w_l, w_o);
+  }
+  if (!f_hat.nonzero()) { return 0; }
+
+  // get transmittance between point and light source
+  Ray         r  = {ctx.p, Li_sample->u_l};
+  R1          d  = Li_sample->d;
+  Attenuation Tr = 1;
+  if (transmission_medium && w_o.z * w_l.z < 0) { // determine medium ray starts in
+    medium = transmission_medium;
+  }
+  while (d > TOL) {
+    const auto intr = aggregate->intersect(r, R1_EPS, d);
+    if (intr && intr->surf) { return 0; } // occluded
+    if (!intr) { break; }                 // final segment
+    // update transmittance
+    Tr *= medium->transmittance(r, intr->geom.t);
+    r = intr->continueRay(r);
+
+    d -= intr->geom.t + TOL;
+    medium = intr->transmittedMedium();
+  }
+  // final segment update
+  Tr *= medium->transmittance(r, d);
+  if (!Tr.nonzero()) { return 0; }
+
+  // L_d estimate
+  const R1 pdf_l = light_sample->pmf * Li_sample->pdf;
+  if (light_sample->light->delta) { // delta-light, cannot be sampled by scattering functions
+    return Tr * f_hat * Li_sample->Li / pdf_l;
+  } else { // area-light, MIS
+    R1 pdf_scatter;
+    if (sf.type == SFType::BXDF) {
+      pdf_scatter = bxdf::pdfDir(sf.bxdf, w_l, w_o);
+    } else { // phase function
+      pdf_scatter = pf::pdfDir(sf.pf, w_l, w_o);
+    }
+    const R1 weight_light = powerHeuristic(1, pdf_l, 1, pdf_scatter);
+    return weight_light * Tr * f_hat * Li_sample->Li / pdf_l;
+  }
 }
 
 } // namespace eos

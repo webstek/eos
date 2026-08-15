@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.9
-/// @date 2026-08-10
+/// @version 0.10
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -35,7 +35,7 @@ template <u32 n> inline u32 samplePMF(const std::array<R1, n> p, R1 u) {
 /// f(x) = a*exp(-ax)
 /// F(x) = 1 - exp(-ax)
 /// x ~ -ln(1-u)/a, pdf(x) = a*exp(-ax)
-inline R1 sampleExponential(R1 a, R1 u) { return -std::log(1 - u) / a; }
+inline R1 sampleExponential(R1 a, R1 u) { return a == 0 ? R1_SUP : -std::log(1 - u) / a; }
 inline R1 pdfExponential(R1 a, R1 x) { return a * std::exp(-a * x); }
 
 /// @brief samples a disk's area uniformly

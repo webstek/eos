@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.5
-/// @date 2026-08-04
+/// @version 0.6
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -25,14 +25,14 @@ struct GeometryIntersection {
   Vec3 dpdv;    ///< bitangent vector at p
   bool exiting; ///< true if ray originates from the geometry's interior
 
-  inline Nrm3 N(const Vec3 &w) const { return n % w < 0 ? -n : n; } ///< normal pointing to w
+  inline Nrm3 N(const Vec3 &u) const { return n % u < 0 ? -n : n; } ///< normal pointing to u
   inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
   inline Vec3 toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
 
   /// @brief applies a forward transformation to member variables
   inline GeometryIntersection transformForward(const Transform &T) const {
     return {t, uv, T.forwardPnt(p), T.forwardNrm(n).normalized(),
-        T.forwardVec(dpdu).normalized(), T.forwardVec(dpdv).normalized(), exiting};
+      T.forwardVec(dpdu).normalized(), T.forwardVec(dpdv).normalized(), exiting};
   }
 };
 

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.12
-/// @date 2026-08-14
+/// @version 0.13
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -19,6 +19,7 @@ namespace eos {
 struct Radiance {
   RGBf val;
 
+  Radiance() = default;
   Radiance(R1 s) : val(s) {}              ///< init to single value
   Radiance(R3 v) : val(v) {}              ///< init using R3
   operator R3() const { return val.rgb; } ///< implicit conversion to R3

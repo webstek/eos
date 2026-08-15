@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.3
-/// @date 2026-08-14
+/// @version 0.4
+/// @date 2026-08-15
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -18,21 +18,20 @@ TransferSample NonScatteringMedium::sampleTransfer(
   if (!sigma_a.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no absorption
 
   // select channel to use
-  R3          w       = sigma_a / sigma_a.sum();
-  u32         i       = samplePMF<3>({w[0], w[1], w[2]}, U_component);
-  R1          sigma_i = sigma_a.component(i);
-  Attenuation T_exit  = exp(-sigma_a * t_max);
+  u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
+  R1  sigma_i = sigma_a.component(i);
 
   // csd free path sample
   R1 d = sampleExponential(sigma_i, U_dist);
   if (d >= t_max) { // check for exit and compute exit csd if so
-    R1 exit_csd = w % T_exit;
+    Attenuation T_exit   = exp(-sigma_a * t_max);
+    R1          exit_csd = T_exit.avg();
     return {TransferType::EXITED, T_exit, exit_csd};
   }
 
   // absorbed
   Attenuation Tr           = exp(-sigma_a * d);
-  R1          absorbed_csd = w % (sigma_a * Tr);
+  R1          absorbed_csd = (sigma_a * Tr).avg();
   return {TransferType::ABSORBED, Tr, absorbed_csd, L_e, sigma_a};
 }
 
@@ -44,7 +43,7 @@ TransferSample HomogenousMedium::sampleTransfer(
   if (!sigma_t.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no attenuation
 
   // select channel to use
-  u32 i       = samplePMF<3>({1 / 3, 1 / 3, 1 / 3}, U_component);
+  u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
   R1  sigma_i = sigma_t.component(i);
 
   // csd free path sample
