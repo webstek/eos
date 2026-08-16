@@ -27,7 +27,7 @@ struct BxDFSample {
   R1          pdf;          ///< solid angle measure pdf of w
   Vec3        w;            ///< direction sampled
   Attenuation f;            ///< bxdf evaluated for sample
-  Attenuation weight;       ///< simplified f cosu / pdf
+  Attenuation weight;       ///< simplified f cosw / pdf
   bool        transmission; ///< true if sample is transmission
 };
 

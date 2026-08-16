@@ -176,7 +176,7 @@ std::unique_ptr<Scene> cornellScene() {
   R1   aspect_ratio = 16.f / 9;
   R1   focal_length = 0.036;
   R1   focus_dist   = (to - from).norm();
-  R1   f_stop       = 0.8;
+  R1   f_stop       = 4;
   R2   film_dim     = {film_w, film_w / aspect_ratio};
 
   // camera
@@ -188,7 +188,7 @@ std::unique_ptr<Scene> cornellScene() {
   scene->media.emplace_back(
     std::make_unique<NonScatteringMedium>(1.52, R3(6, 4, 0.5), 0)); // bluish absorbing glass
   scene->media.emplace_back(
-    std::make_unique<HomogenousMedium>(1, 0.2, 0.5, 0, IsotropicPF())); // interior fog
+    std::make_unique<HomogenousMedium>(1, 0.2, 0.3, 0, IsotropicPF())); // interior fog
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
   Medium &fog    = *scene->media[2].get();
@@ -207,17 +207,17 @@ std::unique_ptr<Scene> cornellScene() {
   scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                // glass
 
   // primitives
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
     Surface(scene->materials[0].get(), nullptr)); // white wall
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
     Surface(scene->materials[1].get(), nullptr)); // red wall
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
     Surface(scene->materials[2].get(), nullptr)); // green wall
-  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(vacuum, vacuum),
+  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(vacuum, fog),
     Surface(scene->materials[0].get(), nullptr)); // diffuse prism
-  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(glass, vacuum),
+  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(glass, fog),
     Surface(scene->materials[4].get(), nullptr)); // glass prism
-  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, fog),
     Surface(scene->materials[3].get(), nullptr)); // mirror sphere
   scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(fog, vacuum)); // fog
 
@@ -254,9 +254,9 @@ std::unique_ptr<Scene> cornellScene() {
                              {-0.1, -0.45f + yoff, 0.112}));
   scene->instances.emplace_back( // mirror sphere
     &scene->primitives[5], translate(scale({0.24}), {0.26, -0.08f + yoff, 0.24}));
-  // scene->instances.emplace_back( // interior fog
-  //   &scene->primitives[6],
-  //   translate(scale({wx + 0.05f, wy + 0.05f, wz / 2 + 0.05f}), {0, 0, wz / 2}));
+  scene->instances.emplace_back( // interior fog
+    &scene->primitives[6],
+    translate(scale({wx + 0.05f, wy + 0.05f, wz / 2 + 0.05f}), {0, 0, wz / 2}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));

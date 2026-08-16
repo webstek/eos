@@ -41,6 +41,8 @@ struct MediumProperties {
   Attenuation           sigma_s; ///< scattering coefficient
   Radiance              L_e;     ///< emission
   Option<PhaseFunction> pf;      ///< phase-function
+
+  inline Attenuation sigma_t() const { return sigma_a + sigma_s; }
 };
 
 // *********************************************************************************************

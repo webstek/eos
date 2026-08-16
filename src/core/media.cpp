@@ -54,15 +54,13 @@ TransferSample HomogenousMedium::sampleTransfer(
     return {TransferType::EXITED, T_exit, pdf};
   }
 
-  const Attenuation Tr = exp(-sigma_t * d);
-  // absorption/scattering choice
-  const R1          p_absorb = sigma_a.component(i) / sigma_i;
-  if (U_type < p_absorb) { // absorbed
-    const R3 pdf = sigma_a * Tr * p_absorb;
+  const Attenuation Tr       = exp(-sigma_t * d);
+  const R1          p_absorb = sigma_a.component(i) / sigma_i; // absorption/scattering choice
+  if (U_type < p_absorb) {                                     // absorbed
+    const R3 pdf = sigma_a * Tr;
     return {TransferType::ABSORBED, Tr, pdf, L_e, sigma_a};
   } else { // scattered
-    const R1 p_scatter = 1 - p_absorb;
-    const R3 pdf       = sigma_s * Tr * p_scatter;
+    const R3 pdf = sigma_s * Tr;
     return {TransferType::SCATTERED, Tr, pdf, L_e, sigma_a, sigma_s, d, pf};
   }
 }

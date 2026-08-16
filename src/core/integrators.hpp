@@ -102,7 +102,7 @@ public:
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
     ReqPtr<Medium> medium, const Medium *transmission_medium, NumSampler &sampler,
-    Attenuation T, const R3 &p_p) const;
+    const Attenuation &T, const R3 &p_p) const;
 };
 
 } // namespace eos

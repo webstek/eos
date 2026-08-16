@@ -337,17 +337,17 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
       p_s *= tr_sample.pdf;
       p_l = p_s;
 
-      vol_scatter                   = true;
-      const PhaseFunction pf        = tr_sample.pf.val;
-      const auto          pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
-      if (!pf_sample) { break; }
-      delta_scatter = false;
-
       // direct lighting sampling
       const Pnt3           p = r(tr_sample.d);
       const LightSampleCtx l_ctx(p);
+      const PhaseFunction  pf = tr_sample.pf.val;
       L += sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler, T, p_s);
       prev_l_ctx = l_ctx;
+
+      const auto pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
+      if (!pf_sample) { break; }
+      vol_scatter   = true;
+      delta_scatter = false;
 
       // update throughput for phase-function scattering
       T *= pf_sample->phi;
@@ -364,7 +364,6 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     } else { // exited
       T *= tr_sample.Tr;
       p_s *= tr_sample.pdf;
-      p_l *= tr_sample.pdf;
     }
 
     // surface scattering
@@ -378,7 +377,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     if (L_e.nonzero() && intr->surf->emission) { // emission from area-lights
       if (segs == 1 || delta_scatter) {          // no light sample at previous bounce
         L += T * L_e / p_s.avg();
-      } else {
+      } else { // MIS with LPS technique
         const R1 pdf_l = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
                          intr->surf->emission->pdfLi(prev_l_ctx, r.u);
         L += T * L_e / (p_s + p_l * pdf_l).avg();
@@ -402,7 +401,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     if (!f_sample) { break; }
 
     // update state variables
-    T *= f_sample->f;
+    T *= f_sample->f * abs(f_sample->w.z);
     p_s *= f_sample->pdf;
     p_l = p_s;
     r   = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
@@ -420,7 +419,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
 
 Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o,
   const ScatteringFunction &sf, ReqPtr<Medium> medium, OptPtr<Medium> transmission_medium,
-  NumSampler &sampler, Attenuation T, const R3 &p_p) const {
+  NumSampler &sampler, const Attenuation &T, const R3 &p_p) const {
   // select a light
   const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
   const R2   U_Li         = sampler.R2();
@@ -433,17 +432,21 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
 
   // check for zero scatter function
   Attenuation f_hat;
+  R3          p_scatter;
   if (sf.type == SFType::BXDF) { // attenuation from surface scattering
-    f_hat = bxdf::f(sf.bxdf, w_l, w_o) * abs(w_l.z);
+    f_hat     = bxdf::f(sf.bxdf, w_l, w_o) * abs(w_l.z);
+    p_scatter = bxdf::pdfDir(sf.bxdf, w_l, w_o);
   } else { // attenuation from volume scattering
-    f_hat = pf::phi(sf.pf, w_l, w_o);
+    f_hat     = pf::phi(sf.pf, w_l, w_o);
+    p_scatter = pf::pdfDir(sf.pf, w_l, w_o);
   }
   if (!f_hat.nonzero()) { return 0; }
 
   // get transmittance between point and light source
-  Attenuation Tr = 1;
-  Ray         r  = {ctx.p, Li_sample->u_l};
-  R1          d  = Li_sample->d;
+  Attenuation Tr  = 1;
+  R3          p_s = 1;
+  Ray         r   = {ctx.p, Li_sample->u_l};
+  R1          d   = Li_sample->d;
   if (transmission_medium && w_o.z * w_l.z < 0) { // determine medium ray starts in
     medium = transmission_medium;
   }
@@ -451,30 +454,30 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
     const auto intr = aggregate->intersect(r, R1_EPS, d);
     if (intr && intr->surf) { return 0; } // occluded
     if (!intr) { break; }                 // final segment
-    // update transmittance
-    Tr *= medium->transmittance(r, intr->geom.t);
-    r = intr->continueRay(r);
 
+    // update transmittance variables
+    const Attenuation Tr_seg = medium->transmittance(r, intr->geom.t);
+    Tr *= Tr_seg;
+    p_s *= Tr_seg;
+    r = intr->continueRay(r);
     d -= intr->geom.t + TOL;
     medium = intr->transmittedMedium();
   }
   // final segment update
-  Tr *= medium->transmittance(r, d);
-  if (!T.nonzero()) { return 0; }
-  T *= Tr;
+  const Attenuation Tr_seg = medium->transmittance(r, d);
+  Tr *= Tr_seg;
+  // maybe refactor below to medium->pdfTransmittance(...) function
+  p_s *= medium->sampleProperties(r.o)->sigma_t() * Tr_seg;
+  if (!Tr.nonzero()) { return 0; }
 
   // L_d estimate
+  Tr *= T;
+  p_s *= p_p * p_scatter;
   const R3 p_l = p_p * light_sample->pmf * Li_sample->pdf;
   if (light_sample->light->delta) { // delta-light, cannot be sampled by scattering functions
-    return T * f_hat * Li_sample->Li / p_l.avg();
+    return Tr * f_hat * Li_sample->Li / p_l.avg();
   } else { // area-light, MIS
-    R3 p_s;
-    if (sf.type == SFType::BXDF) {
-      p_s = p_p * Tr * bxdf::pdfDir(sf.bxdf, w_l, w_o);
-    } else { // phase function
-      p_s = p_p * Tr * pf::pdfDir(sf.pf, w_l, w_o);
-    }
-    return T * f_hat * Li_sample->Li / (p_s + p_l).avg();
+    return Tr * f_hat * Li_sample->Li / (p_s + p_l).avg();
   }
 }
 
