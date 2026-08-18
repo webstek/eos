@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.7
-/// @date 2026-08-10
+/// @version 0.8
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
@@ -61,7 +61,7 @@ public:
   virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
   /// @brief sample the transfer of a ray through the medium
   virtual TransferSample           sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const = 0;
+    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const = 0;
 };
 
 // *********************************************************************************************
@@ -79,7 +79,7 @@ public:
   }
   inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
   inline TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override {
+    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override {
     return {TransferType::EXITED, 1, 1};
   }
 };
@@ -105,7 +105,7 @@ public:
     return exp(-sigma_a * t_max);
   }
   TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
+    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override;
 };
 
 /// @brief spatially uniform medium
@@ -131,7 +131,7 @@ public:
     return exp(-sigma_t * t_max);
   }
   TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const override;
+    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override;
 };
 
 // *********************************************************************************************

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.5
-/// @date 2026-08-15
+/// @version 0.6
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -14,12 +14,11 @@ namespace eos {
 /// @section NonScatteringMedium implementation
 
 TransferSample NonScatteringMedium::sampleTransfer(
-  const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
+  const Ray &ray, R1 t_max, u8 i, R1 U_dist, R1 U_type) const {
   if (!sigma_a.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no absorption
 
   // select channel to use
-  const u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
-  const R1  sigma_i = sigma_a.component(i);
+  const R1 sigma_i = sigma_a.component(i);
 
   // csd free path sample
   const R1 d = sampleExponential(sigma_i, U_dist);
@@ -39,12 +38,11 @@ TransferSample NonScatteringMedium::sampleTransfer(
 /// @section HomogenousMedium implementation
 
 TransferSample HomogenousMedium::sampleTransfer(
-  const Ray &ray, R1 t_max, R1 U_component, R1 U_dist, R1 U_type) const {
+  const Ray &ray, R1 t_max, u8 i, R1 U_dist, R1 U_type) const {
   if (!sigma_t.nonzero()) { return {TransferType::EXITED, 1, 1}; } // check for no attenuation
 
   // select channel to use
-  const u32 i       = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, U_component);
-  const R1  sigma_i = sigma_t.component(i);
+  const R1 sigma_i = sigma_t.component(i);
 
   // csd free path sample
   const R1 d = sampleExponential(sigma_i, U_dist);

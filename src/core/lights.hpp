@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.8
-/// @date 2026-08-15
+/// @version 0.9
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -36,7 +36,7 @@ struct LightSampleCtx {
   Vec3 dpdv; ///< bitangent at p
 
   LightSampleCtx() = default;
-  LightSampleCtx(const Vec3 &_p) : p(_p) {}
+  LightSampleCtx(const Vec3 &_p) : p(_p), n({0, 0, 1}), dpdu({1, 0, 0}), dpdv({0, 1, 0}) {}
   LightSampleCtx(const GeometryIntersection &geom)
       : p(geom.p), n(geom.n), dpdu(geom.dpdu), dpdv(geom.dpdv) {}
   inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
@@ -68,8 +68,9 @@ public:
 
 /// @brief Point light
 class PointLight : public Light {
-  R3       p;   ///< world-space point
-  Radiance L_e; ///< emitted radiance
+  R3       p;    ///< world-space point
+  Radiance L_e;  ///< emitted radiance
+  R1 r2 = 1e-4f; ///< minimum squared distance to light to avoid 1/d^2 variance singularity
 
 public:
   PointLight(const Pnt3 &p, const Radiance &L) : p(p), L_e(L) {
@@ -79,7 +80,7 @@ public:
 
   inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
     const Vec3 l  = p - ctx.p;
-    R1         d2 = l.normSquared();
+    R1         d2 = max(r2, l.normSquared());
     return {1.f, L_e / d2, l.normalized(), sqrt(d2)};
   };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };

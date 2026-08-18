@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.15
-/// @date 2026-08-15
+/// @version 0.16
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -100,9 +100,10 @@ public:
       : PathIntegrator(scene), max_segs(N) {}
 
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
+  Radiance Li(const Ray &ray, u8 channel, NumSampler &sampler) const;
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
     ReqPtr<Medium> medium, const Medium *transmission_medium, NumSampler &sampler,
-    const Attenuation &T, const R3 &p_p) const;
+    const Attenuation &beta_p, const R3 &p_p, u8 channel) const;
 };
 
 } // namespace eos

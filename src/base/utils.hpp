@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file utils.hpp
-/// @version 0.8
-/// @date 2026-08-15
+/// @version 0.9
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Utilities
 // *****************
@@ -10,6 +10,9 @@
 #include <cassert>
 #include <cstdint>
 #include <utility>
+#ifdef EOS_DEBUG
+#include <cstdio>
+#endif
 
 // *********************************************************************************************
 /// @section compiler intrinsics
@@ -79,5 +82,28 @@ constexpr uint32_t reverseBits(uint32_t x) {
 
 /// @brief converts u32 to [0,1) without rounding
 constexpr float toUnitInterval(uint32_t x) { return (x >> 8) * 0x1p-24f; }
+
+// *********************************************************************************************
+/// @section debug diagnostics
+
+/// @brief firefly diagnostic constants
+inline constexpr float       FIREFLY_THRESH = 100;
+inline constexpr const char *FF_FMT =
+  "[firefly] %-16s segs=%u |c|=%.4g |T|=%.4g r_s=%.4g r_l=%.4g\n";
+
+#ifdef EOS_DEBUG
+/// @brief logs fmt and asserts when quantity's magnitude exceeds thresh
+template <typename Q, typename Thresh, typename... Args>
+force_inline void debugMagnitudeCheck(
+  const Q &q, Thresh thresh, const char *fmt, Args... args) {
+  if (q.supNorm() > thresh) {
+    fprintf(stderr, fmt, args...);
+    assert(false && "debug magnitude exceeded threshold");
+  }
+}
+#else
+template <typename Q, typename Thresh, typename... Args>
+force_inline void debugMagnitudeCheck(const Q &, Thresh, const char *, Args...) {}
+#endif
 
 } // namespace eos

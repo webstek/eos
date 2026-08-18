@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.13
-/// @date 2026-08-15
+/// @version 0.14
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -33,6 +33,7 @@ struct Radiance {
   inline friend Radiance operator*(R1 s, const Radiance &L) { return L.val.rgb * s; }
   constexpr void         operator+=(const Radiance &L) { val.rgb += L.val.rgb; }
   constexpr void         operator*=(const Radiance &L) { val.rgb *= L.val.rgb; }
+  constexpr R1           operator[](const u8 i) const { return val.rgb[i]; }
 
   /// @section inline functions
   inline R1   sum() const { return val.rgb.x + val.rgb.y + val.rgb.z; }

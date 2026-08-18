@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.19
-/// @date 2026-08-15
+/// @version 0.20
+/// @date 2026-08-16
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -179,6 +179,7 @@ template <typename T> struct Vector3 {
   /// @section member functions
   constexpr bool nonzero() const { return x != 0 || y != 0 || z != 0; }
   constexpr T    normSquared() const { return (*this) % (*this); }
+  constexpr T    sum() const { return x + y + z; }
   constexpr T    avg() const { return (x + y + z) / 3; }
   inline T       normSup() const { return max(abs(x), abs(y), abs(z)); }
   inline T       norm() const { return std::sqrt(normSquared()); }
