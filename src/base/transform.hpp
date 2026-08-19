@@ -27,29 +27,44 @@ struct Transform {
   R3 x, y, z, p; ///< columns of the transform
   R3 u, v, w, q; ///< rows and final column of the inverse transform
 
+  inline R1 det() const {
+    return x.x * (y.y * z.z - z.y * y.z) + y.x * (x.z * z.y - x.y * z.z) +
+           z.x * (x.y * y.z - y.y * x.z);
+  }
+
   /// @section forward and inverse transform applied to spatial types
-  Pnt3   forwardPnt(const Pnt3 &pnt) const { return x * pnt.x + y * pnt.y + z * pnt.z + p; }
-  Vec3   forwardVec(const Vec3 &vec) const { return x * vec.x + y * vec.y + z * vec.z; }
-  Nrm3   forwardNrm(const Nrm3 &nrm) const { return u * nrm.x + v * nrm.y + w * nrm.z; }
-  Ray    forward(const Ray &ray) const { return {forwardPnt(ray.o), forwardVec(ray.u)}; }
-  Bounds forward(const Bounds &bnd) const { return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)}; }
-  Pnt3   inversePnt(const Pnt3 &pnt) const {
+  inline Pnt3 forwardPnt(const Pnt3 &pnt) const {
+    return x * pnt.x + y * pnt.y + z * pnt.z + p;
+  }
+  inline Vec3   forwardVec(const Vec3 &vec) const { return x * vec.x + y * vec.y + z * vec.z; }
+  inline Nrm3   forwardNrm(const Nrm3 &nrm) const { return u * nrm.x + v * nrm.y + w * nrm.z; }
+  inline Ray    forward(const Ray &ray) const { return {forwardPnt(ray.o), forwardVec(ray.u)}; }
+  inline Bounds forward(const Bounds &bnd) const {
+    return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)};
+  }
+  inline Pnt3 inversePnt(const Pnt3 &pnt) const {
     return {u % pnt + q.x, v % pnt + q.y, w % pnt + q.z};
   }
-  Vec3   inverseVec(const Vec3 &vec) const { return {u % vec, v % vec, w % vec}; }
-  Nrm3   inverseNrm(const Nrm3 &nrm) const { return {x % nrm, y % nrm, z % nrm}; }
-  Ray    inverse(const Ray &ray) const { return {inversePnt(ray.o), inverseVec(ray.u)}; }
-  Bounds inverse(const Bounds &bnd) const { return {inversePnt(bnd.lb), inversePnt(bnd.ub)}; }
+  inline Vec3   inverseVec(const Vec3 &vec) const { return {u % vec, v % vec, w % vec}; }
+  inline Nrm3   inverseNrm(const Nrm3 &nrm) const { return {x % nrm, y % nrm, z % nrm}; }
+  inline Ray    inverse(const Ray &ray) const { return {inversePnt(ray.o), inverseVec(ray.u)}; }
+  inline Bounds inverse(const Bounds &bnd) const {
+    return {inversePnt(bnd.lb), inversePnt(bnd.ub)};
+  }
 
   /// @section interface for forward and inverse transform applied to arbitrary types
   /// @details types must implement transformForward/transformInverse
-  template <typename T> T forward(const T &obj) const { return obj.transformForward(*this); }
-  template <typename T> T inverse(const T &obj) const { return obj.transformInverse(*this); }
+  template <typename T> inline T forward(const T &obj) const {
+    return obj.transformForward(*this);
+  }
+  template <typename T> inline T inverse(const T &obj) const {
+    return obj.transformInverse(*this);
+  }
 
   /// @section transform Factories
   constexpr static Transform const I() {
     return {R3(1, 0, 0), R3(0, 1, 0), R3(0, 0, 1), R3(0, 0, 0), R3(1, 0, 0), R3(0, 1, 0),
-        R3(0, 0, 1), R3(0, 0, 0)};
+      R3(0, 0, 1), R3(0, 0, 0)};
   }
 };
 
@@ -77,9 +92,9 @@ inline Transform rotate(const Transform &T, const R3 k, const R1 phi) {
   const R3 r1 = {p.y * k.x + s * k.z, c + p.y * k.y, p.y * k.z - s * k.x};
   const R3 r2 = {p.z * k.x - s * k.y, p.z * k.y + s * k.x, c + p.z * k.z};
   return {R3(r0 % T.x, r1 % T.x, r2 % T.x), R3(r0 % T.y, r1 % T.y, r2 % T.y),
-      R3(r0 % T.z, r1 % T.z, r2 % T.z), R3(r0 % T.p, r1 % T.p, r2 % T.p),
-      R3(T.u % r0, T.u % r1, T.u % r2), R3(T.v % r0, T.v % r1, T.v % r2),
-      R3(T.w % r0, T.w % r1, T.w % r2), T.q};
+    R3(r0 % T.z, r1 % T.z, r2 % T.z), R3(r0 % T.p, r1 % T.p, r2 % T.p),
+    R3(T.u % r0, T.u % r1, T.u % r2), R3(T.v % r0, T.v % r1, T.v % r2),
+    R3(T.w % r0, T.w % r1, T.w % r2), T.q};
 }
 inline Transform rotate(const R3 k, const R1 phi) { return rotate(Transform::I(), k, phi); }
 

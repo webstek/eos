@@ -12,6 +12,7 @@
 #include "base/spatial.hpp"
 #include "base/transport.hpp"
 #include "base/utils.hpp"
+#include "core/geometry.hpp"
 
 #include <cassert>
 
@@ -97,19 +98,25 @@ public:
 
 /// @brief Diffuse area light
 class AreaLight : public Light {
-  Radiance L_e;
+  Radiance        L_e;               ///< emitted radiance
+  const Geometry *geom;              ///< view of associated geometry
+  Transform       transform;         ///< transform of associated geometry
+  bool            two_sided = false; ///< emission on both sides or not
 
 public:
-  AreaLight(const Radiance &L) : L_e(L) {
+  AreaLight(const Radiance &_L_e, bool _two_sided) : L_e(_L_e), two_sided(_two_sided) {
     infinite = false;
     delta    = false;
   }
 
-  Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
-    return {};
+  inline void setGeometry(const Geometry *_geom, const Transform &T) {
+    geom      = _geom;
+    transform = T;
   }
-  inline R1       pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
-  inline Radiance Le(const Ray &ray) const override {
+
+  Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
+  R1                    pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override;
+  inline Radiance       Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite light");
     return 0;
   }

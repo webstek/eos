@@ -87,7 +87,7 @@ constexpr float toUnitInterval(uint32_t x) { return (x >> 8) * 0x1p-24f; }
 /// @section debug diagnostics
 
 /// @brief firefly diagnostic constants
-inline constexpr float       FIREFLY_THRESH = 100;
+inline constexpr float       FIREFLY_THRESH = 1e6;
 inline constexpr const char *FF_FMT =
   "[firefly] %-16s segs=%u |c|=%.4g |T|=%.4g r_s=%.4g r_l=%.4g\n";
 

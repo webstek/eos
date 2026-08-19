@@ -8,6 +8,7 @@
 #pragma once
 
 #include "base/numeric.hpp"
+#include "base/sampling.hpp"
 #include "base/spatial.hpp"
 #include "base/utils.hpp"
 #include "interface/intersectable.h"
@@ -30,9 +31,10 @@ struct ShapeIntersection {
 
 /// @brief shape sample information
 struct ShapeSample {
-  R1   pdf; ///< area measure pdf of p
-  R2   uv;  ///< parametric coordinates of p
-  Pnt3 p;   ///< point on shape's surface
+  R1   pdf;    ///< area measure pdf of p
+  R1   cosine; ///< cosine of angle between n and ray from p to ctx.p
+  Pnt3 p;      ///< point on shape's surface
+  Nrm3 n;      ///< normal at p
 };
 
 // *********************************************************************************************
@@ -40,8 +42,7 @@ struct ShapeSample {
 /// TODO: surface sampling
 
 /// @brief Shape interface
-class Shape
-    : public Intersectable<ShapeIntersection> /*, public SurfaceSampleable<ShapeSample>*/ {
+class Shape : public Intersectable<ShapeIntersection>, public SurfaceSampleable<ShapeSample> {
 public:
   bool closed; ///< true if shape has an interior
 
@@ -60,6 +61,17 @@ struct Sphere : public Shape {
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
 
+  /// TODO: solid-angle sampling for spheres
+  inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
+    const Pnt3 x    = sampleUnitSphereUniform(U);
+    const R1   cosu = x % (p - x).normalized();
+    if (cosu <= 0) { return {}; }
+    return {INV_4PI, cosu, x, x};
+  }
+  inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
+    return pdfUnitSphereUniform();
+  };
+
 private:
   inline Vec3 dpdv(const R2 &uv) const {
     const R1 phi   = uv.x * 2 * PI - PI;
@@ -76,6 +88,14 @@ struct Plane : public Shape {
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+  inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
+    if (p.z == 0) { return {}; }
+    const Pnt3 x    = R3(2 * U - 1, 0);
+    const R1   cosu = p.z / p.norm();
+    return {0.25f, cosu, x, R3(0, 0, 1)};
+  }
+  inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 0.25; }
 
 private:
   inline Vec3 dpdv() const { return {0, 1, 0}; }
@@ -99,6 +119,15 @@ struct Cube : public Shape {
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+  inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
+    const Pnt3 x    = Cube::p(U);
+    const Nrm3 n    = normal(x);
+    const R1   cosu = n % (p - x).normalized();
+    if (cosu <= 0) { return {}; }
+    return {1.f / 24, cosu, x, n};
+  }
+  inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 1.f / 24; }
 
 private:
   inline Nrm3 normal(const Pnt3 &p) const {

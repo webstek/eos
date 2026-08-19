@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.7
-/// @date 2026-08-14
+/// @version 0.8
+/// @date 2026-08-18
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -32,11 +32,10 @@ struct PrimitiveInteraction {
 
 /// @brief primitive object: geometry + surface + medium
 class Primitive : public Intersectable<PrimitiveInteraction> {
+public:
   ReqPtr<Geometry> geom;  ///< geometric properties
   MediumBoundary   media; ///< interior and exterior media
   Option<Surface>  surf;  ///< surface properties
-
-public:
   Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media)
       : geom(_geom), media(_media), surf({}) {}
   Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media, const Surface &_surf)

@@ -25,10 +25,10 @@ struct SurfaceInteraction {
 
 /// @brief Information at a surface
 struct Surface {
-  ReqPtr<Material>  material; ///< surface reflectance properties
-  OptPtr<AreaLight> emission; ///< surface emission
+  ReqPtr<Material> material; ///< surface reflectance properties
+  AreaLight       *emission; ///< surface emission
 
-  Surface(ReqPtr<Material> mat, OptPtr<AreaLight> light) : material(mat), emission(light) {}
+  Surface(ReqPtr<Material> mat, AreaLight *light) : material(mat), emission(light) {}
 
   /// @brief creates a surface interaction from interaction direction and geometry interaction
   SurfaceInteraction interaction(

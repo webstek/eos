@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.4
-/// @date 2026-07-31
+/// @version 0.5
+/// @date 2026-08-18
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -17,11 +17,13 @@ namespace eos {
 
 /// @brief Instance of a scene primitive
 class Instance : public Intersectable<PrimitiveInteraction> {
+public:
   ReqPtr<Primitive> prim;      ///< pointer to primitive
   Transform         transform; ///< primitive-to-render space transform
 
-public:
-  Instance(ReqPtr<Primitive> p, const Transform &T) : prim(p), transform(T) {}
+  Instance(Primitive &p, const Transform &T) : prim(p), transform(T) {
+    if (p.surf && p.surf->emission) { p.surf->emission->setGeometry(p.geom.ptr, transform); }
+  }
 
   inline Bounds bounds() const { return transform.forward(prim->bounds()); }
   inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {

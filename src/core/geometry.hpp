@@ -10,12 +10,16 @@
 #include "base/transform.hpp"
 #include "core/shapes.hpp"
 #include "interface/intersectable.h"
+#include "interface/surfacesampleable.h"
 
 #include <memory>
 
 namespace eos {
 
-/// @brief Information at geometry intersection
+// *********************************************************************************************
+/// @section geometry related structs
+
+/// @brief information at geometry intersection
 struct GeometryIntersection {
   R1   t;       ///< distance along ray to p
   R2   uv;      ///< parametric coordinates of p
@@ -36,8 +40,22 @@ struct GeometryIntersection {
   }
 };
 
+/// @brief information from visible surface (geometry) sample
+struct GeometrySample {
+  R1   pdf;    ///< area-measure pdf
+  R1   cosine; ///< cosine of angle between n and direction from p to ctx.p
+  Pnt3 p;      ///< sampled point
+  Nrm3 n;      ///< normal at p
+
+  GeometrySample(const ShapeSample &ss) : pdf(ss.pdf), cosine(ss.cosine), p(ss.p), n(ss.n) {}
+};
+
+// *********************************************************************************************
+/// @section geometry interface and definitions
+
 /// @brief Geometry interface
-class Geometry : public Intersectable<GeometryIntersection> {
+class Geometry : public Intersectable<GeometryIntersection>,
+                 public SurfaceSampleable<GeometrySample> {
 public:
   bool closed; ///< true if geometry is closed and has an interior
 
@@ -51,6 +69,16 @@ class ShapeGeometry : public Geometry {
 public:
   ShapeGeometry(std::unique_ptr<Shape> _shape) : shape(std::move(_shape)) {
     closed = shape->closed;
+  }
+
+  inline Option<GeometrySample> sampleVisibleSurface(
+    const Pnt3 &p, const R2 &U) const override {
+    const auto ss = shape->sampleVisibleSurface(p, U);
+    if (!ss) { return {}; }
+    return GeometrySample(ss.val);
+  }
+  inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
+    return shape->pdfVisibleSurface(p, w);
   }
 
   inline Bounds bounds() const override { return shape->bounds(); }

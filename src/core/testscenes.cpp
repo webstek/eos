@@ -58,11 +58,11 @@ std::unique_ptr<Scene> volumeTest() {
 
   // instances
   scene->instances.emplace_back( // fog
-    &scene->primitives[0], translate(scale({0.4}), {0, 0, 0}));
+    scene->primitives[0], translate(scale({0.4}), {0, 0, 0}));
   scene->instances.emplace_back( // green sphere
-    &scene->primitives[1], translate(scale({0.1}), {0, 0.1, 0.1}));
+    scene->primitives[1], translate(scale({0.1}), {0, 0.1, 0.1}));
   scene->instances.emplace_back( // vol_light
-    &scene->primitives[2], translate(scale({0.1}), {0.3, 0.2, 0.1}));
+    scene->primitives[2], translate(scale({0.1}), {0.3, 0.2, 0.1}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
@@ -127,27 +127,27 @@ std::unique_ptr<Scene> cornellBox() {
 
   // instances
   scene->instances.emplace_back( // mirror sphere
-    &scene->primitives[0], translate(scale({0.1}), {-0.3, 0.0, 0.105}));
+    scene->primitives[0], translate(scale({0.1}), {-0.3, 0.0, 0.105}));
   scene->instances.emplace_back( // green sphere
-    &scene->primitives[1], translate(scale({0.1}), {0.3, 0.2, 0.105}));
+    scene->primitives[1], translate(scale({0.1}), {0.3, 0.2, 0.105}));
   scene->instances.emplace_back( // bottom plane
-    &scene->primitives[2], translate(scale({0.5, 0.5, 1}), {0, 0, 0}));
+    scene->primitives[2], translate(scale({0.5, 0.5, 1}), {0, 0, 0}));
   scene->instances.emplace_back( // left wall
-    &scene->primitives[3],
+    scene->primitives[3],
     translate(rotate(scale({0.5, 0.5, 1}), {0, 1, 0}, PI_2), {-0.5, 0, 0.5}));
   scene->instances.emplace_back( // right wall
-    &scene->primitives[4],
+    scene->primitives[4],
     translate(rotate(scale({0.5, 0.5, 1}), {0, 1, 0}, PI_2), {0.5, 0, 0.5}));
   scene->instances.emplace_back( // back wall
-    &scene->primitives[2],
+    scene->primitives[2],
     translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, PI_2), {0, 0.5, 0.5}));
   scene->instances.emplace_back( // top plane
-    &scene->primitives[2], translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, 0), {0, 0, 1}));
+    scene->primitives[2], translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, 0), {0, 0, 1}));
   scene->instances.emplace_back( // front plane
-    &scene->primitives[2],
+    scene->primitives[2],
     translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, PI_2), {0, -0.5, 0.5}));
   scene->instances.emplace_back( // glass sphere
-    &scene->primitives[5], translate(scale({0.1}), {0, 0.1, 0.1}));
+    scene->primitives[5], translate(scale({0.1}), {0, 0.1, 0.1}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
@@ -226,31 +226,31 @@ std::unique_ptr<Scene> cornellFog() {
 
   // instances
   scene->instances.emplace_back( // bottom plane
-    &scene->primitives[0], translate(scale({wx, wy, 1}), {0, 0, 0}));
+    scene->primitives[0], translate(scale({wx, wy, 1}), {0, 0, 0}));
   scene->instances.emplace_back( // top plane
-    &scene->primitives[0], translate(rotate(scale({wx, wy, 1}), {1, 0, 0}, 0), {0, 0, wz}));
+    scene->primitives[0], translate(rotate(scale({wx, wy, 1}), {1, 0, 0}, 0), {0, 0, wz}));
   scene->instances.emplace_back( // back wall
-    &scene->primitives[0],
+    scene->primitives[0],
     translate(rotate(scale({wx, wz / 2, 1}), {1, 0, 0}, PI_2), {0, wy, wz / 2}));
   scene->instances.emplace_back( // front wall (behind camera)
-    &scene->primitives[0],
+    scene->primitives[0],
     translate(rotate(scale({wx, wz / 2, 1}), {1, 0, 0}, PI_2), {0, -wy, wz / 2}));
   scene->instances.emplace_back( // left wall (red)
-    &scene->primitives[1],
+    scene->primitives[1],
     translate(rotate(scale({wz / 2, wy, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
   scene->instances.emplace_back( // right wall (green)
-    &scene->primitives[2],
+    scene->primitives[2],
     translate(rotate(scale({wz / 2, wy, 1}), {0, 1, 0}, PI_2), {wx, 0, wz / 2}));
   scene->instances.emplace_back( // diffuse prism (tall)
-    &scene->primitives[3],
+    scene->primitives[3],
     translate(rotate(scale({0.16, 0.16, 0.4}), {0, 0, 1}, 0.4), {-0.26, 0.22f + yoff, 0.4}));
   scene->instances.emplace_back( // glass prism (short)
-    &scene->primitives[4], translate(rotate(scale({0.11, 0.11, 0.11}), {0, 0, 1}, -PI / 6),
-                             {-0.1, -0.45f + yoff, 0.112}));
+    scene->primitives[4], translate(rotate(scale({0.11, 0.11, 0.11}), {0, 0, 1}, -PI / 6),
+                            {-0.1, -0.45f + yoff, 0.112}));
   scene->instances.emplace_back( // mirror sphere
-    &scene->primitives[5], translate(scale({0.24}), {0.26, -0.08f + yoff, 0.24}));
+    scene->primitives[5], translate(scale({0.24}), {0.26, -0.08f + yoff, 0.24}));
   scene->instances.emplace_back( // interior fog
-    &scene->primitives[6],
+    scene->primitives[6],
     translate(scale({wx + 0.05f, wy + 0.05f, wz / 2 + 0.05f}), {0, 0, wz / 2}));
 
   // aggregates
@@ -303,10 +303,10 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
 
   // lights: tiny bright area light near the ceiling
-  scene->lights.emplace_back(
-    std::make_unique<PointLight>(R3(0, 1.98, -0.03), 5 * R3(2.7, 1.91, 0.64)));
-  // scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(R3(541127, 381972,
-  // 127324)))); AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+  // scene->lights.emplace_back(
+  // std::make_unique<PointLight>(R3(0, 1.98, -0.03), 5 * R3(2.7, 1.91, 0.64)));
+  scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives (all wall/light surfaces sit inside the fog)
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
@@ -318,27 +318,27 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, fog),
     Surface(scene->materials[3].get(), nullptr)); // dielectric sphere
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
-    Surface(scene->materials[4].get(), nullptr)); // area light
+    Surface(scene->materials[4].get(), light)); // area light
   scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(fog, vacuum)); // fog
 
   // instances: cornell box spanning x[-1,1], y[0,2], z[-1,1]
   scene->instances.emplace_back( // floor (y = 0, normal +y)
-    &scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, -PI_2), {0, 0, 0}));
+    scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, -PI_2), {0, 0, 0}));
   scene->instances.emplace_back( // ceiling (y = 2, normal -y)
-    &scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, PI_2), {0, 2, 0}));
+    scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, PI_2), {0, 2, 0}));
   scene->instances.emplace_back( // back wall (z = -1, normal +z)
-    &scene->primitives[0], translate(scale({1, 1, 1}), {0, 1, -1}));
+    scene->primitives[0], translate(scale({1, 1, 1}), {0, 1, -1}));
   scene->instances.emplace_back( // left wall (x = -1, red, normal +x)
-    &scene->primitives[1], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, PI_2), {-1, 1, 0}));
+    scene->primitives[1], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, PI_2), {-1, 1, 0}));
   scene->instances.emplace_back( // right wall (x = 1, green, normal -x)
-    &scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}));
+    scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}));
   scene->instances.emplace_back( // dielectric sphere
-    &scene->primitives[3], translate(scale({0.3}), {-0.22827, 1.2, 0.152505}));
+    scene->primitives[3], translate(scale({0.3}), {-0.22827, 1.2, 0.152505}));
   scene->instances.emplace_back( // area light (y = 1.98, normal -y, tiny)
-    &scene->primitives[4],
+    scene->primitives[4],
     translate(rotate(scale({0.0025, 0.002, 1}), {1, 0, 0}, PI_2), {-0.005, 1.98, -0.03}));
   scene->instances.emplace_back( // fog volume: cube [-2.5, 2.5]^3
-    &scene->primitives[5], scale({2.5}));
+    scene->primitives[5], scale({2.5}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
