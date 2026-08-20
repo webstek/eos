@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.9
-/// @date 2026-08-15
+/// @version 0.10
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -21,12 +21,13 @@ namespace eos {
 
 /// @brief information at shape intersection
 struct ShapeIntersection {
-  R1   t;       ///< distance from ray-origin to hit point
-  R2   uv;      ///< parametric coordinates of p
-  Pnt3 p;       ///< intersection point on shape's surface
-  Nrm3 n;       ///< geometric normal at p
-  Vec3 dpdv;    ///< bitangent at p
-  bool exiting; ///< true if ray comes from the shape's interior
+  R1   t;        ///< distance from ray-origin to hit point
+  R2   uv;       ///< parametric coordinates of p
+  Pnt3 p;        ///< intersection point on shape's surface
+  Nrm3 n;        ///< geometric normal at p
+  Vec3 dpdv;     ///< bitangent at p
+  bool exiting;  ///< true if ray comes from the shape's interior
+  bool backface; ///< true if ray hits backface of the shape
 };
 
 /// @brief shape sample information
@@ -92,7 +93,7 @@ struct Plane : public Shape {
   inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
     if (p.z == 0) { return {}; }
     const Pnt3 x    = R3(2 * U - 1, 0);
-    const R1   cosu = p.z / p.norm();
+    const R1   cosu = (p - x).normalized().z;
     return {0.25f, cosu, x, R3(0, 0, 1)};
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 0.25; }

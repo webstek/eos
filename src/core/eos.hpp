@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.hpp
-/// @version 0.6
-/// @date 2026-08-10
+/// @version 0.7
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Eos class definition
 // ****************************
@@ -20,9 +20,12 @@ namespace eos {
 
 /// @brief options for Eos renderer
 struct EosConfig {
-  FilmConfig           film;       ///< image/film options
-  SceneConfig          scene;      ///< scene loading options
-  PathIntegratorConfig integrator; ///< integrator options
+  FilmConfig           film;            ///< image/film options
+  SceneConfig          scene;           ///< scene loading options
+  PathIntegratorConfig integrator;      ///< integrator options
+  bool                 report_progress; ///< print progress bar and ETA
+  u32                  spw;             ///< samples rendered per progress wave
+  u32                  wpc;             ///< write a preview image every n waves (0 = off)
 };
 
 /// @brief class that manages resources while rendering

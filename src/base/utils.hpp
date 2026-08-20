@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file utils.hpp
-/// @version 0.9
-/// @date 2026-08-16
+/// @version 0.10
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Utilities
 // *****************
@@ -9,7 +9,10 @@
 
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 #include <utility>
+
 #ifdef EOS_DEBUG
 #include <cstdio>
 #endif
@@ -84,7 +87,7 @@ constexpr uint32_t reverseBits(uint32_t x) {
 constexpr float toUnitInterval(uint32_t x) { return (x >> 8) * 0x1p-24f; }
 
 // *********************************************************************************************
-/// @section debug diagnostics
+/// @section diagnostics
 
 /// @brief firefly diagnostic constants
 inline constexpr float       FIREFLY_THRESH = 1e32;
@@ -105,5 +108,31 @@ force_inline void debugMagnitudeCheck(
 template <typename Q, typename Thresh, typename... Args>
 force_inline void debugMagnitudeCheck(const Q &, Thresh, const char *, Args...) {}
 #endif
+
+/// @brief format seconds as HH:MM:SS
+inline std::string formatDuration(double seconds) {
+  if (seconds < 0) seconds = 0;
+  const uint64_t total = static_cast<uint64_t>(seconds);
+  char           buf[16];
+  std::snprintf(buf, sizeof(buf), "%02llu:%02llu:%02llu",
+    static_cast<unsigned long long>(total / 3600),
+    static_cast<unsigned long long>((total % 3600) / 60),
+    static_cast<unsigned long long>(total % 60));
+  return buf;
+}
+
+/// @brief print a carriage-return progress line for the given fraction complete
+inline void printRenderProgress(
+  uint32_t wave, uint32_t spw, uint32_t max_spp, double eta_seconds) {
+  const double       fraction  = static_cast<double>(std::min(wave + spw, max_spp)) / max_spp;
+  const double       eta       = eta_seconds * (1.0 - fraction) / fraction;
+  constexpr uint32_t bar_width = 32;
+  const uint32_t     filled    = static_cast<uint32_t>(fraction * bar_width);
+  std::string        bar(filled, '#');
+  bar.append(bar_width - filled, '.');
+  std::printf(
+    "\r[%s] %3.0f%% | ETA %s", bar.c_str(), fraction * 100.0, formatDuration(eta).c_str());
+  std::fflush(stdout);
+}
 
 } // namespace eos

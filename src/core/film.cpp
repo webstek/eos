@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.cpp
-/// @version 0.2
-/// @date 2026-07-26
+/// @version 0.3
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Image film function implementations
 // *******************************************
@@ -10,21 +10,24 @@
 
 namespace eos {
 
-void Film::write(const std::filesystem::path &out_path) {
-  const std::filesystem::path out_dir = out_path.parent_path();
-  if (!out_dir.empty() && !std::filesystem::exists(out_dir)) {
-    std::filesystem::create_directories(out_dir);
-  }
+void Film::write(const std::filesystem::path &out_path) { encodePng(px, out_path); }
 
-  u8 *out = new u8[3 * px.n()];
-  for (u64 i = 0; i < px.n(); i++) {
-    const RGB24 c24 = px.at(i);
-    out[3 * i]      = c24.rgb.x;
-    out[3 * i + 1]  = c24.rgb.y;
-    out[3 * i + 2]  = c24.rgb.z;
+void Film::checkpoint(u32 ckpnt) {
+  // resolve accumulators into a temporary without disturbing the live buffers
+  Buffer2<RGBf> out(px.w, px.h);
+  for (u32 y = 0; y < px.h; y++) {
+    for (u32 x = 0; x < px.w; x++) {
+      out[y][x] = px[y][x];
+      if (spp[y][x] > 0) out[y][x] /= static_cast<f32>(spp[y][x]);
+    }
   }
-  lodepng::encode(out_path.c_str(), out, px.w, px.h, LCT_RGB, 8);
-  delete[] out;
+  out.map([](RGBf c) { return UC2Filmic(c.rgb); });
+  out.map([](RGBf c) { return LinRGB2GammaRGB(c); });
+
+  const std::string suffix = separate_checkpoints ? std::to_string(ckpnt) : std::string();
+  const std::filesystem::path cp_path =
+    out_path.parent_path() / (out_path.stem().string() + "-ckpnt" + suffix + ".png");
+  encodePng(out, cp_path);
 }
 
 } // namespace eos

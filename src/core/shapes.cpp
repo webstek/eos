@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.9
-/// @date 2026-08-15
+/// @version 0.10
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -50,7 +50,7 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
   const R1   v         = acos(cos_theta) * INV_PI;
   const bool exiting   = p % ray.u > 0;
 
-  return {t, R2(u, v), p, p, dpdv({u, v}), exiting};
+  return {t, R2(u, v), p, p, dpdv({u, v}), exiting, exiting};
 }
 
 // *********************************************************************************************
@@ -77,7 +77,7 @@ Option<ShapeIntersection> Plane::intersect(const Ray &ray, R1 t_min, R1 t_max) c
   const R1   v = 0.5 * (p.y + 1);
   const Nrm3 n = {0, 0, sign(ray.o.z)}; // normal always points towards ray origin
   assert(t >= t_min);
-  return {t, R2(u, v), p, n, dpdv(), false};
+  return {t, R2(u, v), p, n, dpdv(), false, ray.u.z > 0};
 }
 
 // *********************************************************************************************
@@ -119,7 +119,7 @@ Option<ShapeIntersection> Cube::intersect(const Ray &ray, R1 t_min, R1 t_max) co
   const R1   t       = exiting ? max(t_min, t_far) : t_near; // choose closest intersection
   const R3   p       = ray(t);
   assert(t >= t_min);
-  return {t, uv(p), p, normal(p), dpdv(p), exiting};
+  return {t, uv(p), p, normal(p), dpdv(p), exiting, exiting};
 }
 
 // *********************************************************************************************

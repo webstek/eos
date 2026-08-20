@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.9
-/// @date 2026-08-16
+/// @version 0.10
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -64,7 +64,7 @@ public:
   virtual inline Radiance       Le(const Ray &ray) const = 0;
   /// @brief area light's emission
   /// @warning should only be called from area lights
-  virtual inline Radiance       L() const = 0;
+  virtual inline Radiance       L(const GeometryIntersection &g_intr) const = 0;
   /// @brief centroid of light
   /// @warning should only be called from non-infinite lights
   virtual inline Pnt3           centroid() const = 0;
@@ -95,7 +95,7 @@ public:
     assert(false && "Le called from non-infinite-light");
     return 0;
   }
-  inline Radiance L() const override {
+  inline Radiance L(const GeometryIntersection &g_intr) const override {
     assert(false && "L called from non-area-light");
     return 0;
   }
@@ -126,7 +126,10 @@ public:
     assert(false && "Le called from non-infinite light");
     return 0;
   }
-  inline Radiance L() const override { return L_e; }
+  inline Radiance L(const GeometryIntersection &g_intr) const override {
+    if (two_sided) { return L_e; }
+    return g_intr.backface ? 0 : L_e;
+  }
 
   /// TODO: update with transformation of geometry centroid
   inline Pnt3 centroid() const override { return transform.forwardPnt({0, 0, 0}); }
@@ -152,7 +155,7 @@ public:
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
 
   inline Radiance Le(const Ray &ray) const override { return L_e; }
-  inline Radiance L() const override {
+  inline Radiance L(const GeometryIntersection &g_intr) const override {
     assert(false && "L called from non-area-light");
     return 0;
   }
@@ -181,7 +184,7 @@ public:
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
 
   inline Radiance Le(const Ray &ray) const override { return 0; }
-  inline Radiance L() const override {
+  inline Radiance L(const GeometryIntersection &g_intr) const override {
     assert(false && "L called from non-area-light");
     return 0;
   }

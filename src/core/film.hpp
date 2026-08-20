@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.hpp
-/// @version 0.3
-/// @date 2026-07-26
+/// @version 0.4
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Image film definition
 // *****************************
@@ -19,11 +19,12 @@ namespace eos {
 
 /// @brief Film configuration
 struct FilmConfig {
-  u32                   spp;    ///< samples per pixel
-  u32                   w;      ///< image width in pixels
-  u32                   h;      ///< image height in pixels
-  u32                   tiling; ///< tiling side-length
-  std::filesystem::path path;   ///< output image path
+  u32                   spp;                  ///< samples per pixel
+  u32                   w;                    ///< image width in pixels
+  u32                   h;                    ///< image height in pixels
+  u32                   tiling;               ///< tiling side-length
+  std::filesystem::path path;                 ///< output image path
+  bool                  separate_checkpoints; ///< keep each checkpoint as its own file
 };
 
 /// @brief film base class
@@ -57,8 +58,12 @@ public:
 
 /// @brief manages image buffer and post-processing
 class Film : public FilmBase {
+  std::filesystem::path out_path;             ///< base output image path
+  bool                  separate_checkpoints; ///< keep each checkpoint as its own file
+
 public:
-  using FilmBase::FilmBase;
+  Film(const FilmConfig &fc)
+      : FilmBase(fc), out_path(fc.path), separate_checkpoints(fc.separate_checkpoints) {}
 
   /// @brief splat tile into image plane
   constexpr void splatTile(const FilmTile &tile) {
@@ -88,6 +93,9 @@ public:
   /// @brief write buffer to file
   void write(const std::filesystem::path &out_path);
 
+  /// @brief resolve accumulators, tone-map, gamma-correct, and write a preview image
+  void checkpoint(u32 checkpoint_number);
+
 private:
   /// @brief tone-mapping function for each pixel
   inline static RGBf toneMap(const RGBf &c) { return UC2Filmic(c.rgb); }
@@ -101,5 +109,26 @@ private:
     px.map([&](RGBf c) { return LinRGB2GammaRGB(c); });
   }
 };
+
+// *********************************************************************************************
+/// @section film utilities
+
+/// @brief encode an RGBf buffer to an 8-bit PNG, creating parent dirs as needed
+inline void encodePng(Buffer2<RGBf> &px, const std::filesystem::path &out_path) {
+  const std::filesystem::path out_dir = out_path.parent_path();
+  if (!out_dir.empty() && !std::filesystem::exists(out_dir)) {
+    std::filesystem::create_directories(out_dir);
+  }
+
+  u8 *out = new u8[3 * px.n()];
+  for (u64 i = 0; i < px.n(); i++) {
+    const RGB24 c24 = px.at(i);
+    out[3 * i]      = c24.rgb.x;
+    out[3 * i + 1]  = c24.rgb.y;
+    out[3 * i + 2]  = c24.rgb.z;
+  }
+  lodepng::encode(out_path.c_str(), out, px.w, px.h, LCT_RGB, 8);
+  delete[] out;
+}
 
 } // namespace eos

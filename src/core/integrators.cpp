@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.16
-/// @date 2026-08-17
+/// @version 0.17
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -486,7 +486,7 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   R3          r_s  = 1;
   R3          r_l  = 1;
   Ray         r    = {ctx.p, Li_sample->u_l};
-  R1          d    = Li_sample->d;
+  R1          d    = Li_sample->d - TOL;
   if (transmission_medium && w_o.z * w_l.z < 0) { // determine medium ray starts in
     medium = transmission_medium;
   }

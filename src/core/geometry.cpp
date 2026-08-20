@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.cpp
-/// @version 0.7
-/// @date 2026-08-15
+/// @version 0.8
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -15,7 +15,7 @@ Option<GeometryIntersection> ShapeGeometry::intersect(
   auto sii = shape->intersect(ray, t_min, t_max);
   if (!sii) return {};
   const Vec3 dpdu = sii->dpdv ^ sii->n;
-  return {sii->t, sii->uv, sii->p, sii->n, dpdu, sii->dpdv, sii->exiting};
+  return {sii->t, sii->uv, sii->p, sii->n, dpdu, sii->dpdv, sii->exiting, sii->backface};
 }
 
 } // namespace eos

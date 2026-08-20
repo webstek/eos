@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.1
-/// @date 2026-08-17
+/// @version 0.2
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -80,8 +80,8 @@ std::unique_ptr<Scene> cornellBox() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   // straight-on view down +y (matches cornellFog)
-  Pnt3 from         = {0, -1.8, 0.4};
-  Pnt3 to           = {0, 0.45, 0.5};
+  Pnt3 from         = {0, -1.3, 0.7};
+  Pnt3 to           = {0, 0.45, 0.4};
   R1   film_w       = 0.036;
   R1   aspect_ratio = 16.f / 9;
   R1   focal_length = 0.036;
@@ -93,11 +93,17 @@ std::unique_ptr<Scene> cornellBox() {
   scene->camera = std::make_unique<PerspectiveCamera>(
     look(from, to), film_dim, focal_length, focus_dist, f_stop);
 
-  // media (vacuum + non-scattering glass only, so the surface integrator can render it)
+  // media (vacuum, non-scattering glass, and a scattering cloud)
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, R3(6, 4, 0.5), 0));
-  Medium &vacuum = *scene->media[0].get();
-  Medium &glass  = *scene->media[1].get();
+  scene->media.emplace_back( // scattering cloud
+    std::make_unique<HomogenousMedium>(1, 0.01, 12, 0, IsotropicPF()));
+  scene->media.emplace_back(
+    std::make_unique<HomogenousMedium>(1.3, 0, R3(6, 1, 4), 0, IsotropicPF()));
+  Medium &vacuum      = *scene->media[0].get();
+  Medium &glass       = *scene->media[1].get();
+  Medium &cloud       = *scene->media[2].get();
+  Medium &translucent = *scene->media[3].get();
 
   // geometry
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
@@ -124,13 +130,17 @@ std::unique_ptr<Scene> cornellBox() {
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
     Surface(scene->materials[2].get(), nullptr)); // green wall
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[0].get(), nullptr)); // diffuse sphere
+    Surface(scene->materials[2].get(), nullptr)); // diffuse sphere
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
     Surface(scene->materials[3].get(), nullptr)); // mirror sphere
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, vacuum),
     Surface(scene->materials[4].get(), nullptr)); // glass sphere
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
     Surface(scene->materials[5].get(), light)); // ceiling area light
+  scene->primitives.emplace_back(
+    scene->geometry[0].get(), MediumBoundary(cloud, vacuum)); // scattering sphere, no surface
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(translucent, vacuum),
+    Surface(scene->materials[4].get(), nullptr)); // scattering sphere, glass surface
 
   // box dimensions: half-width (x), half-length (y), height (z)
   const R1 wx = 0.7f;
@@ -158,14 +168,18 @@ std::unique_ptr<Scene> cornellBox() {
     scene->primitives[2],
     translate(rotate(scale({wz / 2, wy, 1}), {0, 1, 0}, PI_2), {wx, 0, wz / 2}));
   scene->instances.emplace_back( // diffuse sphere
-    scene->primitives[3], translate(scale({0.24}), {-0.32, 0.4f + yoff, 0.24}));
+    scene->primitives[3], translate(scale({0.22}), {-0.4, 0.5f + yoff, 0.202}));
   scene->instances.emplace_back( // mirror sphere
-    scene->primitives[4], translate(scale({0.24}), {0.28, 0.1f + yoff, 0.24}));
+    scene->primitives[4], translate(scale({0.22}), {0.4, 0.5f + yoff, 0.202}));
   scene->instances.emplace_back( // glass sphere
-    scene->primitives[5], translate(scale({0.2}), {-0.02, -0.4f + yoff, 0.2}));
+    scene->primitives[5], translate(scale({0.2}), {0.0, 0.1f + yoff, 0.202}));
+  scene->instances.emplace_back( // scattering sphere (no surface)
+    scene->primitives[7], translate(scale({0.2}), {-0.36, -0.35f + yoff, 0.202}));
+  scene->instances.emplace_back( // scattering sphere (glass surface)
+    scene->primitives[8], translate(scale({0.2}), {0.38, -0.4f + yoff, 0.202}));
   scene->instances.emplace_back( // ceiling area light (medium plane just below ceiling)
-    scene->primitives[6],
-    translate(scale({0.2f * wx, 0.2f * wy, 1}), {0, 0.3f + yoff, wz - 0.01f}));
+    scene->primitives[6], translate(rotate(scale({0.2f * wx, 0.2f * wy, 1}), {0, 1, 0}, PI),
+                            {0, 0.2f + yoff, wz - 0.002f}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
@@ -317,10 +331,10 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
 
   // lights: tiny bright area light near the ceiling
-  scene->lights.emplace_back(
-    std::make_unique<PointLight>(R3(0, 1.98, -0.03), R3(2.7, 1.91, 0.64)));
-  // scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
-  // AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+  // scene->lights.emplace_back(
+  //   std::make_unique<PointLight>(R3(0, 1.98, -0.03), R3(2.7, 1.91, 0.64)));
+  scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives (all wall/light surfaces sit inside the fog)
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
@@ -332,7 +346,7 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, fog),
     Surface(scene->materials[3].get(), nullptr)); // dielectric sphere
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
-    Surface(scene->materials[4].get(), nullptr /*light*/)); // area light
+    Surface(scene->materials[4].get(), light)); // area light
   scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(fog, vacuum)); // fog
 
   // instances: cornell box spanning x[-1,1], y[0,2], z[-1,1]

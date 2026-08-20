@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.6
-/// @date 2026-08-16
+/// @version 0.7
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -57,10 +57,14 @@ TransferSample HomogenousMedium::sampleTransfer(const Ray &ray, R1 t_max, u8 i, 
     pdf_eq  = d < t_max ? pdfEquiangular(eqg.D, eqg.theta_a, eqg.theta_b, d - eqg.delta) : 0;
   }
 
-  if (d >= t_max) { // check for exit from exponential technique
+  if (d >= t_max) { // check for exit from exponential sample technique
     const Attenuation Tr_exit = exp(-sigma_t * t_max);
     const R3          pdf     = (1 - p_eq) * pdf_exp;
     return {TransferType::EXITED, Tr_exit, pdf};
+  }
+  if (sigma_t[i] == 0) { // check for no scattering on selected channel
+    const Attenuation Tr_exit = exp(-sigma_t * t_max);
+    return {TransferType::EXITED, Tr_exit, 1};
   }
 
   // decide between absorbed and scattered

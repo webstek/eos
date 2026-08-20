@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.6
-/// @date 2026-08-15
+/// @version 0.7
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -21,13 +21,14 @@ namespace eos {
 
 /// @brief information at geometry intersection
 struct GeometryIntersection {
-  R1   t;       ///< distance along ray to p
-  R2   uv;      ///< parametric coordinates of p
-  Pnt3 p;       ///< point of interaction
-  Nrm3 n;       ///< geometric normal at p
-  Vec3 dpdu;    ///< tangent vector at p
-  Vec3 dpdv;    ///< bitangent vector at p
-  bool exiting; ///< true if ray originates from the geometry's interior
+  R1   t;        ///< distance along ray to p
+  R2   uv;       ///< parametric coordinates of p
+  Pnt3 p;        ///< point of interaction
+  Nrm3 n;        ///< geometric normal at p
+  Vec3 dpdu;     ///< tangent vector at p
+  Vec3 dpdv;     ///< bitangent vector at p
+  bool exiting;  ///< true if ray originates from the geometry's interior
+  bool backface; ///< true if intersection is with front-face
 
   inline Nrm3 N(const Vec3 &u) const { return n % u < 0 ? -n : n; } ///< normal pointing to u
   inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
@@ -36,7 +37,7 @@ struct GeometryIntersection {
   /// @brief applies a forward transformation to member variables
   inline GeometryIntersection transformForward(const Transform &T) const {
     return {t, uv, T.forwardPnt(p), T.forwardNrm(n).normalized(),
-      T.forwardVec(dpdu).normalized(), T.forwardVec(dpdv).normalized(), exiting};
+      T.forwardVec(dpdu).normalized(), T.forwardVec(dpdv).normalized(), exiting, backface};
   }
 };
 

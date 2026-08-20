@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.8
-/// @date 2026-08-01
+/// @version 0.9
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -84,7 +84,8 @@ inline Transform scale(const Transform &T, const R3 &s) {
 inline Transform scale(const R3 &s) { return scale(Transform::I(), s); }
 
 /// @brief rotation composition
-inline Transform rotate(const Transform &T, const R3 k, const R1 phi) {
+inline Transform rotate(const Transform &T, const R3 k_0, const R1 phi) {
+  const R3 k  = k_0.normalized();
   const R1 c  = cos(phi);
   const R1 s  = sin(phi);
   const R3 p  = (1 - c) * k;

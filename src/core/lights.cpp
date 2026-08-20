@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.cpp
-/// @version 0.1
-/// @date 2026-08-19
+/// @version 0.2
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief Light implementations
 // *****************************
@@ -28,13 +28,15 @@ Option<LightLiSample> AreaLight::sampleLi(const LightSampleCtx &ctx, const R2 &U
   return {pdf, L_e, u_l, l.norm()};
 }
 
-R1 AreaLight::pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const {
+R1 AreaLight::pdfLi(const LightSampleCtx &ctx, const Vec3 &u_l) const {
   assert((geom != nullptr) && "geom must be non-null");
-  const auto intr = geom->intersect(transform.inverse(Ray(ctx.p, w_l)));
+  const Pnt3 x    = transform.inversePnt(ctx.p);
+  const Vec3 w_l  = transform.inverseVec(u_l);
+  const auto intr = geom->intersect(Ray(x, w_l));
   if (!intr) { return 0; }
-  const R1 pdf_A =
-    geom->pdfVisibleSurface(transform.inversePnt(ctx.p), transform.inverseVec(w_l));
-  const R1 pdf_denom = abs(transform.det() * transform.forwardNrm(intr->n) % w_l);
+  if (!two_sided && intr->backface) { return 0; }
+  const R1 pdf_A     = geom->pdfVisibleSurface(x, w_l);
+  const R1 pdf_denom = abs(transform.det() * transform.forwardNrm(intr->n) % u_l);
   if (pdf_denom < R1_EPS) { return 0; } // zero measure sample is never returned
   return pdf_A * sqr(intr->t) / pdf_denom;
 }

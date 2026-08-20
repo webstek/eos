@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.14
-/// @date 2026-08-15
+/// @version 0.15
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -35,6 +35,14 @@ int main(int argc, char *argv[]) {
   eos::PathIntegratorType integrator_type = eos::PathIntegratorType::SURF_VOL_SCATTERING;
   eos::u32                max_segments    = 1;
 
+  // progress options
+  bool     report_progress = true;
+  eos::u32 spw             = 16; // samples per wave
+
+  // checkpoint options
+  eos::u32 wpc                  = 0; // waves per checkpoint
+  bool     separate_checkpoints = false;
+
   // *******************************************************************************************
   /// @section parse command line args and run
 
@@ -60,15 +68,27 @@ int main(int argc, char *argv[]) {
   app.add_option("-b,--max-segments", max_segments, "Maximum number of path segments")
     ->capture_default_str();
 
+  app.add_flag("!--noreport-progress", report_progress, "Disable progress bar and ETA");
+
+  app.add_option("-W,--spw", spw, "Samples per wave")->capture_default_str();
+
+  app
+    .add_option("--waves-per-checkpoint", wpc, "Write a preview image every n waves (0 = off)")
+    ->capture_default_str();
+  app.add_flag("--separate-checkpoints", separate_checkpoints,
+    "Write each checkpoint to its own numbered file");
+
   CLI11_PARSE(app, argc, argv);
   if (!in_path.empty()) { scene_mode = eos::SceneLoadMode::FILE; }
 
   eos::EosConfig config;
-  config.film       = {spp, width, height, tiling, out_path};
-  config.scene      = {scene_mode, in_path};
-  config.integrator = {integrator_type, max_segments};
-
-  eos::Eos eos = eos::Eos(config);
+  config.film            = {spp, width, height, tiling, out_path, separate_checkpoints};
+  config.scene           = {scene_mode, in_path};
+  config.integrator      = {integrator_type, max_segments};
+  config.report_progress = report_progress;
+  config.spw             = spw;
+  config.wpc             = wpc;
+  eos::Eos eos           = eos::Eos(config);
   eos.run();
 
   return 0;
