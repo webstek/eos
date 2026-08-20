@@ -8,6 +8,7 @@
 #pragma once
 
 #include "base/numeric.hpp"
+#include "base/spatial.hpp"
 
 #include <array>
 
@@ -37,6 +38,16 @@ template <u32 n> inline u32 samplePMF(const std::array<R1, n> p, R1 u) {
 /// x ~ -ln(1-u)/a, pdf(x) = a*exp(-ax)
 inline R1 sampleExponential(R1 a, R1 u) { return a == 0 ? R1_SUP : -std::log(1 - u) / a; }
 inline R1 pdfExponential(R1 a, R1 x) { return a * std::exp(-a * x); }
+
+/// @brief equiangular sample along a ray w.r.t. a point on a light
+/// @details
+/// from a distance D, samples a distance from the center-point with theta in [theta_a,theta_b]
+inline R1 sampleEquiangular(R1 D, R1 theta_a, R1 theta_b, R1 u) {
+  return D * tan((1 - u) * theta_a + u * theta_b);
+}
+inline R1 pdfEquiangular(R1 D, R1 theta_a, R1 theta_b, R1 t) {
+  return D / ((theta_b - theta_a) * (sqr(D) + sqr(t)));
+}
 
 /// @brief samples a disk's area uniformly
 /// @details

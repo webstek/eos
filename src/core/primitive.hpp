@@ -52,6 +52,7 @@ public:
   }
   /// @brief returns true if the ray intersects the primitive at all
   inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+    if (!surf) { return false; }
     return geom->intersectBool(ray, t_min, t_max);
   }
 };

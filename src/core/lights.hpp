@@ -44,6 +44,9 @@ struct LightSampleCtx {
   inline Vec3 toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
 };
 
+// *********************************************************************************************
+/// @section light interface and definitions
+
 /// @brief Light interface
 class Light {
 public:
@@ -62,6 +65,9 @@ public:
   /// @brief area light's emission
   /// @warning should only be called from area lights
   virtual inline Radiance       L() const = 0;
+  /// @brief centroid of light
+  /// @warning should only be called from non-infinite lights
+  virtual inline Pnt3           centroid() const = 0;
 };
 
 // *********************************************************************************************
@@ -69,9 +75,8 @@ public:
 
 /// @brief Point light
 class PointLight : public Light {
-  R3       p;    ///< world-space point
-  Radiance L_e;  ///< emitted radiance
-  R1 r2 = 1e-4f; ///< minimum squared distance to light to avoid 1/d^2 variance singularity
+  R3       p;   ///< world-space point
+  Radiance L_e; ///< emitted radiance
 
 public:
   PointLight(const Pnt3 &p, const Radiance &L) : p(p), L_e(L) {
@@ -81,7 +86,7 @@ public:
 
   inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
     const Vec3 l  = p - ctx.p;
-    R1         d2 = max(r2, l.normSquared());
+    R1         d2 = l.normSquared();
     return {1.f, L_e / d2, l.normalized(), sqrt(d2)};
   };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
@@ -94,6 +99,7 @@ public:
     assert(false && "L called from non-area-light");
     return 0;
   }
+  inline Pnt3 centroid() const override { return p; }
 };
 
 /// @brief Diffuse area light
@@ -121,6 +127,9 @@ public:
     return 0;
   }
   inline Radiance L() const override { return L_e; }
+
+  /// TODO: update with transformation of geometry centroid
+  inline Pnt3 centroid() const override { return transform.forwardPnt({0, 0, 0}); }
 };
 
 // *********************************************************************************************
@@ -147,6 +156,10 @@ public:
     assert(false && "L called from non-area-light");
     return 0;
   }
+  inline Pnt3 centroid() const override {
+    assert(false && "centroid called from infinite light");
+    return 0;
+  }
 };
 
 /// @brief directional light
@@ -170,6 +183,10 @@ public:
   inline Radiance Le(const Ray &ray) const override { return 0; }
   inline Radiance L() const override {
     assert(false && "L called from non-area-light");
+    return 0;
+  }
+  inline Pnt3 centroid() const override {
+    assert(false && "centroid called from infinite light");
     return 0;
   }
 };

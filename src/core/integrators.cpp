@@ -94,9 +94,11 @@ Radiance SurfaceScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
 
     // get medium ray is traveling through for transmittance from last hit
     ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
-    const Attenuation Tr    = medium_i->transmittance(r, intr->geom.t);
-    if (!Tr.nonzero()) { break; } // zero transmittance
-    beta *= Tr;
+    if (!medium_i->scatters) {
+      const Attenuation Tr = medium_i->transmittance(r, intr->geom.t);
+      if (!Tr.nonzero()) { break; } // zero transmittance
+      beta *= Tr;
+    }
 
     if (!intr->surf) { // skip primitives with no surface
       r = {intr->geom.p, r.u};
@@ -333,7 +335,17 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
     const Vec3     u_o         = -r.u;
     bool           vol_scatter = false;
     ReqPtr<Medium> medium      = intr->medium();
-    const auto     trs = medium->sampleTransfer(r, intr->geom.t, i, sampler.R1(), sampler.R1());
+    TransferSample trs;
+    if (!medium->scatters) {  // no scattering, don't get equiangular ctx
+      R1 U_eq = sampler.R1(); // always draw equiangular random number
+      trs     = medium->sampleTransfer(r, intr->geom.t, i, sampler.R1(), sampler.R1(), U_eq);
+    } else { // scattering medium, include equiangular MIS
+      const Pnt3 p_equiangular = light_sampler.closestCentroid(r);
+      trs                      = medium->sampleTransfer(
+        r, intr->geom.t, i, sampler.R1(), sampler.R1(), sampler.R1(), p_equiangular);
+    }
+
+    // handle medium sample
     if (trs.type == TransferType::ABSORBED) { // absorbed
       const Radiance L_e = beta * trs.Tr * trs.sigma_a * trs.L_e / (r_s * trs.pdf).avg();
       debugMagnitudeCheck(L_e, FIREFLY_THRESH, FF_FMT, "absorbed", segs, L_e.supNorm(),

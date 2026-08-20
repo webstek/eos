@@ -75,25 +75,27 @@ std::unique_ptr<Scene> volumeTest() {
 }
 
 // *********************************************************************************************
+/// @brief surface-only cornell box: mirror/diffuse/glass spheres, ceiling area light
 std::unique_ptr<Scene> cornellBox() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  Pnt3 from         = {-0.45, -0.45, 0.1};
-  Pnt3 to           = {0, -0.025, 0.23};
+  // straight-on view down +y (matches cornellFog)
+  Pnt3 from         = {0, -1.8, 0.4};
+  Pnt3 to           = {0, 0.45, 0.5};
   R1   film_w       = 0.036;
-  R1   aspect_ratio = 16.f / 9.f;
-  R1   focal_length = 0.020;
+  R1   aspect_ratio = 16.f / 9;
+  R1   focal_length = 0.036;
   R1   focus_dist   = (to - from).norm();
-  R1   f_stop       = 8;
+  R1   f_stop       = 4;
   R2   film_dim     = {film_w, film_w / aspect_ratio};
 
   // camera
   scene->camera = std::make_unique<PerspectiveCamera>(
     look(from, to), film_dim, focal_length, focus_dist, f_stop);
 
-  // media
+  // media (vacuum + non-scattering glass only, so the surface integrator can render it)
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, R3(5, 0, 10), 0));
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, R3(6, 4, 0.5), 0));
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
 
@@ -103,58 +105,70 @@ std::unique_ptr<Scene> cornellBox() {
 
   // materials
   const R3 white = 1.0;
-  // const R3 black = 0.0;
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.5, 0.5, 0.5)));  // gray
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.45, 0.8, 0.2))); // green
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.0, 0.1, 0.75))); // blue
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.9, 0.2, 0.2)));  // red
-  scene->materials.emplace_back(std::make_unique<DeltaReflection>(white));         // mirror
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());              // dielectric
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.73, 0.73, 0.73))); // white
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.65, 0.05, 0.05))); // red
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.12, 0.45, 0.15))); // green
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(white));           // mirror
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                // glass
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                // light
+
+  // area light (bound to its plane instance below)
+  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(6), true));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[0].get(), nullptr)); // white wall
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[1].get(), nullptr)); // red wall
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[2].get(), nullptr)); // green wall
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[4].get(), nullptr)); // mirror sphere
+    Surface(scene->materials[0].get(), nullptr)); // diffuse sphere
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[1].get(), nullptr)); // green sphere
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[0].get(), nullptr)); // gray plane
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[2].get(), nullptr)); // blue plane
-  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
-    Surface(scene->materials[3].get(), nullptr)); // red plane
+    Surface(scene->materials[3].get(), nullptr)); // mirror sphere
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, vacuum),
-    Surface(scene->materials[5].get(), nullptr)); // glass sphere
+    Surface(scene->materials[4].get(), nullptr)); // glass sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[5].get(), light)); // ceiling area light
+
+  // box dimensions: half-width (x), half-length (y), height (z)
+  const R1 wx = 0.7f;
+  const R1 wy = 2.0f;
+  const R1 wz = 1.20f;
+
+  // y-offset of the objects from the y-axis
+  const R1 yoff = 0.9f;
 
   // instances
-  scene->instances.emplace_back( // mirror sphere
-    scene->primitives[0], translate(scale({0.1}), {-0.3, 0.0, 0.105}));
-  scene->instances.emplace_back( // green sphere
-    scene->primitives[1], translate(scale({0.1}), {0.3, 0.2, 0.105}));
   scene->instances.emplace_back( // bottom plane
-    scene->primitives[2], translate(scale({0.5, 0.5, 1}), {0, 0, 0}));
-  scene->instances.emplace_back( // left wall
-    scene->primitives[3],
-    translate(rotate(scale({0.5, 0.5, 1}), {0, 1, 0}, PI_2), {-0.5, 0, 0.5}));
-  scene->instances.emplace_back( // right wall
-    scene->primitives[4],
-    translate(rotate(scale({0.5, 0.5, 1}), {0, 1, 0}, PI_2), {0.5, 0, 0.5}));
-  scene->instances.emplace_back( // back wall
-    scene->primitives[2],
-    translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, PI_2), {0, 0.5, 0.5}));
+    scene->primitives[0], translate(scale({wx, wy, 1}), {0, 0, 0}));
   scene->instances.emplace_back( // top plane
-    scene->primitives[2], translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, 0), {0, 0, 1}));
-  scene->instances.emplace_back( // front plane
+    scene->primitives[0], translate(rotate(scale({wx, wy, 1}), {1, 0, 0}, 0), {0, 0, wz}));
+  scene->instances.emplace_back( // back wall
+    scene->primitives[0],
+    translate(rotate(scale({wx, wz / 2, 1}), {1, 0, 0}, PI_2), {0, wy, wz / 2}));
+  scene->instances.emplace_back( // front wall (behind camera)
+    scene->primitives[0],
+    translate(rotate(scale({wx, wz / 2, 1}), {1, 0, 0}, PI_2), {0, -wy, wz / 2}));
+  scene->instances.emplace_back( // left wall (red)
+    scene->primitives[1],
+    translate(rotate(scale({wz / 2, wy, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
+  scene->instances.emplace_back( // right wall (green)
     scene->primitives[2],
-    translate(rotate(scale({0.5, 0.5, 1}), {1, 0, 0}, PI_2), {0, -0.5, 0.5}));
+    translate(rotate(scale({wz / 2, wy, 1}), {0, 1, 0}, PI_2), {wx, 0, wz / 2}));
+  scene->instances.emplace_back( // diffuse sphere
+    scene->primitives[3], translate(scale({0.24}), {-0.32, 0.4f + yoff, 0.24}));
+  scene->instances.emplace_back( // mirror sphere
+    scene->primitives[4], translate(scale({0.24}), {0.28, 0.1f + yoff, 0.24}));
   scene->instances.emplace_back( // glass sphere
-    scene->primitives[5], translate(scale({0.1}), {0, 0.1, 0.1}));
+    scene->primitives[5], translate(scale({0.2}), {-0.02, -0.4f + yoff, 0.2}));
+  scene->instances.emplace_back( // ceiling area light (medium plane just below ceiling)
+    scene->primitives[6],
+    translate(scale({0.2f * wx, 0.2f * wy, 1}), {0, 0.3f + yoff, wz - 0.01f}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
-
-  // lights
-  // scene->lights.emplace_back(std::make_unique<BackgroundLight>(Radiance(0.25)));
-  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0.2, -0.25, 0.5), Radiance(2)));
 
   return scene;
 }
@@ -303,10 +317,10 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
 
   // lights: tiny bright area light near the ceiling
-  // scene->lights.emplace_back(
-  // std::make_unique<PointLight>(R3(0, 1.98, -0.03), 5 * R3(2.7, 1.91, 0.64)));
-  scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
-  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+  scene->lights.emplace_back(
+    std::make_unique<PointLight>(R3(0, 1.98, -0.03), R3(2.7, 1.91, 0.64)));
+  // scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
+  // AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives (all wall/light surfaces sit inside the fog)
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
@@ -318,7 +332,7 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, fog),
     Surface(scene->materials[3].get(), nullptr)); // dielectric sphere
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
-    Surface(scene->materials[4].get(), light)); // area light
+    Surface(scene->materials[4].get(), nullptr /*light*/)); // area light
   scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(fog, vacuum)); // fog
 
   // instances: cornell box spanning x[-1,1], y[0,2], z[-1,1]

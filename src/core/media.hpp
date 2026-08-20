@@ -35,6 +35,26 @@ struct TransferSample {
   Option<PhaseFunction> pf      = {}; ///< phase function at p, exists if .type is SCATTERED
 };
 
+/// @brief equiangular distance sample geometry
+struct EquiangularGeom {
+  R1 D;
+  R1 delta;
+  R1 a;
+  R1 b;
+  R1 theta_a;
+  R1 theta_b;
+
+  EquiangularGeom(const Pnt3 &p, const Ray &r, R1 t_min, R1 t_max) {
+    delta           = (p - r.o) % r.u;
+    const Pnt3 proj = r(delta);
+    a               = t_min - delta;
+    b               = t_max - delta;
+    D               = (p - proj).norm();
+    theta_a         = atan2(a, D);
+    theta_b         = atan2(b, D);
+  }
+};
+
 /// @brief medium properties
 struct MediumProperties {
   Attenuation           sigma_a; ///< absorption coefficient
@@ -51,7 +71,8 @@ struct MediumProperties {
 /// @brief medium interface
 class Medium {
 public:
-  R1 ior;
+  R1   ior;              ///< index of refraction of medium
+  bool scatters = false; ///< flag for medium causing scattering
 
   virtual ~Medium() = default;
 
@@ -60,8 +81,8 @@ public:
   /// @brief evaluate the transmittance along a ray segment
   virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
   /// @brief sample the transfer of a ray through the medium
-  virtual TransferSample           sampleTransfer(
-    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const = 0;
+  virtual TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
+    R1 U_type, R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const = 0;
 };
 
 // *********************************************************************************************
@@ -78,8 +99,8 @@ public:
     return properties;
   }
   inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
-  inline TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override {
+  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
+    R1 U_type, R1 U_equiangular, const Pnt3 &p) const override {
     return {TransferType::EXITED, 1, 1};
   }
 };
@@ -104,8 +125,8 @@ public:
   inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
     return exp(-sigma_a * t_max);
   }
-  TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override;
+  TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
+    R1 U_equiangular, const Pnt3 &p) const override;
 };
 
 /// @brief spatially uniform medium
@@ -121,7 +142,8 @@ public:
   HomogenousMedium(R1 _ior, const Attenuation &_sigma_a, const Attenuation &_sigma_s,
     const Radiance &_L_e, PhaseFunction _pf)
       : sigma_a(_sigma_a), sigma_s(_sigma_s), sigma_t(_sigma_a + _sigma_s), L_e(_L_e), pf(_pf) {
-    ior = _ior;
+    ior      = _ior;
+    scatters = true;
   }
 
   inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
@@ -130,8 +152,8 @@ public:
   inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
     return exp(-sigma_t * t_max);
   }
-  TransferSample sampleTransfer(
-    const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type) const override;
+  TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
+    R1 U_equiangular, const Pnt3 &p) const override;
 };
 
 // *********************************************************************************************

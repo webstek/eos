@@ -29,12 +29,13 @@ struct LightSample {
 // *********************************************************************************************
 /// @section light sampler concept (interface definition)
 
-template <typename T> concept LightSamplerInterface =
-    requires(const T &l_sampler, const LightSampleCtx &ctx, ReqPtr<Light> light, R1 U) {
-      { l_sampler.lights };
-      { l_sampler.sampleLight(ctx, U) } -> std::same_as<Option<LightSample>>;
-      { l_sampler.pmfLight(ctx, light) } -> std::same_as<R1>;
-    };
+template <typename T> concept LightSamplerInterface = requires(
+  const T &l_sampler, const LightSampleCtx &ctx, ReqPtr<Light> light, const Ray &ray, R1 U) {
+  { l_sampler.lights };
+  { l_sampler.sampleLight(ctx, U) } -> std::same_as<Option<LightSample>>;
+  { l_sampler.pmfLight(ctx, light) } -> std::same_as<R1>;
+  { l_sampler.closestCentroid(ray) } -> std::same_as<Pnt3>;
+};
 
 // *********************************************************************************************
 /// @section light sampler definitions
@@ -56,9 +57,25 @@ public:
   inline R1 pmfLight(const LightSampleCtx &ctx, ReqPtr<Light> light) const {
     return 1.f / lights.size();
   }
+  inline Pnt3 closestCentroid(const Ray &ray) const {
+    Pnt3 p;
+    R1   d = R1_SUP;
+    for (const auto l : lights) {
+      if (l->infinite) { continue; } // skip infinite lights
+      const Pnt3 c          = l->centroid();
+      const Vec3 c_parallel = ray.u * (ray.u % (c - ray.o));
+      const R1   D          = (c - c_parallel).norm();
+      if (D < d) {
+        d = D;
+        p = c;
+      }
+    }
+    assert((d != R1_SUP) && "no light with valid centroid found");
+    return p;
+  }
 };
 static_assert(LightSamplerInterface<UniformLightSampler>,
-    "UniformLightSampler does not fulfill LightSamplerInterface");
+  "UniformLightSampler does not fulfill LightSamplerInterface");
 
 // *********************************************************************************************
 /// @section alias generic sampler on compilation flag
