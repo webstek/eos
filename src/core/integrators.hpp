@@ -106,4 +106,40 @@ public:
     const Attenuation &beta_p, const R3 &p_p, u8 channel) const;
 };
 
+// *********************************************************************************************
+/// @section bidirectional integrators
+
+/// @brief type of path vertex
+enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT };
+
+/// @brief path information at a vertex
+struct PathVertex {
+  VertexType         type;
+  Attenuation        beta;
+  R3                 pdf_next;
+  R3                 pdf_prev;
+  ScatteringFunction sf;
+  bool               delta_scatter;
+};
+
+/// @brief information about the camera subpath
+struct CamSubpath {};
+
+/// @brief information about the light subpath
+struct LightSubpath {};
+
+/// @brief bidirectional path integrator
+class SurfBPTIntegrator : public PathIntegrator {
+  u32 max_cam_segs;
+  u32 max_light_segs;
+
+public:
+  SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
+      : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
+
+  Radiance     Li(const Ray &ray, NumSampler &sampler) const override;
+  CamSubpath   sampleCameraSubpath(const Ray &ray, NumSampler &sampler) const;
+  LightSubpath sampleLightSubpath(ReqPtr<Light> light, NumSampler &sampler) const;
+};
+
 } // namespace eos

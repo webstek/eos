@@ -527,4 +527,16 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   return L_d;
 }
 
+// *********************************************************************************************
+/// @section bidirectional surface integrator
+
+Radiance SurfBPTIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
+  // build camera path from ray
+  const auto cam_subpath = sampleCameraSubpath(ray, sampler);
+
+  // build light path
+
+  // connect paths
+}
+
 } // namespace eos
