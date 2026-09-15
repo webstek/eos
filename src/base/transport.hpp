@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transport.hpp
-/// @version 0.14
-/// @date 2026-08-16
+/// @version 0.15
+/// @date 2026-09-15
 /// @author Kyle Webster
 /// @brief Quantity transported by rays
 // ************************************
@@ -11,6 +11,9 @@
 #include "base/numeric.hpp"
 
 namespace eos {
+
+/// @brief transport type
+enum TransportType { RADIANCE, IMPORTANCE };
 
 // *********************************************************************************************
 /// @section Radiance definition

@@ -179,7 +179,8 @@ public:
 
   CamSubpath   sampleCameraSubpath(const CameraSampleCtx &ctx, NumSampler &sampler) const;
   LightSubpath sampleLightSubpath(const LightSampleCtx &ctx, NumSampler &sampler) const;
-  void randomWalk(std::vector<PathVertex> &vertices, const Ray &ray, NumSampler &sampler) const;
+  void randomWalk(std::vector<PathVertex> &vertices, const Ray &ray, NumSampler &sampler,
+    TransportType transport_sample_type) const;
   void splatPaths(Film *film, const N2 &stratum, const CamSubpath &cam_subpath,
     const LightSubpath &light_subpath) const;
 

@@ -541,7 +541,7 @@ CamSubpath SurfBPTIntegrator::sampleCameraSubpath(
     cam_sample.W_e0 / cam_sample.dPdA, cam_sample.dPdA, cam_sample.dPdProjSig, camera, false);
 
   // random walk the rest of the subpath, z_1...z_{n_c-1}
-  randomWalk(cam_subpath.verts, cam_sample.ray, sampler);
+  randomWalk(cam_subpath.verts, cam_sample.ray, sampler, TransportType::RADIANCE);
   cam_subpath.n_c = cam_subpath.verts.size(); // set number of vertices in subpath
   return cam_subpath;
 }
@@ -562,11 +562,41 @@ LightSubpath SurfBPTIntegrator::sampleLightSubpath(
   const auto Le_sample = light_sample->light->sampleLe(U_Le);
 
   // add light vertex, y_0
+  light_subpath.verts.emplace_back(VertexType::LIGHT, Le_sample.ray.o,
+    Le_sample.L_e / Le_sample.dPdA, Le_sample.dPdProjSig, Le_sample.dPdA, light_sample->light,
+    false);
 
   // random walk the rest of the subpath, y_1...y_{n_L-1}
-  randomWalk(light_subpath.verts, Le_sample.ray, sampler);
+  randomWalk(light_subpath.verts, Le_sample.ray, sampler, TransportType::IMPORTANCE);
   light_subpath.n_l = light_subpath.verts.size();
   return light_subpath;
+}
+
+void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ray,
+  NumSampler &sampler, TransportType transport_type) const {
+  // iteration variables
+  Ray r = ray;
+  u32 i = 1; // next vertex index
+
+  while (true) { // compute next vertex
+    const auto intr = aggregate->intersect(r);
+    if (!intr) { // misses scene, terminate subpath
+      break;
+    }
+
+    // hits surface or volume bounds
+    if (!intr->surf) {
+      r = {intr->geom.p, r.u};
+      continue;
+    }
+
+    // hits surface, get scatter function, sample new direction, add vertex
+    const auto bxdf  = intr->surf->bxdf;
+    bool       delta = bxdf::isDelta(bxdf);
+
+    const Vec3 w        = intr->geom.toLocal(-r.u);
+    const auto f_sample = bxdf::sampleDir(bxdf, w, sampler.R1(), sampler.R2(), transport_type);
+  }
 }
 
 } // namespace eos
