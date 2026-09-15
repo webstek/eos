@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.hpp
-/// @version 0.1
-/// @date 2026-08-17
+/// @version 0.2
+/// @date 2026-09-14
 /// @author Kyle Webster
 /// @brief Test scene declarations
 // *******************************
@@ -24,5 +24,8 @@ std::unique_ptr<Scene> cornellFog();
 
 /// @brief volumetric caustic: dielectric sphere focusing a tiny light into fog
 std::unique_ptr<Scene> volumeCaustic();
+
+/// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
+std::unique_ptr<Scene> sphereTrio();
 
 } // namespace eos

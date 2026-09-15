@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.17
-/// @date 2026-08-20
+/// @version 0.18
+/// @date 2026-09-14
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -18,7 +18,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(cornellBox);
+    scene = scene_loader.loadScene(sphereTrio);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);
@@ -27,7 +27,7 @@ void Eos::run() {
 
   // render!
   const auto integrator    = config.integrator.instantiate(scene.get());
-  Renderer   renderer      = {&film, scene.get(), integrator.get()};
+  Renderer   renderer      = {&film, integrator.get()};
   renderer.report_progress = config.report_progress;
   renderer.spw             = config.spw;
   renderer.wpc             = config.wpc;

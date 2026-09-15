@@ -10,6 +10,7 @@
 #include "base/transport.hpp"
 #include "base/utils.hpp"
 #include "core/aggregates.hpp"
+#include "core/film.hpp"
 #include "core/lights.hpp"
 #include "core/lightsamplers.hpp"
 #include "core/numsamplers.hpp"
@@ -27,7 +28,13 @@ class PathIntegrator; // forward declaration
 /// @section integrator structs and enums
 
 /// @brief integrator type enum for runtime instantiation
-enum PathIntegratorType { DIRECT_ILLUM, SURF_SCATTERING, VOL_SCATTERING, SURF_VOL_SCATTERING };
+enum PathIntegratorType {
+  DIRECT_ILLUM,
+  SURF_SCATTERING,
+  VOL_SCATTERING,
+  SURF_VOL_SCATTERING,
+  BIDIRECTIONAL_SURF_SCATTERING,
+};
 
 /// @brief integrator config
 struct PathIntegratorConfig {
@@ -44,6 +51,7 @@ struct PathIntegratorConfig {
 /// @brief path integrator base class
 class PathIntegrator {
 protected:
+  ReqPtr<Camera>             camera;          ///< scene camera
   ReqPtr<Aggregate>          aggregate;       ///< scene aggregate
   LightSampler               light_sampler;   ///< light sampler
   std::vector<ReqPtr<Light>> infinite_lights; ///< environment and directional lights
@@ -51,7 +59,8 @@ protected:
 public:
   virtual ~PathIntegrator() = default;
   PathIntegrator(ReqPtr<Scene> scene)
-      : aggregate(scene->aggregates[0].get()), light_sampler(scene->lights) {
+      : camera(scene->getCamera()), aggregate(scene->aggregates[0].get()),
+        light_sampler(scene->lights) {
     for (const auto &light : scene->lights) {
       if (light->infinite) { infinite_lights.push_back(light.get()); }
     }
@@ -59,6 +68,20 @@ public:
 
   /// @brief integrates differential irradiance along a ray
   virtual Radiance Li(const Ray &ray, NumSampler &sampler) const = 0;
+
+  /// @brief integrates a sample contribution into a stratum of the film
+  virtual void integrate(Film *film, const N2 &stratum, NumSampler &sampler) const {
+    // generate camera sample
+    const R4 xi      = sampler.R4();
+    const R2 uv_film = {
+      (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
+    const R2 U_lens = {xi.z, xi.w};
+
+    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
+    const auto            cam_sample = camera->sampleRay(cs_ctx);
+    const Radiance        L          = Li(cam_sample.ray, sampler) * cam_sample.weight;
+    film->splat(stratum.x, stratum.y, L.val);
+  }
 };
 
 /// @brief direct illumination integration only
@@ -114,19 +137,36 @@ enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT };
 
 /// @brief path information at a vertex
 struct PathVertex {
-  VertexType         type;
-  Attenuation        beta;
-  R3                 pdf_next;
-  R3                 pdf_prev;
-  ScatteringFunction sf;
-  bool               delta_scatter;
+  VertexType  type;  ///< vertex type
+  Pnt3        p;     ///< position of the vertex
+  Attenuation alpha; ///< subpath contribution after scattering through vertex
+  union {
+    R1 dPdProjSig_o; ///< projected solid angle pdf of outgoing direction
+    R1 dPdA_cam;     ///< area measure pdf of camera vertex position
+  };
+  union {
+    R1 dPdProjSig_i; ///< projected solid angle pdf of incoming direction
+    R1 dPdA_light;   ///< area measure pdf of light vertex position
+  };
+  union {
+    ScatteringFunction sf;     ///< scattering function at interior vertex
+    OptPtr<Camera>     camera; ///< camera for importance evaluation at camera vertex
+    OptPtr<Light>      light;  ///< light for radiance evaluation at light vertex
+  };
+  bool delta_scatter; ///< delta scattering event flag
 };
 
 /// @brief information about the camera subpath
-struct CamSubpath {};
+struct CamSubpath {
+  u32                     n_c;
+  std::vector<PathVertex> verts;
+};
 
 /// @brief information about the light subpath
-struct LightSubpath {};
+struct LightSubpath {
+  u32                     n_l;
+  std::vector<PathVertex> verts;
+};
 
 /// @brief bidirectional path integrator
 class SurfBPTIntegrator : public PathIntegrator {
@@ -137,9 +177,31 @@ public:
   SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
       : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
 
-  Radiance     Li(const Ray &ray, NumSampler &sampler) const override;
-  CamSubpath   sampleCameraSubpath(const Ray &ray, NumSampler &sampler) const;
-  LightSubpath sampleLightSubpath(ReqPtr<Light> light, NumSampler &sampler) const;
+  CamSubpath   sampleCameraSubpath(const CameraSampleCtx &ctx, NumSampler &sampler) const;
+  LightSubpath sampleLightSubpath(const LightSampleCtx &ctx, NumSampler &sampler) const;
+  void randomWalk(std::vector<PathVertex> &vertices, const Ray &ray, NumSampler &sampler) const;
+  void splatPaths(Film *film, const N2 &stratum, const CamSubpath &cam_subpath,
+    const LightSubpath &light_subpath) const;
+
+  /// @warning BPT integrator does not use Li method
+  Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
+  void     integrate(Film *film, const N2 &stratum, NumSampler &sampler) const override {
+    // generate camera subpath
+    const R4 xi      = sampler.R4();
+    const R2 uv_film = {
+      (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
+    const R2 U_lens = {xi.z, xi.w};
+
+    const CameraSampleCtx cs_ctx      = {uv_film, U_lens};
+    const auto            cam_subpath = sampleCameraSubpath(cs_ctx, sampler);
+
+    // generate light subpath
+    const LightSampleCtx ls_ctx        = camera->getLightSampleCtx(U_lens);
+    const auto           light_subpath = sampleLightSubpath(ls_ctx, sampler);
+
+    // add contribution from all possible subpaths
+    splatPaths(film, stratum, cam_subpath, light_subpath);
+  }
 };
 
 } // namespace eos

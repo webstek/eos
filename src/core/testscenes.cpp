@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.2
-/// @date 2026-08-20
+/// @version 0.3
+/// @date 2026-09-14
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -370,6 +370,94 @@ std::unique_ptr<Scene> volumeCaustic() {
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
+/// @details ported from an xml scene description; blinn materials are approximated with
+/// Lambertian/DeltaReflection/DeltaDielectric since no blinn material is implemented
+std::unique_ptr<Scene> sphereTrio() {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // camera: straight-on view down +y, 30 degree horizontal fov
+  const Pnt3 from         = {0, -60, 12};
+  const Pnt3 to           = {0, 0, 12};
+  const R1   fov          = 30.f * PI / 180;
+  const R1   film_w       = 0.036f;
+  const R1   aspect_ratio = 1280.f / 720.f;
+  const R1   focal_length = 0.5f * film_w / tan(0.5f * fov);
+  const R1   focus_dist   = (to - from).norm();
+  const R2   film_dim     = {film_w, film_w / aspect_ratio};
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
+
+  // media
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, 0, 0)); // clear glass
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+
+  // materials (blinn materials approximated: pure diffuse -> Lambertian, mirror ->
+  // DeltaReflection, dielectric -> DeltaDielectric)
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(R3(0.9))); // reflective
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
+
+  // primitives
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[0].get(), nullptr)); // wall (bottom/top/back)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[1].get(), nullptr)); // wallRed (left)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[2].get(), nullptr)); // wallGreen (right)
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[3].get(), nullptr)); // reflective sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(glass, vacuum),
+    Surface(scene->materials[4].get(), nullptr)); // refractive sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[5].get(), nullptr)); // smooth sphere
+
+  // box dimensions: half-width (x), half-length (y), height (z)
+  const R1 wx = 15;
+  const R1 wy = 20;
+  const R1 wz = 24;
+  const R1 ws = 32; // wall plane half-extent
+
+  // instances (box group is offset by z=12 in the source scene)
+  scene->instances.emplace_back( // bottom wall
+    scene->primitives[0], translate(scale({ws, ws, 1}), {0, 0, 0}));
+  scene->instances.emplace_back( // top wall
+    scene->primitives[0], translate(rotate(scale({ws, ws, 1}), {1, 0, 0}, PI), {0, 0, wz}));
+  scene->instances.emplace_back( // back wall
+    scene->primitives[0],
+    translate(rotate(scale({ws, ws, 1}), {1, 0, 0}, PI_2), {0, wy, wz / 2}));
+  scene->instances.emplace_back( // left wall (red)
+    scene->primitives[1],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
+  scene->instances.emplace_back( // right wall (green)
+    scene->primitives[2],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, -PI_2), {wx, 0, wz / 2}));
+  scene->instances.emplace_back( // reflective sphere
+    scene->primitives[3], translate(scale({6}), {0, 4, 6}));
+  scene->instances.emplace_back( // refractive sphere
+    scene->primitives[4], translate(scale({5}), {9, -3, 5}));
+  scene->instances.emplace_back( // smooth sphere
+    scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  // lights
+  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0, 0, 18), Radiance(500)));
 
   return scene;
 }

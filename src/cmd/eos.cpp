@@ -73,7 +73,8 @@ int main(int argc, char *argv[]) {
   app.add_option("-W,--spw", spw, "Samples per wave")->capture_default_str();
 
   app
-    .add_option("--waves-per-checkpoint", wpc, "Write a preview image every n waves (0 = off)")
+    .add_option(
+      "-C,--waves-per-checkpoint", wpc, "Write a preview image every n waves (0 = off)")
     ->capture_default_str();
   app.add_flag("--separate-checkpoints", separate_checkpoints,
     "Write each checkpoint to its own numbered file");

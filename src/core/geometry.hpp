@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.7
-/// @date 2026-08-20
+/// @version 0.8
+/// @date 2026-09-15
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -80,6 +80,9 @@ public:
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
     return shape->pdfVisibleSurface(p, w);
+  }
+  inline SurfaceSample sampleSurface(const R2 &U) const override {
+    return shape->sampleSurface(U);
   }
 
   inline Bounds bounds() const override { return shape->bounds(); }

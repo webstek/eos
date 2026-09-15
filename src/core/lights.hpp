@@ -29,6 +29,14 @@ struct LightLiSample {
   R1       d;   ///< distance to point on light from sample context point
 };
 
+/// @brief outgoing radiance position and direction sample
+struct LightLeSample {
+  Ray      ray;
+  Radiance L_e;
+  R1       dPdA;
+  R1       dPdProjSig;
+};
+
 /// @brief sample context
 struct LightSampleCtx {
   Pnt3 p;    ///< point to sample from
@@ -37,7 +45,9 @@ struct LightSampleCtx {
   Vec3 dpdv; ///< bitangent at p
 
   LightSampleCtx() = default;
-  LightSampleCtx(const Vec3 &_p) : p(_p), n({0, 0, 1}), dpdu({1, 0, 0}), dpdv({0, 1, 0}) {}
+  LightSampleCtx(const Pnt3 &_p, const Nrm3 &_n, const Vec3 &u, const Vec3 &v)
+      : p(_p), n(_n), dpdu(u), dpdv(v) {}
+  LightSampleCtx(const Pnt3 &_p) : p(_p), n({0, 0, 1}), dpdu({1, 0, 0}), dpdv({0, 1, 0}) {}
   LightSampleCtx(const GeometryIntersection &geom)
       : p(geom.p), n(geom.n), dpdu(geom.dpdu), dpdv(geom.dpdv) {}
   inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
@@ -59,6 +69,8 @@ public:
   virtual Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const = 0;
   /// @brief pdf of the light's sampling routine
   virtual R1                    pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const = 0;
+  /// @brief samples an outgoing direction from a point on the light
+  virtual LightLeSample         sampleLe(const R4 &U) const = 0;
   /// @brief infinite light's emission along a ray
   /// @warning should only be called from infinite lights
   virtual inline Radiance       Le(const Ray &ray) const = 0;
@@ -91,6 +103,11 @@ public:
   };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
 
+  inline LightLeSample sampleLe(const R4 &U) const override {
+    const Vec3 w_o = sampleUnitSphereUniform({U.z, U.w});
+    return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform()};
+  }
+
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite-light");
     return 0;
@@ -107,6 +124,7 @@ class AreaLight : public Light {
   Radiance        L_e;               ///< emitted radiance
   const Geometry *geom;              ///< view of associated geometry
   Transform       transform;         ///< transform of associated geometry
+  R1              inv_sa;            ///< 1/surface area of the transformed geometry
   bool            two_sided = false; ///< emission on both sides or not
 
 public:
@@ -122,7 +140,32 @@ public:
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
   R1                    pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override;
-  inline Radiance       Le(const Ray &ray) const override {
+
+  inline LightLeSample sampleLe(const R4 &U) const override {
+    // sample point on geometry
+    const auto  surf_sample = geom->sampleSurface({U.x, U.y});
+    const Pnt3  p           = transform.forwardPnt(surf_sample.p);
+    const Basis basis       = transform.forward(surf_sample.basis);
+    const R1    dPdA        = inv_sa;
+
+    // sample direction according to sidedness
+    Vec3 w_o;
+    R1   dPdProjSig;
+    if (two_sided) {
+      /// TODO: switch to sphere cosine sampling if NaN issues arise
+      w_o        = sampleUnitSphereUniform({U.z, U.w});
+      dPdProjSig = pdfUnitSphereUniform() / abs(w_o % basis.e2);
+    } else {
+      const Vec3 u_o = sampleUnitHemisphereCosine({U.z, U.w});
+      w_o            = basis.fromBasis(u_o);
+      dPdProjSig     = INV_PI;
+    }
+
+    // fill sample info
+    return {Ray(p, w_o), L_e, dPdA, dPdProjSig};
+  }
+
+  inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite light");
     return 0;
   }

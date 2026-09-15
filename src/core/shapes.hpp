@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
 /// @version 0.10
-/// @date 2026-08-20
+/// @date 2026-09-15
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -40,7 +40,6 @@ struct ShapeSample {
 
 // *********************************************************************************************
 /// @section Shape interface and definitions
-/// TODO: surface sampling
 
 /// @brief Shape interface
 class Shape : public Intersectable<ShapeIntersection>, public SurfaceSampleable<ShapeSample> {
@@ -71,7 +70,15 @@ struct Sphere : public Shape {
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
     return pdfUnitSphereUniform();
-  };
+  }
+  inline SurfaceSample sampleSurface(const R2 &U) const override {
+    const Pnt3 p         = sampleUnitSphereUniform(U);
+    const Nrm3 n         = p;
+    const R1   cos_theta = clamp(-1, p.z, 1);
+    const R1   phi       = atan2f(p.y, p.x);
+    const Vec3 v         = {cos_theta * cos(phi), cos_theta * sin(phi), -sin(acos(cos_theta))};
+    return {p, {v ^ n, v, n}};
+  }
 
 private:
   inline Vec3 dpdv(const R2 &uv) const {
@@ -97,6 +104,10 @@ struct Plane : public Shape {
     return {0.25f, cosu, x, R3(0, 0, 1)};
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 0.25; }
+  inline SurfaceSample sampleSurface(const R2 &U) const override {
+    const Pnt3 p = R3(2 * U - 1, 0);
+    return {p, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+  }
 
 private:
   inline Vec3 dpdv() const { return {0, 1, 0}; }
@@ -129,6 +140,12 @@ struct Cube : public Shape {
     return {1.f / 24, cosu, x, n};
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 1.f / 24; }
+  inline SurfaceSample sampleSurface(const R2 &U) const override {
+    const Pnt3 p = Cube::p(U);
+    Nrm3       n = normal(p);
+    Vec3       v = dpdv(p);
+    return {p, {v ^ n, v, n}};
+  }
 
 private:
   inline Nrm3 normal(const Pnt3 &p) const {

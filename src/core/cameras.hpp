@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.5
-/// @date 2026-08-01
+/// @version 0.6
+/// @date 2026-09-14
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -26,6 +26,10 @@ struct CameraSampleCtx {
 struct CameraRaySample {
   Ray ray;          ///< world ray from pupil into world
   R1  weight = 1.0; ///< ray weighting
+  R1  W_e0;         ///< lens importance
+  R1  W_e1;         ///< direction importance
+  R1  dPdA;         ///< area measure lens sampling pdf
+  R1  dPdProjSig;   ///< projected solid angle measure direction sampling pdf
 };
 
 // *********************************************************************************************
@@ -38,7 +42,17 @@ protected:
 public:
   virtual ~Camera() = default;
 
-  constexpr virtual CameraRaySample sampleRay(const CameraSampleCtx &ctx) const = 0;
+  /// @brief sample a ray using sample ctx
+  inline virtual CameraRaySample sampleRay(const CameraSampleCtx &ctx) const = 0;
+
+  /// @brief generate a light sample ctx at lens parameterization uv
+  inline virtual LightSampleCtx getLightSampleCtx(const R2 &uv) const = 0;
+
+  inline virtual R1 dPdA() const                   = 0;
+  inline virtual R1 dPdProjSig(R1 cos_theta) const = 0;
+
+  inline virtual R1 W_e0() const { return dPdA(); }
+  inline virtual R1 W_e1(R1 cos_theta) const { return dPdProjSig(cos_theta); }
 };
 
 /// @brief perspective camera
@@ -50,7 +64,7 @@ class PerspectiveCamera : public Camera {
 
 public:
   PerspectiveCamera(
-      const Transform &T, R2 film_dim, R1 focal_len, R1 focus_dist, R1 f_stop = R1_SUP)
+    const Transform &T, R2 film_dim, R1 focal_len, R1 focus_dist, R1 f_stop = R1_SUP)
       : dim(film_dim) {
     transform = T;
     if (0 < f_stop && f_stop < R1_SUP) { aperture = 0.5 * focal_len / f_stop; }
@@ -58,6 +72,7 @@ public:
     image_dist = focal_len * focus_dist / (focus_dist - focal_len);
     projector  = focus_dist / image_dist;
   }
+
   inline CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
     const R3 p_image    = projector * R3(dim * (ctx.uv_film - 0.5), -image_dist);
     R3       p_aperture = {0, 0, 0};
@@ -65,8 +80,26 @@ public:
       const R2 dp = sampleDiskUniform(aperture, ctx.U_lens);
       p_aperture += {dp, 0};
     }
-    const Ray w_ray = transform.forward(Ray(p_aperture, p_image - p_aperture));
-    return {Ray(w_ray.o, w_ray.u.normalized()), 1.0};
+    const Ray w_ray = transform.forward(Ray(p_aperture, (p_image - p_aperture).normalized()));
+    const R1  p_A   = dPdA();
+    const R1  p_dir = dPdProjSig(abs(w_ray.u % transform.z));
+    // weight is W_e0*W_e1/p_A*p_dir = 1.0
+    return {w_ray, 1.0, p_A, p_dir, p_A, p_dir};
+  }
+
+  inline LightSampleCtx getLightSampleCtx(const R2 &U_lens) const {
+    Pnt3 p_cam = {0, 0, 0};
+    if (aperture > 0) { p_cam += {sampleDiskUniform(aperture, U_lens), 0}; }
+    LightSampleCtx ls_ctx = {
+      transform.forwardPnt(p_cam), -transform.z, -transform.x, transform.y};
+    return ls_ctx;
+  }
+
+  inline R1 dPdA() const override {
+    return aperture > 0 ? 1.f / (TWO_PI * aperture * aperture) : 1.f;
+  }
+  inline R1 dPdProjSig(R1 cos_theta) const override {
+    return projector * image_dist / (dim.x * dim.y * pow(cos_theta, 4));
   }
 };
 

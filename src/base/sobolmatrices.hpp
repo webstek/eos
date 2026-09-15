@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sobolmatrices.hpp
-/// @version 0.1
-/// @date 2026-08-11
+/// @version 0.2
+/// @date 2026-09-15
 /// @author Kyle Webster
 /// @brief Sobol direction matrices
 // ********************************
@@ -18,7 +18,7 @@ static constexpr u32 SOBOL_BITS = 32;
 
 /// @brief basic sobol direction matrices for first 4 dimensions
 /// @details
-/// Excerpt from Brent Burley's "Practical Hash-based Own Scrambling"
+/// Excerpt from Brent Burley's "Practical Hash-based Owen Scrambling"
 /// https://jcgt.org/published/0009/04/01/
 static constexpr u32 sobol_dirs[4][32] = {
   {0x80000000, 0x40000000, 0x20000000, 0x10000000,

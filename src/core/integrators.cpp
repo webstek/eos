@@ -491,7 +491,7 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
     medium = transmission_medium;
   }
   while (d > TOL) {
-    const auto intr = aggregate->intersect(r, R1_EPS, d);
+    const auto intr = aggregate->intersect(r, TOL, d);
     if (intr && intr->surf) { return 0; } // occluded
     if (!intr) { break; }                 // final segment
 
@@ -530,13 +530,43 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
 // *********************************************************************************************
 /// @section bidirectional surface integrator
 
-Radiance SurfBPTIntegrator::Li(const Ray &ray, NumSampler &sampler) const {
-  // build camera path from ray
-  const auto cam_subpath = sampleCameraSubpath(ray, sampler);
+CamSubpath SurfBPTIntegrator::sampleCameraSubpath(
+  const CameraSampleCtx &ctx, NumSampler &sampler) const {
+  // get initial ray to start subpath with
+  const auto cam_sample = camera->sampleRay(ctx);
 
-  // build light path
+  // add camera vertex, z_0
+  CamSubpath cam_subpath;
+  cam_subpath.verts.emplace_back(VertexType::CAMERA, cam_sample.ray.o,
+    cam_sample.W_e0 / cam_sample.dPdA, cam_sample.dPdA, cam_sample.dPdProjSig, camera, false);
 
-  // connect paths
+  // random walk the rest of the subpath, z_1...z_{n_c-1}
+  randomWalk(cam_subpath.verts, cam_sample.ray, sampler);
+  cam_subpath.n_c = cam_subpath.verts.size(); // set number of vertices in subpath
+  return cam_subpath;
+}
+
+LightSubpath SurfBPTIntegrator::sampleLightSubpath(
+  const LightSampleCtx &ctx, NumSampler &sampler) const {
+  LightSubpath light_subpath;
+
+  // get initial ray to start subpath with
+  const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
+  const R4   U_Le         = sampler.R4();
+  if (!light_sample) {
+    light_subpath.n_l = 0;
+    return light_subpath;
+  }
+
+  // sample ray from light source
+  const auto Le_sample = light_sample->light->sampleLe(U_Le);
+
+  // add light vertex, y_0
+
+  // random walk the rest of the subpath, y_1...y_{n_L-1}
+  randomWalk(light_subpath.verts, Le_sample.ray, sampler);
+  light_subpath.n_l = light_subpath.verts.size();
+  return light_subpath;
 }
 
 } // namespace eos
