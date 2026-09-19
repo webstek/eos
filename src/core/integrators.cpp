@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.17
-/// @date 2026-08-20
+/// @version 0.18
+/// @date 2026-09-18
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -537,7 +537,7 @@ CamSubpath SurfBPTIntegrator::sampleCameraSubpath(
 
   // add camera vertex, z_0
   CamSubpath cam_subpath;
-  cam_subpath.verts.emplace_back(VertexType::CAMERA, cam_sample.ray.o,
+  cam_subpath.verts.emplace_back(VertexType::CAMERA, cam_sample.ray.o, cam_sample.n,
     cam_sample.W_e0 / cam_sample.dPdA, cam_sample.dPdA, cam_sample.dPdProjSig, camera, false);
 
   // random walk the rest of the subpath, z_1...z_{n_c-1}
@@ -562,7 +562,7 @@ LightSubpath SurfBPTIntegrator::sampleLightSubpath(
   const auto Le_sample = light_sample->light->sampleLe(U_Le);
 
   // add light vertex, y_0
-  light_subpath.verts.emplace_back(VertexType::LIGHT, Le_sample.ray.o,
+  light_subpath.verts.emplace_back(VertexType::LIGHT, Le_sample.ray.o, Le_sample.n,
     Le_sample.L_e / Le_sample.dPdA, Le_sample.dPdProjSig, Le_sample.dPdA, light_sample->light,
     false);
 
@@ -575,8 +575,9 @@ LightSubpath SurfBPTIntegrator::sampleLightSubpath(
 void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ray,
   NumSampler &sampler, TransportType transport_type) const {
   // iteration variables
-  Ray r = ray;
-  u32 i = 1; // next vertex index
+  Ray         r     = ray;
+  u32         i     = 1; // next vertex index
+  Attenuation alpha = 1;
 
   while (true) { // compute next vertex
     const auto intr = aggregate->intersect(r);
@@ -594,8 +595,36 @@ void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ra
     const auto bxdf  = intr->surf->bxdf;
     bool       delta = bxdf::isDelta(bxdf);
 
-    const Vec3 w        = intr->geom.toLocal(-r.u);
-    const auto f_sample = bxdf::sampleDir(bxdf, w, sampler.R1(), sampler.R2(), transport_type);
+    const Vec3 w_prev = intr->geom.toLocal(-r.u);
+    const auto f_sample =
+      bxdf::sampleDir(bxdf, w_prev, sampler.R1(), sampler.R2(), transport_type);
+    if (!f_sample) { // end of subpath
+      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, alpha, 0, 0,
+        ScatteringFunction(bxdf), delta);
+      break;
+    } else {
+      const Vec3 w_next = f_sample->w;
+
+      const R1 dPdProjSig_next = f_sample->pdf / abs(w_next.z);
+      const R1 dPdProjSig_prev =
+        (delta ? 1 : bxdf::pdfDir(bxdf, w_next, w_prev)) / abs(w_prev.z);
+
+      R1 dPdProjSig_i, dPdProjSig_o;
+      if (transport_type == TransportType::RADIANCE) {
+        dPdProjSig_o = dPdProjSig_prev;
+        dPdProjSig_i = dPdProjSig_next;
+      } else { // TransportType::IMPORTANCE
+        dPdProjSig_o = dPdProjSig_next;
+        dPdProjSig_i = dPdProjSig_prev;
+      }
+      alpha *= f_sample->f / dPdProjSig_next;
+
+      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, alpha, dPdProjSig_o,
+        dPdProjSig_i, ScatteringFunction(bxdf), delta);
+    }
+
+    // update ray for next segment
+    r = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
   }
 }
 

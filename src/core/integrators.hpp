@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.16
-/// @date 2026-08-16
+/// @version 0.17
+/// @date 2026-08-18
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -139,6 +139,7 @@ enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT };
 struct PathVertex {
   VertexType  type;  ///< vertex type
   Pnt3        p;     ///< position of the vertex
+  Nrm3        n;     ///< normal at vertex (not set for medium vertex)
   Attenuation alpha; ///< subpath contribution after scattering through vertex
   union {
     R1 dPdProjSig_o; ///< projected solid angle pdf of outgoing direction

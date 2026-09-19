@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.10
-/// @date 2026-08-20
+/// @version 0.11
+/// @date 2026-09-18
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -35,6 +35,7 @@ struct LightLeSample {
   Radiance L_e;
   R1       dPdA;
   R1       dPdProjSig;
+  Nrm3     n;
 };
 
 /// @brief sample context
@@ -105,7 +106,7 @@ public:
 
   inline LightLeSample sampleLe(const R4 &U) const override {
     const Vec3 w_o = sampleUnitSphereUniform({U.z, U.w});
-    return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform()};
+    return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform(), w_o};
   }
 
   inline Radiance Le(const Ray &ray) const override {
@@ -136,6 +137,7 @@ public:
   inline void setGeometry(const Geometry *_geom, const Transform &T) {
     geom      = _geom;
     transform = T;
+    /// TODO: set inv_sa here as well
   }
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
@@ -162,7 +164,8 @@ public:
     }
 
     // fill sample info
-    return {Ray(p, w_o), L_e, dPdA, dPdProjSig};
+    const Nrm3 n = w_o % basis.e2 > 0 ? basis.e2 : -basis.e2;
+    return {Ray(p, w_o), L_e, dPdA, dPdProjSig, n};
   }
 
   inline Radiance Le(const Ray &ray) const override {

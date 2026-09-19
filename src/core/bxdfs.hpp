@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.9
-/// @date 2026-08-14
+/// @version 0.10
+/// @date 2026-09-18
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -35,14 +35,14 @@ struct BxDFSample {
 /// @section BxDF concept (interface definition)
 
 template <typename T> concept BxDFInterface =
-  requires(const T &bxdf, const Vec3 &w, R1 U_lobe, const R2 &U_dir) {
+  requires(const T &bxdf, const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) {
     { bxdf.delta };
     { bxdf.ior_i };
     { bxdf.ior_t };
     { bxdf.f(w, w) } -> std::same_as<Attenuation>; // BxDF value
     { bxdf.pdfDir(w, w) } -> std::same_as<R1>;     // solid-angle measure pdf
     {
-      bxdf.sampleDir(w, U_lobe, U_dir)
+      bxdf.sampleDir(w, U_lobe, U_dir, transport)
     } -> std::same_as<Option<BxDFSample>>; // direction sampling
   };
 
@@ -65,7 +65,8 @@ public:
   inline R1 pdfDir(const Vec3 &w_i, const Vec3 &w_o) const {
     return pdfUnitHemisphereCosine(w_i.z);
   };
-  inline Option<BxDFSample> sampleDir(const Vec3 &w, R1 U_lobe, const R2 &U_dir) const {
+  inline Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
     Vec3 w_f = sampleUnitHemisphereCosine(U_dir); // cosine weighted sampling
     R1   pdf = pdfUnitHemisphereCosine(w_f.z);    // sample pdf
     return {pdf, w_f, INV_PI * k_d, k_d, false};
@@ -86,7 +87,8 @@ public:
 
   inline Attenuation        f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
   inline R1                 pdfDir(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
-  inline Option<BxDFSample> sampleDir(const Vec3 &w, R1 U_lobe, const R2 &U_dir) const {
+  inline Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
     Vec3 w_f = {-w.x, -w.y, w.z};
     R1   pdf = 1;
     return {pdf, w_f, k_s / w.z, k_s, false};
@@ -105,7 +107,8 @@ public:
 
   inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
   inline R1          pdfDir(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
-  Option<BxDFSample> sampleDir(const Vec3 &w, R1 U_lobe, const R2 &U_dir) const;
+  Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
 };
 static_assert(BxDFInterface<DeltaDielectricBSDF>, "interface not met");
 
@@ -135,9 +138,10 @@ inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
 }
 
 /// @brief bxdf direction sampling
-inline Option<BxDFSample> sampleDir(
-  const BxDF &bxdf, const Vec3 &w, R1 U_lobe, const R2 &U_dir) {
-  return std::visit([&](const auto b) { return b.sampleDir(w, U_lobe, U_dir); }, bxdf);
+inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const Vec3 &w, R1 U_lobe, const R2 &U_dir,
+  TransportType transport = TransportType::RADIANCE) {
+  return std::visit(
+    [&](const auto b) { return b.sampleDir(w, U_lobe, U_dir, transport); }, bxdf);
 }
 
 /// @brief bxdf direction sampling solid-angle pdf

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.6
-/// @date 2026-09-14
+/// @version 0.7
+/// @date 2026-09-18
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -24,12 +24,13 @@ struct CameraSampleCtx {
 
 /// @brief camera ray sample
 struct CameraRaySample {
-  Ray ray;          ///< world ray from pupil into world
-  R1  weight = 1.0; ///< ray weighting
-  R1  W_e0;         ///< lens importance
-  R1  W_e1;         ///< direction importance
-  R1  dPdA;         ///< area measure lens sampling pdf
-  R1  dPdProjSig;   ///< projected solid angle measure direction sampling pdf
+  Ray  ray;          ///< world ray from pupil into world
+  R1   weight = 1.0; ///< ray weighting
+  R1   W_e0;         ///< lens importance
+  R1   W_e1;         ///< direction importance
+  R1   dPdA;         ///< area measure lens sampling pdf
+  R1   dPdProjSig;   ///< projected solid angle measure direction sampling pdf
+  Nrm3 n;            ///< world normal of ray origin
 };
 
 // *********************************************************************************************
@@ -84,7 +85,7 @@ public:
     const R1  p_A   = dPdA();
     const R1  p_dir = dPdProjSig(abs(w_ray.u % transform.z));
     // weight is W_e0*W_e1/p_A*p_dir = 1.0
-    return {w_ray, 1.0, p_A, p_dir, p_A, p_dir};
+    return {w_ray, 1.0, p_A, p_dir, p_A, p_dir, transform.forwardNrm({0, 0, -1})};
   }
 
   inline LightSampleCtx getLightSampleCtx(const R2 &U_lens) const {
