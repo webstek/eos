@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.17
-/// @date 2026-08-18
+/// @version 0.19
+/// @date 2026-08-20
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -137,10 +137,14 @@ enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT };
 
 /// @brief path information at a vertex
 struct PathVertex {
-  VertexType  type;  ///< vertex type
-  Pnt3        p;     ///< position of the vertex
-  Nrm3        n;     ///< normal at vertex (not set for medium vertex)
-  Attenuation alpha; ///< subpath contribution after scattering through vertex
+  VertexType type; ///< vertex type
+  Pnt3       p;    ///< position of the vertex
+  Nrm3       n;    ///< normal at vertex (not set for medium vertex)
+  union {
+    Attenuation f;  ///< bxdf attenuation for this vertex
+    Attenuation We; ///< emitted importance from camera vertex
+    Radiance    Le; ///< emitted radiance from light vertex
+  };
   union {
     R1 dPdProjSig_o; ///< projected solid angle pdf of outgoing direction
     R1 dPdA_cam;     ///< area measure pdf of camera vertex position
@@ -156,17 +160,33 @@ struct PathVertex {
   };
   bool delta_scatter; ///< delta scattering event flag
 };
+using PathVertices = std::vector<PathVertex>;
 
-/// @brief information about the camera subpath
-struct CamSubpath {
-  u32                     n_c;
-  std::vector<PathVertex> verts;
-};
+/// @brief wrapper for full path indexing
+struct ConnectedSubpaths {
+  u32                 s; ///< number of camera vertices, can be greater than n_c
+  u32                 t; ///< number of light vertices, can be greater than n_l
+  u32                 n; ///< total number of vertices, s+t
+  const PathVertices &cam_verts;
+  const PathVertices &light_verts;
 
-/// @brief information about the light subpath
-struct LightSubpath {
-  u32                     n_l;
-  std::vector<PathVertex> verts;
+  /// @brief gets the ith camera vertex of the connected subpaths
+  inline const PathVertex &y(u32 i) const {
+    if (i < cam_verts.size()) {
+      return cam_verts[i];
+    } else {
+      return light_verts[t - (i - cam_verts.size())];
+    }
+  }
+
+  /// @brief gets the ith light vertex of the connected subpaths
+  inline const PathVertex &z(u32 i) const {
+    if (i < light_verts.size()) {
+      return light_verts[i];
+    } else {
+      return cam_verts[s - (i - light_verts.size())];
+    }
+  }
 };
 
 /// @brief bidirectional path integrator
@@ -178,16 +198,19 @@ public:
   SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
       : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
 
-  CamSubpath   sampleCameraSubpath(const CameraSampleCtx &ctx, NumSampler &sampler) const;
-  LightSubpath sampleLightSubpath(const LightSampleCtx &ctx, NumSampler &sampler) const;
-  void randomWalk(std::vector<PathVertex> &vertices, const Ray &ray, NumSampler &sampler,
+  PathVertices sampleCameraSubpath(const CameraSampleCtx &ctx, NumSampler &sampler) const;
+  PathVertices sampleLightSubpath(const LightSampleCtx &ctx, NumSampler &sampler) const;
+  void         randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
-  void splatPaths(Film *film, const N2 &stratum, const CamSubpath &cam_subpath,
-    const LightSubpath &light_subpath) const;
+  void         splatPaths(Film *film, const N2 &stratum, const PathVertices &cam_verts,
+    const PathVertices &light_verts) const;
 
-  /// @warning BPT integrator does not use Li method
+  /// @brief incoming radiance from a path formed by connecting camera and light subpaths
+  Radiance Li(const ConnectedSubpaths &path) const;
+  /// @warning BPT integrator does not use Li(ray, sampler) method
   Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
-  void     integrate(Film *film, const N2 &stratum, NumSampler &sampler) const override {
+
+  void integrate(Film *film, const N2 &stratum, NumSampler &sampler) const override {
     // generate camera subpath
     const R4 xi      = sampler.R4();
     const R2 uv_film = {

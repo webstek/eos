@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.18
-/// @date 2026-09-18
+/// @version 0.19
+/// @date 2026-09-20
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -530,54 +530,46 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
 // *********************************************************************************************
 /// @section bidirectional surface integrator
 
-CamSubpath SurfBPTIntegrator::sampleCameraSubpath(
+PathVertices SurfBPTIntegrator::sampleCameraSubpath(
   const CameraSampleCtx &ctx, NumSampler &sampler) const {
   // get initial ray to start subpath with
   const auto cam_sample = camera->sampleRay(ctx);
 
   // add camera vertex, z_0
-  CamSubpath cam_subpath;
-  cam_subpath.verts.emplace_back(VertexType::CAMERA, cam_sample.ray.o, cam_sample.n,
-    cam_sample.W_e0 / cam_sample.dPdA, cam_sample.dPdA, cam_sample.dPdProjSig, camera, false);
+  PathVertices cam_subpath;
+  cam_subpath.emplace_back(VertexType::CAMERA, cam_sample.ray.o, cam_sample.n, cam_sample.W_e0,
+    cam_sample.dPdA, cam_sample.dPdProjSig, camera, false);
 
   // random walk the rest of the subpath, z_1...z_{n_c-1}
-  randomWalk(cam_subpath.verts, cam_sample.ray, sampler, TransportType::RADIANCE);
-  cam_subpath.n_c = cam_subpath.verts.size(); // set number of vertices in subpath
+  randomWalk(cam_subpath, cam_sample.ray, sampler, TransportType::RADIANCE);
   return cam_subpath;
 }
 
-LightSubpath SurfBPTIntegrator::sampleLightSubpath(
+PathVertices SurfBPTIntegrator::sampleLightSubpath(
   const LightSampleCtx &ctx, NumSampler &sampler) const {
-  LightSubpath light_subpath;
+  PathVertices light_subpath;
 
   // get initial ray to start subpath with
   const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
   const R4   U_Le         = sampler.R4();
-  if (!light_sample) {
-    light_subpath.n_l = 0;
-    return light_subpath;
-  }
+  if (!light_sample) { return light_subpath; }
 
   // sample ray from light source
   const auto Le_sample = light_sample->light->sampleLe(U_Le);
 
   // add light vertex, y_0
-  light_subpath.verts.emplace_back(VertexType::LIGHT, Le_sample.ray.o, Le_sample.n,
-    Le_sample.L_e / Le_sample.dPdA, Le_sample.dPdProjSig, Le_sample.dPdA, light_sample->light,
-    false);
+  light_subpath.emplace_back(VertexType::LIGHT, Le_sample.ray.o, Le_sample.n, Le_sample.L_e,
+    Le_sample.dPdProjSig, Le_sample.dPdA, light_sample->light, false);
 
   // random walk the rest of the subpath, y_1...y_{n_L-1}
-  randomWalk(light_subpath.verts, Le_sample.ray, sampler, TransportType::IMPORTANCE);
-  light_subpath.n_l = light_subpath.verts.size();
+  randomWalk(light_subpath, Le_sample.ray, sampler, TransportType::IMPORTANCE);
   return light_subpath;
 }
 
-void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ray,
-  NumSampler &sampler, TransportType transport_type) const {
+void SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
+  TransportType transport_type) const {
   // iteration variables
-  Ray         r     = ray;
-  u32         i     = 1; // next vertex index
-  Attenuation alpha = 1;
+  Ray r = ray;
 
   while (true) { // compute next vertex
     const auto intr = aggregate->intersect(r);
@@ -599,7 +591,7 @@ void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ra
     const auto f_sample =
       bxdf::sampleDir(bxdf, w_prev, sampler.R1(), sampler.R2(), transport_type);
     if (!f_sample) { // end of subpath
-      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, alpha, 0, 0,
+      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, 1, 1, 1,
         ScatteringFunction(bxdf), delta);
       break;
     } else {
@@ -617,10 +609,9 @@ void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ra
         dPdProjSig_o = dPdProjSig_next;
         dPdProjSig_i = dPdProjSig_prev;
       }
-      alpha *= f_sample->f / dPdProjSig_next;
 
-      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, alpha, dPdProjSig_o,
-        dPdProjSig_i, ScatteringFunction(bxdf), delta);
+      verts.emplace_back(VertexType::SURFACE, intr->geom.p, intr->geom.n, f_sample->f,
+        dPdProjSig_o, dPdProjSig_i, ScatteringFunction(bxdf), delta);
     }
 
     // update ray for next segment
@@ -628,21 +619,38 @@ void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ra
   }
 }
 
-void SurfBPTIntegrator::splatPaths(Film *film, const N2 &stratum, const CamSubpath &cam_subpath,
-  const LightSubpath &light_subpath) const {
-  const u32 k = cam_subpath.n_c + light_subpath.n_l;
-  for (u32 n = 2; n < k; n++) {    // sum over all path lengths
-    for (u32 s = 0; s <= n; s++) { // sum over connection strategies
+void SurfBPTIntegrator::splatPaths(Film *film, const N2 &stratum, const PathVertices &cam_verts,
+  const PathVertices &light_verts) const {
+  const u32 k = cam_verts.size() + light_verts.size();
+
+  for (u32 n = 2; n <= k; n++) {   // sum over all valid path lengths
+    for (u32 s = 0; s <= n; s++) { // sum over connection strategies, s=#verts in cam subpath
       const u32 t = n - s;
-
-      // handle s=0 | t=0
-
-      // get connection factor
-      const PathVertex y_s1 = light_subpath.verts[s];
-      const PathVertex z_t1 = light_subpath.verts[t];
-      // Attenuation c =
+      film->splat(
+        stratum.x, stratum.y, Li(ConnectedSubpaths(s, t, n, cam_verts, light_verts)).val);
     }
   }
+}
+
+Radiance SurfBPTIntegrator::Li(const ConnectedSubpaths &path) const {
+  // Li = w_s,t alphaL_s c_s,t alphaC_t
+  Radiance    alphaL_s = 0;
+  Attenuation alphaC_t = 1;
+  Attenuation c_st     = 1;
+  if (path.t == 0) { // 0 camera vertices, at least 2 light vertices
+    /// TODO: 0 camera vertices
+  } else if (path.s == 0) { // 0 light vertices, at least 2 camera vertices
+    /// TODO: 0 light vertices
+  } else if (path.t == 1) { // 1 camera vertex, at least 1 light vertex
+    /// TODO: 1 camera vertex
+  } else if (path.s == 1) { // 1 light vertex, at least 2 camera vertices
+  } else {                  // general case: at least 2 camera and 2 light vertices
+    /// TODO: s,t >= 2
+  }
+
+  /// TODO: MIS weight
+  R1 w_st = 1;
+  return w_st * alphaL_s * c_st * alphaC_t;
 }
 
 } // namespace eos
