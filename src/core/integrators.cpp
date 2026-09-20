@@ -628,4 +628,21 @@ void SurfBPTIntegrator::randomWalk(std::vector<PathVertex> &verts, const Ray &ra
   }
 }
 
+void SurfBPTIntegrator::splatPaths(Film *film, const N2 &stratum, const CamSubpath &cam_subpath,
+  const LightSubpath &light_subpath) const {
+  const u32 k = cam_subpath.n_c + light_subpath.n_l;
+  for (u32 n = 2; n < k; n++) {    // sum over all path lengths
+    for (u32 s = 0; s <= n; s++) { // sum over connection strategies
+      const u32 t = n - s;
+
+      // handle s=0 | t=0
+
+      // get connection factor
+      const PathVertex y_s1 = light_subpath.verts[s];
+      const PathVertex z_t1 = light_subpath.verts[t];
+      // Attenuation c =
+    }
+  }
+}
+
 } // namespace eos
