@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.11
-/// @date 2026-09-18
+/// @version 0.12
+/// @date 2026-09-21
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -35,7 +35,7 @@ struct LightLeSample {
   Radiance L_e;
   R1       dPdA;
   R1       dPdProjSig;
-  Nrm3     n;
+  Basis    basis;
 };
 
 /// @brief sample context
@@ -106,7 +106,7 @@ public:
 
   inline LightLeSample sampleLe(const R4 &U) const override {
     const Vec3 w_o = sampleUnitSphereUniform({U.z, U.w});
-    return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform(), w_o};
+    return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform(), orthoBasis(w_o)};
   }
 
   inline Radiance Le(const Ray &ray) const override {
@@ -137,7 +137,7 @@ public:
   inline void setGeometry(const Geometry *_geom, const Transform &T) {
     geom      = _geom;
     transform = T;
-    /// TODO: set inv_sa here as well
+    inv_sa    = geom->invSA(transform);
   }
 
   Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override;
@@ -164,8 +164,9 @@ public:
     }
 
     // fill sample info
-    const Nrm3 n = w_o % basis.e2 > 0 ? basis.e2 : -basis.e2;
-    return {Ray(p, w_o), L_e, dPdA, dPdProjSig, n};
+    const R1 flip = sign(w_o % basis.e2 > 0);
+    return {
+      Ray(p, w_o), L_e, dPdA, dPdProjSig, Basis(basis.e0, flip * basis.e1, flip * basis.e2)};
   }
 
   inline Radiance Le(const Ray &ray) const override {

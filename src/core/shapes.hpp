@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.10
-/// @date 2026-09-15
+/// @version 0.11
+/// @date 2026-09-21
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -47,6 +47,8 @@ public:
   bool closed; ///< true if shape has an interior
 
   virtual ~Shape() = default;
+
+  virtual R1 invSA(const Transform &T) const = 0;
 };
 
 // *********************************************************************************************
@@ -55,6 +57,15 @@ public:
 /// @brief unit sphere
 struct Sphere : public Shape {
   Sphere() { closed = true; }
+
+  inline R1 invSA(const Transform &T) const override {
+    constexpr R1 p   = 1.6075;
+    constexpr R1 pp4 = p * p / 4;
+    const R1     a   = T.x.normSquared();
+    const R1     b   = T.y.normSquared();
+    const R1     c   = T.z.normSquared();
+    return INV_4PI * pow((pow(a * b, pp4) + pow(a * c, pp4) + pow(b * c, pp4)) / 3, -1 / p);
+  }
 
   inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
 
@@ -92,6 +103,12 @@ private:
 struct Plane : public Shape {
   Plane() { closed = false; }
 
+  inline R1 invSA(const Transform &T) const override {
+    const R1 a = T.x.normSquared();
+    const R1 b = T.y.normSquared();
+    return 0.25 / sqrt(a * b);
+  }
+
   inline Bounds bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
@@ -126,6 +143,13 @@ private:
 /// -z -> [3/4,1)   x [0,1/2)
 struct Cube : public Shape {
   Cube() { closed = true; }
+
+  inline R1 invSA(const Transform &T) const override {
+    const R1 a = T.x.normSquared();
+    const R1 b = T.y.normSquared();
+    const R1 c = T.z.normSquared();
+    return 0.125 / (sqrt(a * b) + sqrt(a * c) + sqrt(b * c));
+  }
 
   inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
 

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.8
-/// @date 2026-09-15
+/// @version 0.9
+/// @date 2026-09-21
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
@@ -30,9 +30,10 @@ struct GeometryIntersection {
   bool exiting;  ///< true if ray originates from the geometry's interior
   bool backface; ///< true if intersection is with front-face
 
-  inline Nrm3 N(const Vec3 &u) const { return n % u < 0 ? -n : n; } ///< normal pointing to u
-  inline Vec3 toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
-  inline Vec3 toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
+  inline Nrm3  N(const Vec3 &u) const { return n % u < 0 ? -n : n; } ///< normal pointing to u
+  inline Vec3  toLocal(const Vec3 &u) const { return {dpdu % u, dpdv % u, n % u}; }
+  inline Vec3  toWorld(const Vec3 &w) const { return dpdu * w.x + dpdv * w.y + n * w.z; }
+  inline Basis basis() const { return Basis(dpdu, dpdv, n); }
 
   /// @brief applies a forward transformation to member variables
   inline GeometryIntersection transformForward(const Transform &T) const {
@@ -61,6 +62,9 @@ public:
   bool closed; ///< true if geometry is closed and has an interior
 
   virtual ~Geometry() = default;
+
+  /// @brief returns one over the surface area of a transformed version of the geometry
+  virtual R1 invSA(const Transform &T) const = 0;
 };
 
 /// @brief simple geometry composed of a single shape
@@ -71,6 +75,8 @@ public:
   ShapeGeometry(std::unique_ptr<Shape> _shape) : shape(std::move(_shape)) {
     closed = shape->closed;
   }
+
+  inline R1 invSA(const Transform &T) const override { return shape->invSA(T); }
 
   inline Option<GeometrySample> sampleVisibleSurface(
     const Pnt3 &p, const R2 &U) const override {
