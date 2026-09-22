@@ -536,8 +536,8 @@ PathVertices SurfBPTIntegrator::sampleCameraSubpath(
   const CameraRaySample &cam_sample, NumSampler &sampler) const {
   // add camera vertex, z_0
   PathVertices cam_subpath;
-  cam_subpath.emplace_back(cam_sample.ray.o, cam_sample.basis, cam_sample.W_e0, cam_sample.dPdA,
-    cam_sample.dPdProjSig, camera.ptr);
+  cam_subpath.emplace_back(cam_sample.ray.o, cam_sample.basis, cam_sample.W_e0, cam_sample.W_e1,
+    cam_sample.dPdA, cam_sample.dPdProjSig, camera.ptr);
 
   // random walk the rest of the subpath, z_1...z_{n_c-1}
   randomWalk(cam_subpath, cam_sample.ray, sampler, TransportType::RADIANCE);
@@ -603,7 +603,7 @@ void SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
 
       const R1 dPdProjSig_next = f_sample->pdf / abs(w_next.z);
       const R1 dPdProjSig_prev =
-        (delta ? 1 : bxdf::pdfDir(bxdf, w_next, w_prev)) / abs(w_prev.z);
+        (delta ? 1 : bxdf::pdfDir(bxdf, w_prev, w_next)) / abs(w_prev.z);
 
       R1 dPdProjSig_i, dPdProjSig_o;
       if (transport_type == TransportType::RADIANCE) {
@@ -624,10 +624,51 @@ void SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
 }
 
 void SurfBPTIntegrator::contributeTwoOrThreeVertexPaths(
-  Film *film, const N2 &px, const CameraRaySample &c_sample) const {}
+  Film *film, const N2 &px, const CameraRaySample &c_sample, NumSampler &sampler) const {
+  Ray r = c_sample.ray;
+
+  // find closest surface
+  auto intr = aggregate->intersect(r, TOL);
+  while (true) {
+    if (!intr) {
+      /// TODO: infinite light contribution
+      return;
+    }
+    if (!intr->surf) {
+      r = intr->continueRay(r);
+    } else {
+      break;
+    }
+    intr = aggregate->intersect(r, TOL);
+  }
+
+  // sample light
+  const R1 U_light = sampler.R1();
+  const R2 U_Li    = sampler.R2();
+
+  const auto bxdf = intr->surf->bxdf;
+  if (bxdf::isDelta(bxdf)) { return; } // delta middle vertex, no DL
+
+  const LightSampleCtx light_ctx    = {intr->geom.p};
+  const auto           light_sample = light_sampler.sampleLight(light_ctx, U_light);
+  if (!light_sample) { return; } // no light chosen, no DL
+
+  const auto Li_sample = light_sample->light->sampleLi(light_ctx, U_Li);
+  if (!Li_sample) { return; } // no point on light chosen
+
+  const Vec3        w_o   = intr->geom.toLocal(-r.u);
+  const Vec3        w_l   = intr->geom.toLocal(Li_sample->u_l);
+  const Attenuation f     = bxdf::f(bxdf, w_l, w_o) * abs(w_l.z);
+  const Ray         s_ray = {intr->geom.p, Li_sample->u_l};
+  if (!f.nonzero() || aggregate->intersectBool(s_ray, TOL, Li_sample->d - TOL)) {
+    return; // no light reflected towards camera
+  }
+  Radiance L = Li_sample->Li * f / (light_sample->pmf * Li_sample->pdf);
+  film->splat(px.x, px.y, L.val);
+}
 
 void SurfBPTIntegrator::contributeFourOrMoreVertexPaths(
-  Film *film, const N2 &stratum, PathVertices &cam_verts, PathVertices &light_verts) const {
+  Film *film, const N2 &px, PathVertices &cam_verts, PathVertices &light_verts) const {
   // check if paths can be connected
   ConnectedSubpaths path = {cam_verts, light_verts};
   const u32         n_C  = path.n_C;
@@ -650,28 +691,20 @@ void SurfBPTIntegrator::contributeFourOrMoreVertexPaths(
     const u32   t = path.N - s;
     Attenuation c_st;
     if (s == 0) {
-      c_st = path.y(0).Le;
+      c_st = path.y(0).Le_0 * path.y(0).Le_1;
     } else if (t == 0) {
-      c_st = path.z(0).We;
-    } else if (s == path.n_L - 1) {
+      c_st = path.z(0).We_0 * path.y(0).Le_1;
+    } else if (s == 1) {
+      c_st = path.y(0).Le_1 * G[0] * path.z(t - 1).f;
+    } else if (t == 1) {
+      c_st = path.y(s - 1).f * G[s - 1] * path.z(0).We_1;
+    } else if (s == path.n_L) {
       c_st = c_nC1nL1;
-    } else if (s == 1 || t == 1) {
-      /// TODO: handle directional component of Le and We
-      c_st = 0;
-    } else { // s,t >= 1
-      // get connection geometry
-      const Vec3 u  = path.y(s - 1).p - path.z(t - 1).p;
-      const Vec3 wz = path.z(t - 1).basis.toBasis(u).normalized();
-      const Vec3 wy = path.y(s - 1).basis.toBasis(-u).normalized();
-      const Vec3 wz0 =
-        path.z(t - 1).basis.toBasis(path.z(t - 2).p - path.z(t - 1).p).normalized();
-      const Vec3 wy0 =
-        path.y(s - 1).basis.toBasis(path.y(s - 2).p - path.y(s - 1).p).normalized();
-      c_st = bxdf::f(path.y(s - 1).sf.bxdf, wy0, wy) * G[s - 1] *
-             bxdf::f(path.z(t - 1).sf.bxdf, wz, wz0);
+    } else { // s,t >= 2
+      c_st = path.y(s - 1).f * G[s - 1] * path.z(t - 1).f;
     }
     const Radiance L = w[s] * alpha_L[s] * c_st * alpha_C[t];
-    film->splat(stratum.x, stratum.y, L.val);
+    film->splat(px.x, px.y, L.val);
   }
 }
 

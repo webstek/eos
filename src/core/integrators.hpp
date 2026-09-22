@@ -144,9 +144,13 @@ struct PathVertex {
   Pnt3       p;     ///< position of the vertex
   Basis      basis; ///< tangent space at vertex
   union {
-    Attenuation f;  ///< bxdf attenuation for this vertex
-    Attenuation We; ///< emitted importance from camera vertex
-    Radiance    Le; ///< emitted radiance from light vertex
+    Radiance Le_0; ///< emission from light vertex
+    R1       We_0; ///< area component of importance from camera vertex
+  };
+  union {
+    Attenuation f;    ///< bxdf attenuation for this vertex
+    Attenuation Le_1; ///< directional attenuation of radiance from light vertex
+    R1          We_1; ///< directional importance from camera vertex
   };
   union {
     R1 dPdProjSig_o; ///< projected solid angle pdf of outgoing direction
@@ -164,16 +168,19 @@ struct PathVertex {
   bool delta_scatter; ///< delta scattering event flag
 
   /// @brief camera vertex constructor
-  PathVertex(const Pnt3 &_p, const Basis &_basis, const Attenuation &_We, R1 _dPdA_cam,
-    R1 _dPdProjSig_i, OptPtr<Camera> _camera)
-      : type(VertexType::CAMERA), p(_p), basis(_basis), We(_We), dPdA_cam(_dPdA_cam),
-        dPdProjSig_i(_dPdProjSig_i), camera(_camera), delta_scatter(false) {}
+  PathVertex(const Pnt3 &_p, const Basis &_basis, const R1 &_We_0, const R1 &_We_1,
+    R1 _dPdA_cam, R1 _dPdProjSig_i, OptPtr<Camera> _camera)
+      : type(VertexType::CAMERA), p(_p), basis(_basis), We_0(_We_0), We_1(_We_1),
+        dPdA_cam(_dPdA_cam), dPdProjSig_i(_dPdProjSig_i), camera(_camera),
+        delta_scatter(false) {}
 
   /// @brief light vertex constructor
+  /// @note Le_1 is always set to 1, making all lights lambertian emitters
   PathVertex(const Pnt3 &_p, const Basis &_basis, const Radiance &_Le, R1 _dPdProjSig_o,
     R1 _dPdA_light, OptPtr<Light> _light)
-      : type(VertexType::LIGHT), p(_p), basis(_basis), Le(_Le), dPdProjSig_o(_dPdProjSig_o),
-        dPdA_light(_dPdA_light), light(_light), delta_scatter(false) {}
+      : type(VertexType::LIGHT), p(_p), basis(_basis), Le_0(_Le), Le_1(1),
+        dPdProjSig_o(_dPdProjSig_o), dPdA_light(_dPdA_light), light(_light),
+        delta_scatter(false) {}
 
   /// @brief surface vertex constructor
   PathVertex(const Pnt3 &_p, const Basis &_basis, const Attenuation &_f, R1 _dPdProjSig_o,
@@ -222,21 +229,30 @@ struct SubpathAttenuations {
 
   SubpathAttenuations(SubpathType _type, ConnectedSubpaths _path)
       : type(_type), path(_path), alpha(_path.N + 1) {
+    // alpha_0
     alpha[0] = 1;
 
+    // alpha_1
     if (type == SubpathType::LIGHT_SUBPATH) {
-      alpha[1] = path.y(0).Le / path.y(0).dPdA_light;
+      alpha[1] = path.y(0).Le_0 / path.y(0).dPdA_light;
     } else { // SubpathType::CAMERA_SUBPATH
-      alpha[1] = path.z(0).We / path.z(0).dPdA_cam;
+      alpha[1] = path.z(0).We_0 / path.z(0).dPdA_cam;
     }
     Attenuation alpha_i = alpha[1];
 
-    for (u32 i = 2; i <= path.N; i++) {
+    // alpha_2
+    if (type == SubpathType::LIGHT_SUBPATH) {
+      alpha[2] = path.y(0).Le_1 / path.y(0).dPdProjSig_o;
+    } else { // SubpathType::CAMERA_SUBPATH
+      alpha[2] = path.z(0).We_1 / path.z(0).dPdProjSig_i;
+    }
+
+    for (u32 i = 3; i <= path.N; i++) {
       if (type == SubpathType::LIGHT_SUBPATH) {
-        auto y_i = path.y(i - 1);
+        auto y_i = path.y(i - 2);
         alpha_i *= y_i.f / y_i.dPdProjSig_o;
       } else { // SubpathType::CAMERA_SUBPATH
-        auto z_i = path.z(i - 1);
+        auto z_i = path.z(i - 2);
         alpha_i *= z_i.f / z_i.dPdProjSig_i;
       }
       alpha[i] = (alpha_i);
@@ -277,31 +293,39 @@ struct SubpathMISWeights {
   SubpathMISWeights(const ConnectedSubpaths &_path, const SubpathGeometryFactors &_G)
       : path(_path), G(_G), w(_path.N + 1) {
     for (u32 s = 0; s <= path.N; s++) { // for each N+1 connection strategies
-      R1 p_s = prob(s);
-      R1 w_s = p_s;
-      R1 p_i = p_s;
+      R1 p_s     = 1; // prob(s); arbitrarily set p_s to 1 since we use ratios p_i/p_s
+      R1 inv_w_s = p_s;
+      R1 p_i     = p_s;
       for (i32 i = (i32)s - 1; i >= 0; i--) { // weights for techniques with less light vertices
         if (i == 0) {
-          p_i *= path.y(1).dPdProjSig_i * G[0] / path.y(0).dPdA_light;
+          R1 pdf_Ai = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+          p_i *= pdf_Ai / path.y(0).dPdA_light;
         } else if (i == path.N - 1) {
-          p_i *= path.z(0).dPdA_cam / (path.z(1).dPdProjSig_o * G[path.N - 2]);
+          R1 pdf_Ao = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+          p_i *= path.z(0).dPdA_cam / pdf_Ao;
         } else {
-          p_i *= path.y(i + 1).dPdProjSig_i * G[i] / (path.y(i - 1).dPdProjSig_o * G[i - 1]);
+          R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
+          R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
+          p_i *= pdf_Ai / pdf_Ao;
         }
-        w_s += p_i;
+        inv_w_s += (path.y(i - 1).delta_scatter || path.y(i).delta_scatter) ? 0 : p_i;
       }
       p_i = p_s;
       for (u32 i = s; i < path.N; i++) { // weights for techniques with more light vertices
         if (i == path.N - 1) {
-          p_i *= path.z(1).dPdProjSig_o * G[path.N - 2] / path.z(0).dPdA_cam;
+          R1 pdf_Ao = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+          p_i *= pdf_Ao / path.z(0).dPdA_cam;
         } else if (i == 0) {
-          p_i *= path.y(0).dPdA_light / (path.y(1).dPdProjSig_i * G[0]);
+          R1 pdf_Ai = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+          p_i *= path.y(0).dPdA_light / pdf_Ai;
         } else {
-          p_i *= path.y(i - 1).dPdProjSig_o * G[i - 1] / (path.y(i + 1).dPdProjSig_i * G[i]);
+          R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
+          R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
+          p_i *= pdf_Ao / pdf_Ai;
         }
-        w_s += p_i;
+        inv_w_s += (path.y(i - 1).delta_scatter || path.y(i).delta_scatter) ? 0 : p_i;
       }
-      w[s] = w_s;
+      w[s] = 1 / inv_w_s;
     }
   }
 
@@ -340,11 +364,13 @@ inline Attenuation connectVertices(
   const Attenuation f_z =
     z1.sf.type == SFType::BXDF ? bxdf::f(z1.sf.bxdf, wz, wz0) : pf::phi(z1.sf.pf, wz, wz0);
   if (!f_z.nonzero()) { return 0; }
+  z1.f = f_z;
 
   // check if f_y is zero
   const Attenuation f_y =
     y1.sf.type == SFType::BXDF ? bxdf::f(y1.sf.bxdf, wy0, wy) : pf::phi(y1.sf.pf, wy0, wy);
   if (!f_y.nonzero()) { return 0; }
+  y1.f = f_y;
 
   // compute geometry term (assuming visibility)
   R1 G = R1(1) / u.normSquared();
@@ -380,7 +406,7 @@ public:
     TransportType transport_sample_type) const;
 
   void contributeTwoOrThreeVertexPaths(
-    Film *film, const N2 &px, const CameraRaySample &c_sample) const;
+    Film *film, const N2 &px, const CameraRaySample &c_sample, NumSampler &sampler) const;
   void contributeFourOrMoreVertexPaths(
     Film *film, const N2 &px, PathVertices &cam_verts, PathVertices &light_verts) const;
 
@@ -398,7 +424,7 @@ public:
     const auto            cam_sample = camera->sampleRay(cs_ctx);
 
     // add contribution from two or three vertex paths
-    contributeTwoOrThreeVertexPaths(film, stratum, cam_sample);
+    contributeTwoOrThreeVertexPaths(film, stratum, cam_sample, sampler);
 
     // generate subpaths with at least 2 vertices each
     auto                 cam_subpath   = sampleCameraSubpath(cam_sample, sampler);
