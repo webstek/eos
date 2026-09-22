@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.9
-/// @date 2026-08-20
+/// @version 0.10
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -42,6 +42,9 @@ struct Transform {
   inline Bounds forward(const Bounds &bnd) const {
     return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)};
   }
+  inline Basis forward(const Basis &basis) const {
+    return Basis(forwardVec(basis.e0), forwardVec(basis.e1), forwardNrm(basis.e2));
+  }
   inline Pnt3 inversePnt(const Pnt3 &pnt) const {
     return {u % pnt + q.x, v % pnt + q.y, w % pnt + q.z};
   }
@@ -50,6 +53,9 @@ struct Transform {
   inline Ray    inverse(const Ray &ray) const { return {inversePnt(ray.o), inverseVec(ray.u)}; }
   inline Bounds inverse(const Bounds &bnd) const {
     return {inversePnt(bnd.lb), inversePnt(bnd.ub)};
+  }
+  inline Basis inverse(const Basis &basis) const {
+    return Basis(inverseVec(basis.e0), inverseVec(basis.e1), inverseNrm(basis.e2));
   }
 
   /// @section interface for forward and inverse transform applied to arbitrary types

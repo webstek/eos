@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.3
-/// @date 2026-09-14
+/// @version 0.4
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -381,15 +381,16 @@ std::unique_ptr<Scene> volumeCaustic() {
 std::unique_ptr<Scene> sphereTrio() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
-  // camera: straight-on view down +y, 30 degree horizontal fov
+  // camera: straight-on view down +y, 30 degree vertical fov
   const Pnt3 from         = {0, -60, 12};
   const Pnt3 to           = {0, 0, 12};
   const R1   fov          = 30.f * PI / 180;
   const R1   film_w       = 0.036f;
   const R1   aspect_ratio = 1280.f / 720.f;
-  const R1   focal_length = 0.5f * film_w / tan(0.5f * fov);
+  const R1   film_h       = film_w / aspect_ratio;
+  const R1   focal_length = 0.5f * film_h / tan(0.5f * fov);
   const R1   focus_dist   = (to - from).norm();
-  const R2   film_dim     = {film_w, film_w / aspect_ratio};
+  const R2   film_dim     = {film_w, film_h};
   scene->camera =
     std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
 

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.15
-/// @date 2026-08-20
+/// @version 0.16
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -61,7 +61,9 @@ int main(int argc, char *argv[]) {
     {"direct lighting", eos::PathIntegratorType::DIRECT_ILLUM},
     {"surface scattering", eos::PathIntegratorType::SURF_SCATTERING},
     {"volume scattering", eos::PathIntegratorType::VOL_SCATTERING},
-    {"surface & volume scattering", eos::PathIntegratorType::SURF_VOL_SCATTERING}};
+    {"surface & volume scattering", eos::PathIntegratorType::SURF_VOL_SCATTERING},
+    {"bidirectional surface scattering",
+      eos::PathIntegratorType::BIDIRECTIONAL_SURF_SCATTERING}};
   app.add_option("--integrator", integrator_type, "PathIntegrator type")
     ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 

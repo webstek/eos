@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.6
-/// @date 2026-09-21
+/// @version 0.7
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
@@ -53,13 +53,13 @@ inline Basis orthoBasis(const Vec3 &v) {
   if (v.z >= v.y) {
     R1 const a = R1(1) / (1 + v.z);
     R1 const b = -v.x * v.y * a;
-    e0         = 1 - v.x * v.x * a, b, -v.x;
-    e1         = b, 1 - v.y * v.y * a, -v.y;
+    e0         = {1 - v.x * v.x * a, b, -v.x};
+    e1         = {b, 1 - v.y * v.y * a, -v.y};
   } else {
     R1 const a = R1(1) / (1 + v.y);
     R1 const b = -v.x * v.z * a;
-    e0         = b, -v.z, 1 - v.z * v.z * a;
-    e1         = 1 - v.x * v.x * a, -v.x, b;
+    e0         = {b, -v.z, 1 - v.z * v.z * a};
+    e1         = {1 - v.x * v.x * a, -v.x, b};
   }
   return Basis(e0, e1, e2);
 }

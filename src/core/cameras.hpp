@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.8
-/// @date 2026-09-21
+/// @version 0.9
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -88,7 +88,7 @@ public:
     return {w_ray, 1.0, p_A, p_dir, p_A, p_dir, Basis(transform.x, transform.y, transform.z)};
   }
 
-  inline LightSampleCtx getLightSampleCtx(const R2 &U_lens) const {
+  inline LightSampleCtx getLightSampleCtx(const R2 &U_lens) const override {
     Pnt3 p_cam = {0, 0, 0};
     if (aperture > 0) { p_cam += {sampleDiskUniform(aperture, U_lens), 0}; }
     LightSampleCtx ls_ctx = {

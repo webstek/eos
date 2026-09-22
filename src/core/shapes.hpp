@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.hpp
-/// @version 0.11
-/// @date 2026-09-21
+/// @version 0.12
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Shape interface and definitions
 // ***************************************
@@ -10,6 +10,7 @@
 #include "base/numeric.hpp"
 #include "base/sampling.hpp"
 #include "base/spatial.hpp"
+#include "base/transform.hpp"
 #include "base/utils.hpp"
 #include "interface/intersectable.h"
 #include "interface/surfacesampleable.h"

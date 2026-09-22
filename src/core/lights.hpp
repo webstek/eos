@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.12
-/// @date 2026-09-21
+/// @version 0.13
+/// @date 2026-09-22
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -201,7 +201,12 @@ public:
   };
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
 
+  inline LightLeSample sampleLe(const R4 &U) const override {
+    assert(false && "sampleLe called from infinite light");
+    return {};
+  }
   inline Radiance Le(const Ray &ray) const override { return L_e; }
+
   inline Radiance L(const GeometryIntersection &g_intr) const override {
     assert(false && "L called from non-area-light");
     return 0;
@@ -230,7 +235,12 @@ public:
   }
   inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
 
+  inline LightLeSample sampleLe(const R4 &U) const override {
+    assert(false && "sampleLe called from infinite light");
+    return {};
+  }
   inline Radiance Le(const Ray &ray) const override { return 0; }
+
   inline Radiance L(const GeometryIntersection &g_intr) const override {
     assert(false && "L called from non-area-light");
     return 0;
