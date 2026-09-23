@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.13
-/// @date 2026-09-22
+/// @version 0.14
+/// @date 2026-09-23
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -164,7 +164,7 @@ public:
     }
 
     // fill sample info
-    const R1 flip = sign(w_o % basis.e2 > 0);
+    const R1 flip = sign(w_o % basis.e2);
     return {
       Ray(p, w_o), L_e, dPdA, dPdProjSig, Basis(basis.e0, flip * basis.e1, flip * basis.e2)};
   }

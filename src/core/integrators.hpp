@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.21
-/// @date 2026-08-22
+/// @version 0.22
+/// @date 2026-08-23
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -238,14 +238,14 @@ struct SubpathAttenuations {
     } else { // SubpathType::CAMERA_SUBPATH
       alpha[1] = path.z(0).We_0 / path.z(0).dPdA_cam;
     }
-    Attenuation alpha_i = alpha[1];
 
     // alpha_2
     if (type == SubpathType::LIGHT_SUBPATH) {
-      alpha[2] = path.y(0).Le_1 / path.y(0).dPdProjSig_o;
+      alpha[2] = alpha[1] * path.y(0).Le_1 / path.y(0).dPdProjSig_o;
     } else { // SubpathType::CAMERA_SUBPATH
-      alpha[2] = path.z(0).We_1 / path.z(0).dPdProjSig_i;
+      alpha[2] = alpha[1] * path.z(0).We_1 / path.z(0).dPdProjSig_i;
     }
+    Attenuation alpha_i = alpha[2];
 
     for (u32 i = 3; i <= path.N; i++) {
       if (type == SubpathType::LIGHT_SUBPATH) {
@@ -288,55 +288,54 @@ struct SubpathGeometryFactors {
 struct SubpathMISWeights {
   const ConnectedSubpaths       path;
   const SubpathGeometryFactors &G;
-  std::vector<R1>               w;
+  R1                            w;
 
   SubpathMISWeights(const ConnectedSubpaths &_path, const SubpathGeometryFactors &_G)
-      : path(_path), G(_G), w(_path.N + 1) {
-    for (u32 s = 0; s <= path.N; s++) { // for each N+1 connection strategies
-      R1 p_s     = 1; // prob(s); arbitrarily set p_s to 1 since we use ratios p_i/p_s
-      R1 inv_w_s = p_s;
-      R1 p_i     = p_s;
-      for (i32 i = (i32)s - 1; i >= 0; i--) { // weights for techniques with less light vertices
-        R1 delta_mask = 1;
-        if (i == 0) {
-          delta_mask = path.y(1).delta_scatter ? 0 : 1;
-          R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
-          p_i *= pdf_Ai / path.y(0).dPdA_light;
-        } else if (i == path.N - 1) {
-          delta_mask = path.z(1).delta_scatter ? 0 : 1;
-          R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
-          p_i *= path.z(0).dPdA_cam / pdf_Ao;
-        } else {
-          delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
-          delta_mask *= path.y(i).delta_scatter ? 0 : 1;
-          R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
-          R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
-          p_i *= pdf_Ai / pdf_Ao;
-        }
-        inv_w_s += delta_mask * p_i;
+      : path(_path), G(_G) {
+    u32 s       = path.n_L;
+    R1  p_s     = 1; // prob(s); arbitrarily set p_s to 1 since we use ratios p_i/p_s
+    R1  inv_w_s = p_s;
+    R1  p_i     = p_s;
+    for (i32 i = (i32)s - 1; i >= 2; i--) { // weights for techniques with less light vertices
+      R1 delta_mask = 1;
+      if (i == 0) {
+        delta_mask = path.y(1).delta_scatter ? 0 : 1;
+        R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+        p_i *= pdf_Ai / path.y(0).dPdA_light;
+      } else if (i == path.N - 1) {
+        delta_mask = path.z(1).delta_scatter ? 0 : 1;
+        R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+        p_i *= path.z(0).dPdA_cam / pdf_Ao;
+      } else {
+        delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
+        delta_mask *= path.y(i).delta_scatter ? 0 : 1;
+        R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
+        R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
+        p_i *= pdf_Ai / pdf_Ao;
       }
-      p_i = p_s;
-      for (u32 i = s; i < path.N; i++) { // weights for techniques with more light vertices
-        R1 delta_mask = 1;
-        if (i == path.N - 1) {
-          delta_mask = path.z(1).delta_scatter ? 0 : 1;
-          R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
-          p_i *= pdf_Ao / path.z(0).dPdA_cam;
-        } else if (i == 0) {
-          delta_mask = path.y(1).delta_scatter ? 0 : 1;
-          R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
-          p_i *= path.y(0).dPdA_light / pdf_Ai;
-        } else {
-          delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
-          delta_mask *= path.y(i).delta_scatter ? 0 : 1;
-          R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
-          R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
-          p_i *= pdf_Ao / pdf_Ai;
-        }
-        inv_w_s += delta_mask * p_i;
-      }
-      w[s] = 1 / inv_w_s;
+      inv_w_s += delta_mask * p_i;
     }
+    p_i = p_s;
+    for (u32 i = s; i < path.N - 2; i++) { // weights for techniques with more light vertices
+      R1 delta_mask = 1;
+      if (i == path.N - 1) {
+        delta_mask = path.z(1).delta_scatter ? 0 : 1;
+        R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+        p_i *= pdf_Ao / path.z(0).dPdA_cam;
+      } else if (i == 0) {
+        delta_mask = path.y(1).delta_scatter ? 0 : 1;
+        R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+        p_i *= path.y(0).dPdA_light / pdf_Ai;
+      } else {
+        delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
+        delta_mask *= path.y(i).delta_scatter ? 0 : 1;
+        R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
+        R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
+        p_i *= pdf_Ao / pdf_Ai;
+      }
+      inv_w_s += delta_mask * p_i;
+    }
+    w = 1 / inv_w_s;
   }
 
   /// @brief full path density for light subpath with s vertices
@@ -352,17 +351,11 @@ struct SubpathMISWeights {
 
     return p_L * p_C;
   }
-
-  inline R1 operator[](u32 s) const { return w[s]; }
 };
 
 /// @brief connects vertex z1 to y1 without testing visibility, z1 and y1 must not be endpoints
 inline Attenuation connectVertices(
   const PathVertex &z0, PathVertex &z1, PathVertex &y1, const PathVertex &y0) {
-  /// TODO: guard from delta connections
-  // assert(!z1.delta_scatter);
-  // assert(!y1.delta_scatter);
-
   // get connection geometry
   const Vec3 u   = y1.p - z1.p;
   const Vec3 wz  = z1.basis.toBasis(u).normalized();
@@ -409,16 +402,19 @@ public:
   SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
       : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
 
-  PathVertices sampleCameraSubpath(
-    const CameraRaySample &cam_sample, NumSampler &sampler) const;
-  PathVertices sampleLightSubpath(const LightSampleCtx &ctx, NumSampler &sampler) const;
-  void         randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
+  bool sampleCameraSubpath(
+    PathVertices &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
+  bool sampleLightSubpath(
+    PathVertices &light_subpath, const LightSampleCtx &ctx, NumSampler &sampler) const;
+  bool randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
-  void contributeTwoOrThreeVertexPaths(
-    Film *film, const N2 &px, const CameraRaySample &c_sample, NumSampler &sampler) const;
-  void contributeFourOrMoreVertexPaths(
-    Film *film, const N2 &px, PathVertices &cam_verts, PathVertices &light_verts) const;
+  Radiance sampleLd(
+    const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const;
+  Radiance contributeCLCDLCSDLCDSLPaths(
+    const CameraRaySample &c_sample, NumSampler &sampler) const;
+  Radiance contributeFourOrMoreVertexPaths(
+    PathVertices &cam_verts, PathVertices &light_verts) const;
 
   /// @warning BPT integrator does not use Li(ray, sampler) method
   Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
@@ -433,16 +429,21 @@ public:
     const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
     const auto            cam_sample = camera->sampleRay(cs_ctx);
 
-    // add contribution from two or three vertex paths
-    contributeTwoOrThreeVertexPaths(film, stratum, cam_sample, sampler);
+    // accumulate every contribution into a single splat per camera sample so the film's
+    // per-pixel sample count equals the number of camera samples (not successful splats)
+    Radiance L = 0;
+    L += contributeCLCDLCSDLCDSLPaths(cam_sample, sampler);
 
-    // generate subpaths with at least 2 vertices each
-    auto                 cam_subpath   = sampleCameraSubpath(cam_sample, sampler);
-    const LightSampleCtx ls_ctx        = camera->getLightSampleCtx(U_lens);
-    auto                 light_subpath = sampleLightSubpath(ls_ctx, sampler);
+    PathVertices cam_subpath;
+    if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {
+      const LightSampleCtx ls_ctx = camera->getLightSampleCtx(U_lens);
+      PathVertices         light_subpath;
+      if (sampleLightSubpath(light_subpath, ls_ctx, sampler)) {
+        L += contributeFourOrMoreVertexPaths(cam_subpath, light_subpath);
+      }
+    }
 
-    // add contribution from all connection strategies for 4 or more vertex paths
-    contributeFourOrMoreVertexPaths(film, stratum, cam_subpath, light_subpath);
+    film->splat(stratum.x, stratum.y, L.val);
   }
 };
 
