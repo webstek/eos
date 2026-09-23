@@ -602,6 +602,7 @@ void SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
       const Vec3 w_next = f_sample->w;
 
       const R1 dPdProjSig_next = f_sample->pdf / abs(w_next.z);
+      /// TODO: correct transmission factor for importance tracing
       const R1 dPdProjSig_prev =
         (delta ? 1 : bxdf::pdfDir(bxdf, w_prev, w_next)) / abs(w_prev.z);
 

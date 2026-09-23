@@ -14,7 +14,7 @@ CORE := $(wildcard ./src/core/*.cpp)
 LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3 -DNDEBUG
-MATHFLAGS := -ffast-math -fno-finite-math-only
+MATHFLAGS := -fno-finite-math-only #-ffast-math
 DBGFLAGS := -g -Wall -DEOS_DEBUG
 LFLAGS := -flto -fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP

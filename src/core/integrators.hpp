@@ -297,33 +297,43 @@ struct SubpathMISWeights {
       R1 inv_w_s = p_s;
       R1 p_i     = p_s;
       for (i32 i = (i32)s - 1; i >= 0; i--) { // weights for techniques with less light vertices
+        R1 delta_mask = 1;
         if (i == 0) {
-          R1 pdf_Ai = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+          delta_mask = path.y(1).delta_scatter ? 0 : 1;
+          R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
           p_i *= pdf_Ai / path.y(0).dPdA_light;
         } else if (i == path.N - 1) {
-          R1 pdf_Ao = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+          delta_mask = path.z(1).delta_scatter ? 0 : 1;
+          R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
           p_i *= path.z(0).dPdA_cam / pdf_Ao;
         } else {
+          delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
+          delta_mask *= path.y(i).delta_scatter ? 0 : 1;
           R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
           R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
           p_i *= pdf_Ai / pdf_Ao;
         }
-        inv_w_s += (path.y(i - 1).delta_scatter || path.y(i).delta_scatter) ? 0 : p_i;
+        inv_w_s += delta_mask * p_i;
       }
       p_i = p_s;
       for (u32 i = s; i < path.N; i++) { // weights for techniques with more light vertices
+        R1 delta_mask = 1;
         if (i == path.N - 1) {
-          R1 pdf_Ao = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
+          delta_mask = path.z(1).delta_scatter ? 0 : 1;
+          R1 pdf_Ao  = path.z(1).delta_scatter ? 1 : path.z(1).dPdProjSig_o * G[path.N - 2];
           p_i *= pdf_Ao / path.z(0).dPdA_cam;
         } else if (i == 0) {
-          R1 pdf_Ai = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
+          delta_mask = path.y(1).delta_scatter ? 0 : 1;
+          R1 pdf_Ai  = path.y(1).delta_scatter ? 1 : path.y(1).dPdProjSig_i * G[0];
           p_i *= path.y(0).dPdA_light / pdf_Ai;
         } else {
+          delta_mask = path.y(i - 1).delta_scatter ? 0 : 1;
+          delta_mask *= path.y(i).delta_scatter ? 0 : 1;
           R1 pdf_Ao = path.y(i - 1).delta_scatter ? 1 : path.y(i - 1).dPdProjSig_o * G[i - 1];
           R1 pdf_Ai = path.y(i + 1).delta_scatter ? 1 : path.y(i + 1).dPdProjSig_i * G[i];
           p_i *= pdf_Ao / pdf_Ai;
         }
-        inv_w_s += (path.y(i - 1).delta_scatter || path.y(i).delta_scatter) ? 0 : p_i;
+        inv_w_s += delta_mask * p_i;
       }
       w[s] = 1 / inv_w_s;
     }
