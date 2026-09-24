@@ -642,7 +642,7 @@ Radiance SurfBPTIntegrator::sampleLd(
   return Li_sample->Li * f / (light_sample->pmf * Li_sample->pdf);
 }
 
-Radiance SurfBPTIntegrator::contributeCLCDLCSDLCDSLPaths(
+Radiance SurfBPTIntegrator::contributeCLCDLCSDLPaths(
   const CameraRaySample &c_sample, NumSampler &sampler) const {
   Ray r = c_sample.ray;
 
@@ -663,17 +663,33 @@ Radiance SurfBPTIntegrator::contributeCLCDLCSDLCDSLPaths(
   // CL
   if (intr->surf->Le.nonzero()) { L += intr->surf->Le; }
 
-  // CSDL
-  const R1 U_CSDL_lobe  = sampler.R1();
-  const R1 U_CSDL_light = sampler.R1();
-  const R2 U_CSDL_Li    = sampler.R2();
+  // CS+DL
+  const R1 U_csdl_light = sampler.R1();
+  const R2 U_csdl_Li    = sampler.R2();
   if (bxdf::isDelta(bxdf)) {
-    // bounce through specular
-    const auto fd_sample = bxdf::sampleDir(bxdf, w_o, U_CSDL_lobe, 0);
-    const Ray  CSDL_ray  = {intr->geom.p, intr->geom.toWorld(fd_sample->w)};
-    auto       CSDL_intr = aggregate->intersect(CSDL_ray, TOL);
-    if (CSDL_intr && CSDL_intr->surf && !bxdf::isDelta(CSDL_intr->surf->bxdf)) {
-      L += fd_sample->weight * sampleLd(CSDL_intr.val, -CSDL_ray.u, U_CSDL_light, U_CSDL_Li);
+    // find first diffuse bounce
+    u32                          csdl_segs = 0;
+    Attenuation                  f         = 1;
+    Vec3                         csdl_w_o  = w_o;
+    BxDF                         csdl_bxdf = bxdf;
+    Option<PrimitiveInteraction> csdl_intr(intr.val);
+    while (csdl_segs++ < max_cam_segs) {
+      const R1   U_csdl_lobe  = sampler.R1();
+      const auto fcsdl_sample = bxdf::sampleDir(csdl_bxdf, csdl_w_o, U_csdl_lobe, 0);
+      if (!fcsdl_sample) { break; }
+      const Ray csdl_ray = {csdl_intr->geom.p, csdl_intr->geom.toWorld(fcsdl_sample->w)};
+      csdl_intr          = aggregate->intersect(csdl_ray, TOL);
+      if (!csdl_intr) { break; }
+      if (!csdl_intr->surf) { break; }
+
+      // bounces, update weight, outgoing direction, bxdf
+      f *= fcsdl_sample->weight;
+      csdl_w_o  = csdl_intr->geom.toLocal(-csdl_ray.u);
+      csdl_bxdf = csdl_intr->surf->bxdf;
+      if (!bxdf::isDelta(csdl_bxdf)) { // diffuse reached, sample light
+        L += f * sampleLd(csdl_intr.val, -csdl_ray.u, U_csdl_light, U_csdl_Li);
+        break;
+      }
     }
   }
 
@@ -682,8 +698,7 @@ Radiance SurfBPTIntegrator::contributeCLCDLCSDLCDSLPaths(
   const R2 U_Li    = sampler.R2();
   L += sampleLd(intr.val, -r.u, U_light, U_Li);
 
-  // CDSL
-  /// TODO: check for specular after diffuse bounce
+  // CDS+L - light ray -> specular chain -> diffuse bounce -> camera
 
   return L;
 }

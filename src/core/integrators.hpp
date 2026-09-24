@@ -411,8 +411,7 @@ public:
 
   Radiance sampleLd(
     const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const;
-  Radiance contributeCLCDLCSDLCDSLPaths(
-    const CameraRaySample &c_sample, NumSampler &sampler) const;
+  Radiance contributeCLCDLCSDLPaths(const CameraRaySample &c_sample, NumSampler &sampler) const;
   Radiance contributeFourOrMoreVertexPaths(
     PathVertices &cam_verts, PathVertices &light_verts) const;
 
@@ -420,7 +419,7 @@ public:
   Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
 
   void integrate(Film *film, const N2 &stratum, NumSampler &sampler) const override {
-    // generate camera subpath
+    // generate camera sample
     const R4 xi      = sampler.R4();
     const R2 uv_film = {
       (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
@@ -429,15 +428,17 @@ public:
     const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
     const auto            cam_sample = camera->sampleRay(cs_ctx);
 
-    // accumulate every contribution into a single splat per camera sample so the film's
-    // per-pixel sample count equals the number of camera samples (not successful splats)
+    /// TODO: generate light sample
+
+    /// TODO: CDS+L path contribution
+
     Radiance L = 0;
-    L += contributeCLCDLCSDLCDSLPaths(cam_sample, sampler);
+    L += contributeCLCDLCSDLPaths(cam_sample, sampler);
 
     PathVertices cam_subpath;
     if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {
-      const LightSampleCtx ls_ctx = camera->getLightSampleCtx(U_lens);
       PathVertices         light_subpath;
+      const LightSampleCtx ls_ctx = camera->getLightSampleCtx(U_lens);
       if (sampleLightSubpath(light_subpath, ls_ctx, sampler)) {
         L += contributeFourOrMoreVertexPaths(cam_subpath, light_subpath);
       }
