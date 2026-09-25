@@ -542,19 +542,11 @@ bool SurfBPTIntegrator::sampleCameraSubpath(
   return randomWalk(cam_subpath, cam_sample.ray, sampler, TransportType::RADIANCE);
 }
 
-bool SurfBPTIntegrator::sampleLightSubpath(
-  PathVertices &light_subpath, const LightSampleCtx &ctx, NumSampler &sampler) const {
-  // get initial ray to start subpath with
-  const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
-  const R4   U_Le         = sampler.R4();
-  if (!light_sample) { return false; }
-
-  // sample ray from light source
-  const auto Le_sample = light_sample->light->sampleLe(U_Le);
-
+bool SurfBPTIntegrator::sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
+  const LightLeSample &Le_sample, NumSampler &sampler) const {
   // add light vertex, y_0
   light_subpath.emplace_back(Le_sample.ray.o, Le_sample.basis, Le_sample.L_e,
-    Le_sample.dPdProjSig, light_sample->pmf * Le_sample.dPdA, light_sample->light.ptr);
+    Le_sample.dPdProjSig, Le_sample.dPdA, light.ptr);
 
   // random walk the rest of the subpath, y_1...y_{n_L-1}
   return randomWalk(light_subpath, Le_sample.ray, sampler, TransportType::IMPORTANCE);

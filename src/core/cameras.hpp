@@ -31,6 +31,7 @@ struct CameraRaySample {
   R1    dPdA;         ///< area measure lens sampling pdf
   R1    dPdProjSig;   ///< projected solid angle measure direction sampling pdf
   Basis basis;        ///< tangent space
+  Pnt3  p_lens;       ///< world-space point on lens
 };
 
 // *********************************************************************************************
@@ -47,7 +48,7 @@ public:
   inline virtual CameraRaySample sampleRay(const CameraSampleCtx &ctx) const = 0;
 
   /// @brief generate a light sample ctx at lens parameterization uv
-  inline virtual LightSampleCtx getLightSampleCtx(const R2 &uv) const = 0;
+  inline virtual LightSampleCtx getLightSampleCtx(const Pnt3 &p_lens) const = 0;
 
   inline virtual R1 dPdA() const                   = 0;
   inline virtual R1 dPdProjSig(R1 cos_theta) const = 0;
@@ -85,15 +86,12 @@ public:
     const R1  p_A   = dPdA();
     const R1  p_dir = dPdProjSig(abs(w_ray.u % transform.z));
     // weight is W_e0*W_e1/p_A*p_dir = 1.0
-    return {w_ray, 1.0, p_A, p_dir, p_A, p_dir, Basis(transform.x, transform.y, transform.z)};
+    return {w_ray, 1.0, p_A, p_dir, p_A, p_dir, Basis(transform.x, transform.y, transform.z),
+      transform.forwardPnt(p_aperture)};
   }
 
-  inline LightSampleCtx getLightSampleCtx(const R2 &U_lens) const override {
-    Pnt3 p_cam = {0, 0, 0};
-    if (aperture > 0) { p_cam += {sampleDiskUniform(aperture, U_lens), 0}; }
-    LightSampleCtx ls_ctx = {
-      transform.forwardPnt(p_cam), -transform.z, -transform.x, transform.y};
-    return ls_ctx;
+  inline LightSampleCtx getLightSampleCtx(const Pnt3 &p_lens) const override {
+    return {transform.forwardPnt(p_lens), -transform.z, -transform.x, transform.y};
   }
 
   inline R1 dPdA() const override {

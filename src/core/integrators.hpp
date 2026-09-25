@@ -404,8 +404,8 @@ public:
 
   bool sampleCameraSubpath(
     PathVertices &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
-  bool sampleLightSubpath(
-    PathVertices &light_subpath, const LightSampleCtx &ctx, NumSampler &sampler) const;
+  bool sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
+    const LightLeSample &Le_sample, NumSampler &sampler) const;
   bool randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
@@ -428,7 +428,15 @@ public:
     const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
     const auto            cam_sample = camera->sampleRay(cs_ctx);
 
-    /// TODO: generate light sample
+    // generate light sample
+    const LightSampleCtx ls_ctx       = camera->getLightSampleCtx(cam_sample.p_lens);
+    const auto           light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
+    const R4             U_Le         = sampler.R4();
+    if (!light_sample) { return; }
+
+    // sample ray from light source
+    auto Le_sample = light_sample->light->sampleLe(U_Le);
+    Le_sample.dPdA *= light_sample->pmf;
 
     /// TODO: CDS+L path contribution
 
@@ -437,9 +445,9 @@ public:
 
     PathVertices cam_subpath;
     if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {
-      PathVertices         light_subpath;
-      const LightSampleCtx ls_ctx = camera->getLightSampleCtx(U_lens);
-      if (sampleLightSubpath(light_subpath, ls_ctx, sampler)) {
+      PathVertices light_subpath;
+
+      if (sampleLightSubpath(light_subpath, light_sample->light, Le_sample, sampler)) {
         L += contributeFourOrMoreVertexPaths(cam_subpath, light_subpath);
       }
     }

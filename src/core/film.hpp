@@ -30,20 +30,43 @@ struct FilmConfig {
 /// @brief film base class
 class FilmBase {
 public:
-  Buffer2<RGBf> px;
-  Buffer2<u32>  spp;
-  u32           max_spp;
+  Buffer2<RGBf> px;      ///< per strata contribution buffer
+  Buffer2<u32>  spp;     ///< samples per pixel strata buffer
+  u32           max_spp; ///< maximum samples per pixel strata
+
+  Buffer2<RGBf> image_samples; ///< contributions from full image samples
+  u32           spi;           ///< samples per image
 
   /// @brief construct width by height image film
-  FilmBase(const FilmConfig &fc) : px(fc.w, fc.h), spp(fc.w, fc.h), max_spp(fc.spp) {
+  FilmBase(const FilmConfig &fc)
+      : px(fc.w, fc.h), spp(fc.w, fc.h), max_spp(fc.spp), image_samples(fc.w, fc.h), spi(0) {
     px.zero();
     spp.zero();
+    image_samples.zero();
   }
 
   /// @brief splats v into the film
+  /// @warning px[y][x] does not have synchronization
   constexpr void splat(u32 x, u32 y, const RGBf &v) {
     px[y][x] += v;
     spp[y][x] += 1;
+  }
+
+  /// @brief splats v into the image_samples buffer using atomics
+  constexpr void splatImageSample(u32 x, u32 y, const RGBf &v) {
+#if defined(EOS_OMP)
+#pragma omp atomic update
+    image_samples[y][x].rgb.x += v.rgb.x;
+#pragma omp atomic update
+    image_samples[y][x].rgb.y += v.rgb.y;
+#pragma omp atomic update
+    image_samples[y][x].rgb.z += v.rgb.z;
+#pragma omp atomic update
+    spi += 1;
+#else
+    image_samples[y][x] += v.rgb;
+    spi += 1;
+#endif
   }
 };
 
@@ -77,9 +100,16 @@ public:
   }
 
   constexpr void normalize() {
-    for (u32 y = 0; y < px.h; y++) {
+    for (u32 y = 0; y < px.h; y++) { // normalize per strata contributions
       for (u32 x = 0; x < px.w; x++) {
         if (spp[y][x] > 0) px[y][x] /= static_cast<f32>(spp[y][x]);
+      }
+    }
+    if (spi > 0) { // add in normalized image samples
+      for (u32 y = 0; y < px.h; y++) {
+        for (u32 x = 0; x < px.w; x++) {
+          px[y][x] += image_samples[y][x].rgb / static_cast<f32>(spi);
+        }
       }
     }
   }
