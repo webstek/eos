@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.hpp
-/// @version 0.4
-/// @date 2026-08-20
+/// @version 0.5
+/// @date 2026-08-27
 /// @author Kyle Webster
 /// @brief Image film definition
 // *****************************
@@ -53,7 +53,7 @@ public:
   }
 
   /// @brief splats v into the image_samples buffer using atomics
-  constexpr void splatImageSample(u32 x, u32 y, const RGBf &v) {
+  inline void splatImageSample(u32 x, u32 y, const RGBf &v) {
 #if defined(EOS_OMP)
 #pragma omp atomic update
     image_samples[y][x].rgb.x += v.rgb.x;

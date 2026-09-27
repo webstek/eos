@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.22
-/// @date 2026-08-23
+/// @version 0.23
+/// @date 2026-08-27
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -411,9 +411,12 @@ public:
 
   Radiance sampleLd(
     const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const;
-  Radiance contributeCLCDLCSDLPaths(const CameraRaySample &c_sample, NumSampler &sampler) const;
+  Radiance contributeCLCDLCSLCSDLPaths(
+    const CameraRaySample &c_sample, NumSampler &sampler) const;
   Radiance contributeFourOrMoreVertexPaths(
     PathVertices &cam_verts, PathVertices &light_verts) const;
+  void contributeCDSLPaths(
+    Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const;
 
   /// @warning BPT integrator does not use Li(ray, sampler) method
   Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
@@ -441,7 +444,7 @@ public:
     /// TODO: CDS+L path contribution
 
     Radiance L = 0;
-    L += contributeCLCDLCSDLPaths(cam_sample, sampler);
+    L += contributeCLCDLCSLCSDLPaths(cam_sample, sampler);
 
     PathVertices cam_subpath;
     if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {

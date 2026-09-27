@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.22
-/// @date 2026-09-23
+/// @version 0.23
+/// @date 2026-09-27
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -634,7 +634,7 @@ Radiance SurfBPTIntegrator::sampleLd(
   return Li_sample->Li * f / (light_sample->pmf * Li_sample->pdf);
 }
 
-Radiance SurfBPTIntegrator::contributeCLCDLCSDLPaths(
+Radiance SurfBPTIntegrator::contributeCLCDLCSLCSDLPaths(
   const CameraRaySample &c_sample, NumSampler &sampler) const {
   Ray r = c_sample.ray;
 
@@ -655,7 +655,7 @@ Radiance SurfBPTIntegrator::contributeCLCDLCSDLPaths(
   // CL
   if (intr->surf->Le.nonzero()) { L += intr->surf->Le; }
 
-  // CS+DL
+  // CS+L, CS+DL
   const R1 U_csdl_light = sampler.R1();
   const R2 U_csdl_Li    = sampler.R2();
   if (bxdf::isDelta(bxdf)) {
@@ -678,7 +678,8 @@ Radiance SurfBPTIntegrator::contributeCLCDLCSDLPaths(
       f *= fcsdl_sample->weight;
       csdl_w_o  = csdl_intr->geom.toLocal(-csdl_ray.u);
       csdl_bxdf = csdl_intr->surf->bxdf;
-      if (!bxdf::isDelta(csdl_bxdf)) { // diffuse reached, sample light
+      if (!bxdf::isDelta(csdl_bxdf)) { // diffuse reached, sample light, add emission
+        L += f * csdl_intr->surf->Le;
         L += f * sampleLd(csdl_intr.val, -csdl_ray.u, U_csdl_light, U_csdl_Li);
         break;
       }
@@ -717,6 +718,17 @@ Radiance SurfBPTIntegrator::contributeFourOrMoreVertexPaths(
   const SubpathMISWeights      MIS(path, G);
 
   return MIS.w * alpha_L[n_L] * c_nC1nL1 * alpha_C[n_C];
+}
+
+void SurfBPTIntegrator::contributeCDSLPaths(
+  Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const {
+  // generate light -> specular chain -> diffuse -> camera
+  Ray r = Le_sample.ray;
+
+  // get specular chain
+  auto intr = aggregate->intersect(r, TOL);
+
+  /// TODO: specular chain to diffuse, connect to random lens point, splat to image buffer
 }
 
 } // namespace eos

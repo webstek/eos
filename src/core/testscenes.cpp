@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.4
-/// @date 2026-09-22
+/// @version 0.5
+/// @date 2026-09-27
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -412,6 +412,15 @@ std::unique_ptr<Scene> sphereTrio() {
   scene->materials.emplace_back(std::make_unique<DeltaReflection>(R3(0.9))); // reflective
   scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));        // light
+
+  // spherical area light: radiance chosen so a Lambertian sphere of radius 1 has an intensity
+  // of 500 (a uniformly-emitting sphere is seen from afar as a disk of radiance L_e, so its
+  // intensity is L_e * PI * r^2)
+  const R1 light_radius = 1;
+  scene->lights.emplace_back(
+    std::make_unique<AreaLight>(Radiance(500 / (PI * light_radius * light_radius)), false));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
@@ -426,6 +435,8 @@ std::unique_ptr<Scene> sphereTrio() {
     Surface(scene->materials[4].get(), nullptr)); // refractive sphere
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
     Surface(scene->materials[5].get(), nullptr)); // smooth sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[6].get(), light)); // spherical area light
 
   // box dimensions: half-width (x), half-length (y), height (z)
   const R1 wx = 15;
@@ -453,12 +464,11 @@ std::unique_ptr<Scene> sphereTrio() {
     scene->primitives[4], translate(scale({5}), {9, -3, 5}));
   scene->instances.emplace_back( // smooth sphere
     scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
+  scene->instances.emplace_back( // spherical area light
+    scene->primitives[6], translate(scale({light_radius}), {0, 0, 18}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
-
-  // lights
-  scene->lights.emplace_back(std::make_unique<PointLight>(R3(0, 0, 18), Radiance(500)));
 
   return scene;
 }
