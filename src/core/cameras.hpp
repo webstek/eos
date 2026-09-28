@@ -103,9 +103,9 @@ public:
     // get point at image plane
     const R1   cosw  = abs(w.z);
     const Pnt3 p_img = p_lens + (image_dist / cosw) * (-w);
-    if (abs(p_img.x) > dim.x * 0.5 || abs(p_img.y) > dim.y * 0.5) { return {}; }
+    if (abs(p_img.x) >= dim.x * 0.5 || abs(p_img.y) >= dim.y * 0.5) { return {}; }
     const R2 uv_film = {(p_img.x / dim.x) + 0.5f, 0.5f - (p_img.y / dim.y)};
-    return CameraWeSample{W_e0() * W_e1(cosw), uv_film, transform.forwardVec(w), d};
+    return CameraWeSample{W_e0() * W_e1(cosw) * cosw, uv_film, transform.forwardVec(w), d};
   }
 
   inline CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
@@ -128,10 +128,10 @@ public:
   }
 
   inline R1 dPdA() const override {
-    return aperture > 0 ? 1.f / (TWO_PI * aperture * aperture) : 1.f;
+    return aperture > 0 ? 1.f / (PI * aperture * aperture) : 1.f;
   }
   inline R1 dPdProjSig(R1 cos_theta) const override {
-    return projector * image_dist / (dim.x * dim.y * pow(cos_theta, 4));
+    return image_dist * image_dist / (dim.x * dim.y * pow(cos_theta, 4));
   }
 };
 

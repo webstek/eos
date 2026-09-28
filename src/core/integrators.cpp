@@ -647,11 +647,13 @@ Radiance SurfBPTIntegrator::sampleLd(LightSampleCtx &prev_l_ctx,
 
 Radiance SurfBPTIntegrator::contributeNoDoubleDiffuseScatterNorCDSLPaths(
   const CameraRaySample &c_sample, NumSampler &sampler) const {
-  Ray            r          = c_sample.ray;
-  Radiance       L          = 0;
-  Attenuation    beta       = 1;
-  bool           prev_delta = true;
-  R1             f_pdf_i    = 1;
+  Ray            r                = c_sample.ray;
+  Radiance       L                = 0;
+  Attenuation    beta             = 1;
+  bool           prev_delta       = true;
+  bool           first_delta      = true;
+  u32            diffuse_scatters = 0;
+  R1             f_pdf_i          = 1;
   LightSampleCtx prev_l_ctx;
 
   for (u32 i = 0; i < max_cam_segs + max_light_segs; i++) { // CL, CDL, CS+DL, CS+DS+L
@@ -660,7 +662,8 @@ Radiance SurfBPTIntegrator::contributeNoDoubleDiffuseScatterNorCDSLPaths(
     if (!intr->surf) { break; }
     const BxDF bxdf = intr->surf->bxdf;
 
-    if (intr->surf->Le.nonzero()) { // light vertex
+    const bool non_CDSL = i < 2 || first_delta || diffuse_scatters > 1;
+    if (intr->surf->Le.nonzero() && non_CDSL) { // light vertex in non-CDSL path
       R1 w_f = 1;
       if (!prev_delta) {
         const R1 l_pdf_i = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
@@ -670,19 +673,23 @@ Radiance SurfBPTIntegrator::contributeNoDoubleDiffuseScatterNorCDSLPaths(
       L += w_f * beta * intr->surf->Le;
     }
 
-    if (!bxdf::isDelta(bxdf) && prev_delta) { // diffuse bounce after delta scatter/camera
+    bool diffuse = !bxdf::isDelta(bxdf);
+    if (i == 0) { first_delta = !diffuse; }
+    diffuse_scatters += diffuse ? 1 : 0;
+    if (diffuse && !prev_delta) { break; } // end path if two scatters in a row are diffuse
+
+    if (diffuse && prev_delta) { // diffuse bounce after delta scatter/camera
       L += beta * sampleLd(prev_l_ctx, intr.val, -r.u, sampler.R1(), sampler.R2());
     }
 
-    // continue path if last two bounces weren't diffuse
-    if (!bxdf::isDelta(bxdf) && !prev_delta) { break; }
+    // update path for next segment
     const Vec3 w_o      = intr->geom.toLocal(-r.u);
     const auto f_sample = bxdf::sampleDir(bxdf, w_o, sampler.R1(), sampler.R2());
     if (!f_sample) { break; }
     beta *= f_sample->weight;
     f_pdf_i    = f_sample->pdf;
     r          = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
-    prev_delta = bxdf::isDelta(bxdf);
+    prev_delta = !diffuse;
   }
 
   return L;
@@ -726,7 +733,8 @@ void SurfBPTIntegrator::contributeCDSLPaths(
     const BxDF bxdf = intr->surf->bxdf;
 
     if (bxdf::isDelta(bxdf)) { // extend specular chain
-      const auto f_sample = bxdf::sampleDir(bxdf, intr->geom.toLocal(-r.u), sampler.R1(), 0);
+      const auto f_sample = bxdf::sampleDir(
+        bxdf, intr->geom.toLocal(-r.u), sampler.R1(), 0, TransportType::IMPORTANCE);
       if (!f_sample) { break; }
       beta *= f_sample->weight;
       r = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
@@ -749,6 +757,7 @@ void SurfBPTIntegrator::contributeCDSLPaths(
       break;
     }
   }
+  film->imageSampled();
 }
 
 } // namespace eos

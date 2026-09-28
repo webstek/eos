@@ -35,7 +35,7 @@ public:
   u32           max_spp; ///< maximum samples per pixel strata
 
   Buffer2<RGBf> image_samples; ///< contributions from full image samples
-  u32           spi;           ///< samples per image
+  u64           spi;           ///< samples per image
 
   /// @brief construct width by height image film
   FilmBase(const FilmConfig &fc)
@@ -52,7 +52,11 @@ public:
     spp[y][x] += 1;
   }
 
+  /// @brief increments spp[y][x]
+  constexpr void stratumSampled(u32 x, u32 y) { spp[y][x] += 1; }
+
   /// @brief splats v into the image_samples buffer using atomics
+  /// @warning spi must be updated separately
   inline void splatImageSample(u32 x, u32 y, const RGBf &v) {
 #if defined(EOS_OMP)
 #pragma omp atomic update
@@ -61,10 +65,17 @@ public:
     image_samples[y][x].rgb.y += v.rgb.y;
 #pragma omp atomic update
     image_samples[y][x].rgb.z += v.rgb.z;
+#else
+    image_samples[y][x] += v.rgb;
+#endif
+  }
+
+  /// @brief increments spi
+  inline void imageSampled() {
+#if defined(EOS_OMP)
 #pragma omp atomic update
     spi += 1;
 #else
-    image_samples[y][x] += v.rgb;
     spi += 1;
 #endif
   }
@@ -113,7 +124,8 @@ public:
     if (spi > 0) { // add in normalized image samples
       for (u32 y = 0; y < px.h; y++) {
         for (u32 x = 0; x < px.w; x++) {
-          px[y][x] += image_samples[y][x].rgb / static_cast<f32>(spi);
+          px[y][x] +=
+            image_samples[y][x].rgb * static_cast<f32>(px.w * px.h) / static_cast<f32>(spi);
         }
       }
     }

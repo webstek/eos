@@ -435,7 +435,10 @@ public:
     const LightSampleCtx ls_ctx       = camera->getLightSampleCtx(cam_sample.p_lens);
     const auto           light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
     const R4             U_Le         = sampler.R4();
-    if (!light_sample) { return; }
+    if (!light_sample) { // spp++, exit
+      film->stratumSampled(stratum.x, stratum.y);
+      return;
+    }
 
     // sample ray from light source
     auto Le_sample = light_sample->light->sampleLe(U_Le);
@@ -449,7 +452,6 @@ public:
     PathVertices cam_subpath;
     if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {
       PathVertices light_subpath;
-
       if (sampleLightSubpath(light_subpath, light_sample->light, Le_sample, sampler)) {
         L += contributeDoubleDiffuseScatterPaths(cam_subpath, light_subpath);
       }
