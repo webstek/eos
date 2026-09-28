@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.hpp
-/// @version 0.5
-/// @date 2026-08-27
+/// @version 0.6
+/// @date 2026-08-28
 /// @author Kyle Webster
 /// @brief Image film definition
 // *****************************
@@ -67,6 +67,11 @@ public:
     image_samples[y][x] += v.rgb;
     spi += 1;
 #endif
+  }
+
+  /// @brief returns the pixel associated with a specific uv coordinate
+  inline N2 pxOf(const R2 &uv) const {
+    return {static_cast<u32>(uv.x * px.w), static_cast<u32>(uv.y * px.h)};
   }
 };
 

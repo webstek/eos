@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.23
-/// @date 2026-08-27
+/// @version 0.24
+/// @date 2026-08-28
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -367,13 +367,13 @@ inline Attenuation connectVertices(
   const Attenuation f_z =
     z1.sf.type == SFType::BXDF ? bxdf::f(z1.sf.bxdf, wz, wz0) : pf::phi(z1.sf.pf, wz, wz0);
   if (!f_z.nonzero()) { return 0; }
-  z1.f = f_z;
+  z1.f *= f_z;
 
   // check if f_y is zero
   const Attenuation f_y =
     y1.sf.type == SFType::BXDF ? bxdf::f(y1.sf.bxdf, wy0, wy) : pf::phi(y1.sf.pf, wy0, wy);
   if (!f_y.nonzero()) { return 0; }
-  y1.f = f_y;
+  y1.f *= f_y;
 
   // compute geometry term (assuming visibility)
   R1 G = R1(1) / u.normSquared();
@@ -390,7 +390,7 @@ inline Attenuation connectVertices(
   y1.dPdProjSig_o = y1.sf.type == SFType::BXDF ? bxdf::pdfDir(y1.sf.bxdf, wy, wy0) / abs(wy.z)
                                                : pf::pdfDir(y1.sf.pf, wy, wy0);
 
-  return f_z * G * f_y;
+  return z1.f * G * y1.f;
 }
 
 /// @brief bidirectional path integrator
@@ -409,11 +409,11 @@ public:
   bool randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
-  Radiance sampleLd(
-    const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const;
-  Radiance contributeCLCDLCSLCSDLPaths(
+  Radiance sampleLd(LightSampleCtx &prev_light_ctx, const PrimitiveInteraction intr,
+    const Vec3 &u, R1 U_light, const R2 &U_Li) const;
+  Radiance contributeNoDoubleDiffuseScatterNorCDSLPaths(
     const CameraRaySample &c_sample, NumSampler &sampler) const;
-  Radiance contributeFourOrMoreVertexPaths(
+  Radiance contributeDoubleDiffuseScatterPaths(
     PathVertices &cam_verts, PathVertices &light_verts) const;
   void contributeCDSLPaths(
     Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const;
@@ -441,17 +441,17 @@ public:
     auto Le_sample = light_sample->light->sampleLe(U_Le);
     Le_sample.dPdA *= light_sample->pmf;
 
-    /// TODO: CDS+L path contribution
+    contributeCDSLPaths(film, Le_sample, sampler);
 
     Radiance L = 0;
-    L += contributeCLCDLCSLCSDLPaths(cam_sample, sampler);
+    L += contributeNoDoubleDiffuseScatterNorCDSLPaths(cam_sample, sampler);
 
     PathVertices cam_subpath;
     if (sampleCameraSubpath(cam_subpath, cam_sample, sampler)) {
       PathVertices light_subpath;
 
       if (sampleLightSubpath(light_subpath, light_sample->light, Le_sample, sampler)) {
-        L += contributeFourOrMoreVertexPaths(cam_subpath, light_subpath);
+        L += contributeDoubleDiffuseScatterPaths(cam_subpath, light_subpath);
       }
     }
 

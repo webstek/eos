@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.23
-/// @date 2026-09-27
+/// @version 0.24
+/// @date 2026-09-28
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -560,11 +560,9 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
   // sample subpath length
   u32 n;
   if (transport_type == TransportType::RADIANCE) {
-    n = static_cast<u32>(sampler.R1() * max_cam_segs);
-    verts[0].We_0 *= max_cam_segs;
+    n = max_cam_segs;
   } else { // TransportType::IMPORTANCE
-    n = static_cast<u32>(sampler.R1() * max_light_segs);
-    verts[0].Le_0 *= max_light_segs;
+    n = max_light_segs;
   }
 
   for (u32 k = 0; k < n; k++) { // compute next vertex
@@ -588,8 +586,18 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
       bxdf::sampleDir(bxdf, w_prev, sampler.R1(), sampler.R2(), transport_type);
     if (!f_sample) { // end of subpath
       verts.emplace_back(intr->geom.p, intr->geom.basis(), 1, 1, 1, bxdf, delta);
-      return false;
+      return true;
     }
+
+    // RR termination
+    const R1 p_continue = min(f_sample->f.supNorm(), 1.f);
+    if (sampler.R1() > p_continue) {
+      verts.emplace_back(
+        intr->geom.p, intr->geom.basis(), 1 / (1 - p_continue), 1, 1, bxdf, delta);
+      return true;
+    }
+    const Attenuation f = f_sample->f / p_continue;
+
     const Vec3 w_next = f_sample->w;
 
     const R1 dPdProjSig_next = f_sample->pdf / abs(w_next.z);
@@ -606,7 +614,7 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
     }
 
     verts.emplace_back(
-      intr->geom.p, intr->geom.basis(), f_sample->f, dPdProjSig_o, dPdProjSig_i, bxdf, delta);
+      intr->geom.p, intr->geom.basis(), f, dPdProjSig_o, dPdProjSig_i, bxdf, delta);
 
     // update ray for next segment
     r = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
@@ -614,11 +622,12 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
   return true;
 }
 
-Radiance SurfBPTIntegrator::sampleLd(
+Radiance SurfBPTIntegrator::sampleLd(LightSampleCtx &prev_l_ctx,
   const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const {
   // get light sample ctx
-  const LightSampleCtx light_ctx    = {intr.geom.p};
-  const auto           light_sample = light_sampler.sampleLight(light_ctx, U_light);
+  const LightSampleCtx light_ctx = {intr.geom.p};
+  prev_l_ctx                     = light_ctx;
+  const auto light_sample        = light_sampler.sampleLight(light_ctx, U_light);
   if (!light_sample) { return 0; } // no light chosen, no DL
 
   const auto Li_sample = light_sample->light->sampleLi(light_ctx, U_Li);
@@ -631,72 +640,55 @@ Radiance SurfBPTIntegrator::sampleLd(
   if (!f.nonzero() || aggregate->intersectBool(s_ray, TOL, Li_sample->d - TOL)) {
     return 0; // no light reflected towards camera
   }
-  return Li_sample->Li * f / (light_sample->pmf * Li_sample->pdf);
+  const R1 f_pdf_l = bxdf::pdfDir(intr.surf->bxdf, w_l, w_o);
+  const R1 l_pdf_l = light_sample->pmf * Li_sample->pdf;
+  return Li_sample->Li * f / (f_pdf_l + l_pdf_l);
 }
 
-Radiance SurfBPTIntegrator::contributeCLCDLCSLCSDLPaths(
+Radiance SurfBPTIntegrator::contributeNoDoubleDiffuseScatterNorCDSLPaths(
   const CameraRaySample &c_sample, NumSampler &sampler) const {
-  Ray r = c_sample.ray;
+  Ray            r          = c_sample.ray;
+  Radiance       L          = 0;
+  Attenuation    beta       = 1;
+  bool           prev_delta = true;
+  R1             f_pdf_i    = 1;
+  LightSampleCtx prev_l_ctx;
 
-  // find closest surface
-  auto intr = aggregate->intersect(r, TOL);
+  for (u32 i = 0; i < max_cam_segs + max_light_segs; i++) { // CL, CDL, CS+DL, CS+DS+L
+    auto intr = aggregate->intersect(r, TOL);
+    if (!intr) { break; }
+    if (!intr->surf) { break; }
+    const BxDF bxdf = intr->surf->bxdf;
 
-  if (!intr) { return 0; } // surface BPT does not support infinite lights
-  if (!intr->surf) {
-    assert(false && "primitives must have surfaces for surface BPT");
-    return 0;
-  }
-
-  // find paths: CL, CDL, CSDL, CDSL
-  Radiance   L    = 0;
-  BxDF       bxdf = intr->surf->bxdf;
-  const Vec3 w_o  = intr->geom.toLocal(-r.u);
-
-  // CL
-  if (intr->surf->Le.nonzero()) { L += intr->surf->Le; }
-
-  // CS+L, CS+DL
-  const R1 U_csdl_light = sampler.R1();
-  const R2 U_csdl_Li    = sampler.R2();
-  if (bxdf::isDelta(bxdf)) {
-    // find first diffuse bounce
-    u32                          csdl_segs = 0;
-    Attenuation                  f         = 1;
-    Vec3                         csdl_w_o  = w_o;
-    BxDF                         csdl_bxdf = bxdf;
-    Option<PrimitiveInteraction> csdl_intr(intr.val);
-    while (csdl_segs++ < max_cam_segs) {
-      const R1   U_csdl_lobe  = sampler.R1();
-      const auto fcsdl_sample = bxdf::sampleDir(csdl_bxdf, csdl_w_o, U_csdl_lobe, 0);
-      if (!fcsdl_sample) { break; }
-      const Ray csdl_ray = {csdl_intr->geom.p, csdl_intr->geom.toWorld(fcsdl_sample->w)};
-      csdl_intr          = aggregate->intersect(csdl_ray, TOL);
-      if (!csdl_intr) { break; }
-      if (!csdl_intr->surf) { break; }
-
-      // bounces, update weight, outgoing direction, bxdf
-      f *= fcsdl_sample->weight;
-      csdl_w_o  = csdl_intr->geom.toLocal(-csdl_ray.u);
-      csdl_bxdf = csdl_intr->surf->bxdf;
-      if (!bxdf::isDelta(csdl_bxdf)) { // diffuse reached, sample light, add emission
-        L += f * csdl_intr->surf->Le;
-        L += f * sampleLd(csdl_intr.val, -csdl_ray.u, U_csdl_light, U_csdl_Li);
-        break;
+    if (intr->surf->Le.nonzero()) { // light vertex
+      R1 w_f = 1;
+      if (!prev_delta) {
+        const R1 l_pdf_i = light_sampler.pmfLight(prev_l_ctx, intr->surf->emission) *
+                           intr->surf->emission->pdfLi(prev_l_ctx, r.u);
+        w_f              = f_pdf_i / (f_pdf_i + l_pdf_i);
       }
+      L += w_f * beta * intr->surf->Le;
     }
+
+    if (!bxdf::isDelta(bxdf) && prev_delta) { // diffuse bounce after delta scatter/camera
+      L += beta * sampleLd(prev_l_ctx, intr.val, -r.u, sampler.R1(), sampler.R2());
+    }
+
+    // continue path if last two bounces weren't diffuse
+    if (!bxdf::isDelta(bxdf) && !prev_delta) { break; }
+    const Vec3 w_o      = intr->geom.toLocal(-r.u);
+    const auto f_sample = bxdf::sampleDir(bxdf, w_o, sampler.R1(), sampler.R2());
+    if (!f_sample) { break; }
+    beta *= f_sample->weight;
+    f_pdf_i    = f_sample->pdf;
+    r          = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
+    prev_delta = bxdf::isDelta(bxdf);
   }
-
-  // CDL
-  const R1 U_light = sampler.R1();
-  const R2 U_Li    = sampler.R2();
-  L += sampleLd(intr.val, -r.u, U_light, U_Li);
-
-  // CDS+L - light ray -> specular chain -> diffuse bounce -> camera
 
   return L;
 }
 
-Radiance SurfBPTIntegrator::contributeFourOrMoreVertexPaths(
+Radiance SurfBPTIntegrator::contributeDoubleDiffuseScatterPaths(
   PathVertices &cam_verts, PathVertices &light_verts) const {
   // check if paths can be connected
   ConnectedSubpaths path = {cam_verts, light_verts};
@@ -723,12 +715,40 @@ Radiance SurfBPTIntegrator::contributeFourOrMoreVertexPaths(
 void SurfBPTIntegrator::contributeCDSLPaths(
   Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const {
   // generate light -> specular chain -> diffuse -> camera
-  Ray r = Le_sample.ray;
+  Ray         r    = Le_sample.ray;
+  Attenuation beta = Le_sample.L_e / (Le_sample.dPdA * Le_sample.dPdProjSig);
+  N2          px   = {0, 0};
 
-  // get specular chain
-  auto intr = aggregate->intersect(r, TOL);
+  for (u32 i = 0; i < max_light_segs; i++) { // get specular chain
+    auto intr = aggregate->intersect(r, TOL);
+    if (!intr) { break; }
+    if (!intr->surf) { break; }
+    const BxDF bxdf = intr->surf->bxdf;
 
-  /// TODO: specular chain to diffuse, connect to random lens point, splat to image buffer
+    if (bxdf::isDelta(bxdf)) { // extend specular chain
+      const auto f_sample = bxdf::sampleDir(bxdf, intr->geom.toLocal(-r.u), sampler.R1(), 0);
+      if (!f_sample) { break; }
+      beta *= f_sample->weight;
+      r = {intr->geom.p, intr->geom.toWorld(f_sample->w)};
+    } else {                 // diffuse vertex
+      if (i == 0) { break; } // don't double count CDL paths
+      // sample camera importance
+      const R2                U_lens    = sampler.R2();
+      const CameraWeSampleCtx We_ctx    = {intr->geom.p, U_lens};
+      const auto              We_sample = camera->sampleWe(We_ctx);
+      if (!We_sample) { break; } // ray misses sensor
+      if (aggregate->intersectBool({intr->geom.p, We_sample->w}, TOL, We_sample->d - TOL)) {
+        break;
+      }
+      px                 = film->pxOf(We_sample->uv_film);
+      const Vec3     w_i = intr->geom.toLocal(-r.u);
+      const Vec3     w_o = intr->geom.toLocal(We_sample->w);
+      const Radiance L   = beta * bxdf::f(bxdf, w_i, w_o) * abs(w_o.z) * We_sample->We /
+                           (We_sample->d * We_sample->d);
+      film->splatImageSample(px.x, px.y, L.val);
+      break;
+    }
+  }
 }
 
 } // namespace eos

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.14
-/// @date 2026-09-23
+/// @version 0.15
+/// @date 2026-09-28
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -102,7 +102,7 @@ public:
     R1         d2 = l.normSquared();
     return {1.f, L_e / d2, l.normalized(), sqrt(d2)};
   };
-  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; };
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &u_l) const override { return 0; };
 
   inline LightLeSample sampleLe(const R4 &U) const override {
     const Vec3 w_o = sampleUnitSphereUniform({U.z, U.w});
@@ -199,7 +199,7 @@ public:
   inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
     return {pdfS2(), L_e, sampleS2(U), dist};
   };
-  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return INV_4PI; }
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &u_l) const override { return INV_4PI; }
 
   inline LightLeSample sampleLe(const R4 &U) const override {
     assert(false && "sampleLe called from infinite light");
@@ -233,7 +233,7 @@ public:
   inline Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const override {
     return {1, L_e, w_l, dist};
   }
-  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const override { return 0; }
+  inline R1 pdfLi(const LightSampleCtx &ctx, const Vec3 &u_l) const override { return 0; }
 
   inline LightLeSample sampleLe(const R4 &U) const override {
     assert(false && "sampleLe called from infinite light");

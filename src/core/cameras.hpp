@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.9
-/// @date 2026-09-22
+/// @version 0.10
+/// @date 2026-09-28
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -22,6 +22,12 @@ struct CameraSampleCtx {
   R2 U_lens;
 };
 
+/// @brief camera We sample context
+struct CameraWeSampleCtx {
+  Pnt3 p;
+  R2   U_lens;
+};
+
 /// @brief camera ray sample
 struct CameraRaySample {
   Ray   ray;          ///< world ray from pupil into world
@@ -34,6 +40,14 @@ struct CameraRaySample {
   Pnt3  p_lens;       ///< world-space point on lens
 };
 
+/// @brief camera importance sample
+struct CameraWeSample {
+  R1   We;
+  R2   uv_film;
+  Vec3 w;
+  R1   d;
+};
+
 // *********************************************************************************************
 /// @brief camera interface
 /// @details
@@ -43,6 +57,9 @@ protected:
   Transform transform; ///< forward transform gives camera to world space
 public:
   virtual ~Camera() = default;
+
+  /// @brief samples the importance emitted from the camera to a point in the scene
+  inline virtual Option<CameraWeSample> sampleWe(const CameraWeSampleCtx &ctx) const = 0;
 
   /// @brief sample a ray using sample ctx
   inline virtual CameraRaySample sampleRay(const CameraSampleCtx &ctx) const = 0;
@@ -73,6 +90,22 @@ public:
     if (focus_dist <= focal_len) assert(false && "focus distance too close to camera");
     image_dist = focal_len * focus_dist / (focus_dist - focal_len);
     projector  = focus_dist / image_dist;
+  }
+
+  inline Option<CameraWeSample> sampleWe(const CameraWeSampleCtx &ctx) const override {
+    const Pnt3 p      = transform.inversePnt(ctx.p);
+    Pnt3       p_lens = {0, 0, 0};
+    if (aperture > 0) { p_lens += {sampleDiskUniform(aperture, ctx.U_lens), 0}; }
+    const Vec3 w_tot = p_lens - p;
+    const R1   d     = w_tot.norm();
+    const Vec3 w     = w_tot.normalized();
+
+    // get point at image plane
+    const R1   cosw  = abs(w.z);
+    const Pnt3 p_img = p_lens + (image_dist / cosw) * (-w);
+    if (abs(p_img.x) > dim.x * 0.5 || abs(p_img.y) > dim.y * 0.5) { return {}; }
+    const R2 uv_film = {(p_img.x / dim.x) + 0.5f, 0.5f - (p_img.y / dim.y)};
+    return CameraWeSample{W_e0() * W_e1(cosw), uv_film, transform.forwardVec(w), d};
   }
 
   inline CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
