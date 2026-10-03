@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.24
-/// @date 2026-08-28
+/// @version 0.25
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -316,7 +316,7 @@ struct SubpathMISWeights {
       inv_w_s += delta_mask * p_i;
     }
     p_i = p_s;
-    for (u32 i = s; i < path.N - 2; i++) { // weights for techniques with more light vertices
+    for (u32 i = s + 1; i < path.N - 2; i++) { // weights for techniques with more light verts
       R1 delta_mask = 1;
       if (i == path.N - 1) {
         delta_mask = path.z(1).delta_scatter ? 0 : 1;
@@ -398,10 +398,6 @@ class SurfBPTIntegrator : public PathIntegrator {
   u32 max_cam_segs;
   u32 max_light_segs;
 
-public:
-  SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
-      : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
-
   bool sampleCameraSubpath(
     PathVertices &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
   bool sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
@@ -417,6 +413,10 @@ public:
     PathVertices &cam_verts, PathVertices &light_verts) const;
   void contributeCDSLPaths(
     Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const;
+
+public:
+  SurfBPTIntegrator(ReqPtr<Scene> scene, u32 N_cam, u32 N_light)
+      : PathIntegrator(scene), max_cam_segs(N_cam), max_light_segs(N_light) {}
 
   /// @warning BPT integrator does not use Li(ray, sampler) method
   Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
@@ -458,6 +458,75 @@ public:
     }
 
     film->splat(stratum.x, stratum.y, L.val);
+  }
+};
+
+// *********************************************************************************************
+/// @subsection SurfVolBPT Integrator
+
+class BPTIntegrator : public PathIntegrator {
+  u32 max_l_segs;
+  u32 max_c_segs;
+
+  /// @section private member functions
+
+  bool sampleCameraSubpath(
+    PathVertices &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
+  bool     sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
+    const LightLeSample &Le_sample, NumSampler &sampler) const;
+  bool     randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
+    TransportType transport_sample_type) const;
+  Radiance connectSubpathPrefix(
+    Film *film, const N2 &px, u32 s, const PathVertices &y, u32 t, const PathVertices &z) const;
+
+public:
+  BPTIntegrator(ReqPtr<Scene> scene, u32 N_l, u32 N_c)
+      : PathIntegrator(scene), max_l_segs(N_l), max_c_segs(N_c) {}
+
+  /// @warning SurfVolBPT integrator does not use Li(ray, sampler) method
+  inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
+
+  void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
+    // generate camera sample
+    const R4 xi      = sampler.R4();
+    const R2 uv_film = {(px.x + xi.x) / film->px.w, (film->px.h - px.y - xi.y) / film->px.h};
+    const R2 U_lens  = {xi.z, xi.w};
+    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
+    const auto            cam_sample = camera->sampleRay(cs_ctx);
+
+    // generate light sample
+    const LightSampleCtx ls_ctx       = camera->getLightSampleCtx(cam_sample.p_lens);
+    const auto           light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
+    const R4             U_Le         = sampler.R4();
+    if (!light_sample) { // spp++, exit
+      film->stratumSampled(px.x, px.y);
+      return;
+    }
+    auto Le_sample = light_sample->light->sampleLe(U_Le);
+    Le_sample.dPdA *= light_sample->pmf;
+
+    // generate camera subpath
+    PathVertices c_subp;
+    if (!sampleCameraSubpath(c_subp, cam_sample, sampler)) {
+      film->stratumSampled(px.x, px.y);
+      return;
+    }
+
+    // generate light subpath
+    PathVertices l_subp;
+    if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, sampler)) {
+      film->stratumSampled(px.x, px.y);
+      return;
+    }
+
+    // connect all combinations of subpath prefixes
+    Radiance L = 0;
+    for (u32 s = 0; s <= l_subp.size(); s++) {
+      for (u32 t = 0; t <= c_subp.size(); t++) {
+        L += connectSubpathPrefix(film, px, s, l_subp, t, c_subp);
+      }
+    }
+    film->splat(px.x, px.y, L.val);
   }
 };
 

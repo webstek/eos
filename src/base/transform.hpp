@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file transform.hpp
-/// @version 0.10
-/// @date 2026-09-22
+/// @version 0.1
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief Transformation matrix
 // *****************************
@@ -43,7 +43,8 @@ struct Transform {
     return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)};
   }
   inline Basis forward(const Basis &basis) const {
-    return Basis(forwardVec(basis.e0), forwardVec(basis.e1), forwardNrm(basis.e2));
+    return Basis(forwardVec(basis.e0).normalized(), forwardVec(basis.e1).normalized(),
+      forwardNrm(basis.e2).normalized());
   }
   inline Pnt3 inversePnt(const Pnt3 &pnt) const {
     return {u % pnt + q.x, v % pnt + q.y, w % pnt + q.z};

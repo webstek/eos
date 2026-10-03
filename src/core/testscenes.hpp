@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.hpp
-/// @version 0.2
-/// @date 2026-09-14
+/// @version 0.3
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief Test scene declarations
 // *******************************
@@ -27,5 +27,8 @@ std::unique_ptr<Scene> volumeCaustic();
 
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 std::unique_ptr<Scene> sphereTrio();
+
+/// @brief sphereTrio lit indirectly through a glass ceiling window by an area light above it
+std::unique_ptr<Scene> indirectLighting();
 
 } // namespace eos

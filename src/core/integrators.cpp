@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.24
-/// @date 2026-09-28
+/// @version 0.25
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -581,10 +581,15 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
     const auto bxdf  = intr->surf->bxdf;
     bool       delta = bxdf::isDelta(bxdf);
 
+    if (k == n - 1) { // if at max length, add an endpoint
+      verts.emplace_back(intr->geom.p, intr->geom.basis(), 1, 1, 1, bxdf, delta);
+      return true;
+    }
+
     const Vec3 w_prev = intr->geom.toLocal(-r.u);
     const auto f_sample =
       bxdf::sampleDir(bxdf, w_prev, sampler.R1(), sampler.R2(), transport_type);
-    if (!f_sample) { // end of subpath
+    if (!f_sample) { // no new direction, end of subpath
       verts.emplace_back(intr->geom.p, intr->geom.basis(), 1, 1, 1, bxdf, delta);
       return true;
     }
@@ -758,6 +763,18 @@ void SurfBPTIntegrator::contributeCDSLPaths(
     }
   }
   film->imageSampled();
+}
+
+// *********************************************************************************************
+/// @section bidirectional integrator
+
+/// TODO: s==0, s==1, t==1 cases t==0?
+Radiance BPTIntegrator::connectSubpathPrefix(
+  Film *film, const N2 &px, u32 s, const PathVertices &y, u32 t, const PathVertices &z) const {
+  if (s == 0) { // camera subpath becomes full path
+    const auto z_t = z[t - 1];
+    // return z_t.sf.Le() * ;
+  }
 }
 
 } // namespace eos

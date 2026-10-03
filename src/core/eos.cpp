@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.18
-/// @date 2026-09-14
+/// @version 0.19
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -18,7 +18,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(sphereTrio);
+    scene = scene_loader.loadScene(indirectLighting);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);

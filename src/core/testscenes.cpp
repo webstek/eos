@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.5
-/// @date 2026-09-27
+/// @version 0.6
+/// @date 2026-10-03
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -466,6 +466,122 @@ std::unique_ptr<Scene> sphereTrio() {
     scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
   scene->instances.emplace_back( // spherical area light
     scene->primitives[6], translate(scale({light_radius}), {0, 0, 18}));
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief sphereTrio variant lit only through a glass window in the ceiling
+std::unique_ptr<Scene> indirectLighting() {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // camera: straight-on view down +y, 30 degree vertical fov
+  const Pnt3 from         = {0, -60, 12};
+  const Pnt3 to           = {0, 0, 12};
+  const R1   fov          = 30.f * PI / 180;
+  const R1   film_w       = 0.036f;
+  const R1   aspect_ratio = 1280.f / 720.f;
+  const R1   film_h       = film_w / aspect_ratio;
+  const R1   focal_length = 0.5f * film_h / tan(0.5f * fov);
+  const R1   focus_dist   = (to - from).norm();
+  const R2   film_dim     = {film_w, film_h};
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
+
+  // media
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, 0, 0)); // clear glass
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+
+  // materials
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(R3(0.9))); // reflective
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));        // light
+
+  // box dimensions: half-width (x), half-length (y), height (z)
+  const R1 wx = 15;
+  const R1 wy = 20;
+  const R1 wz = 24;
+  const R1 ws = 32; // wall plane half-extent
+
+  // window: square glass slab in the ceiling, light hovering above it
+  const R1 win_w   = 5;   // window half-width
+  const R1 win_t   = 1.0; // window half-thickness
+  const R1 light_w = 2.5; // light half-width
+  const R1 light_h = 6;   // light height above the ceiling
+  const R1 light_a = 4 * light_w * light_w;
+
+  // one-sided square area light; radiance chosen for a normal intensity of 1000
+  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(2000 / light_a), false));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[0].get(), nullptr)); // wall (bottom/top/back)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[1].get(), nullptr)); // wallRed (left)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[2].get(), nullptr)); // wallGreen (right)
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[3].get(), nullptr)); // reflective sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(glass, vacuum),
+    Surface(scene->materials[4].get(), nullptr)); // refractive sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[5].get(), nullptr)); // smooth sphere
+  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(glass, vacuum),
+    Surface(scene->materials[4].get(), nullptr)); // glass window
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[6].get(), light)); // square area light
+
+  // instances
+  scene->instances.emplace_back( // bottom wall
+    scene->primitives[0], translate(scale({ws, ws, 1}), {0, 0, 0}));
+  scene->instances.emplace_back( // back wall
+    scene->primitives[0],
+    translate(rotate(scale({ws, ws, 1}), {1, 0, 0}, PI_2), {0, wy, wz / 2}));
+  scene->instances.emplace_back( // left wall (red)
+    scene->primitives[1],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
+  scene->instances.emplace_back( // right wall (green)
+    scene->primitives[2],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, -PI_2), {wx, 0, wz / 2}));
+
+  // ceiling: four strips framing the window hole
+  const R1 strip = 0.5f * (ws - win_w); // strip half-width
+  const R1 mid   = 0.5f * (ws + win_w); // strip center offset
+  scene->instances.emplace_back(        // ceiling +y strip
+    scene->primitives[0], translate(scale({ws, strip, 1}), {0, mid, wz}));
+  scene->instances.emplace_back( // ceiling -y strip
+    scene->primitives[0], translate(scale({ws, strip, 1}), {0, -mid, wz}));
+  scene->instances.emplace_back( // ceiling +x strip
+    scene->primitives[0], translate(scale({strip, win_w, 1}), {mid, 0, wz}));
+  scene->instances.emplace_back( // ceiling -x strip
+    scene->primitives[0], translate(scale({strip, win_w, 1}), {-mid, 0, wz}));
+  scene->instances.emplace_back( // glass window
+    scene->primitives[6], translate(scale({win_w, win_w, win_t}), {0, 0, wz}));
+
+  scene->instances.emplace_back( // reflective sphere
+    scene->primitives[3], translate(scale({6}), {0, 4, 6}));
+  scene->instances.emplace_back( // refractive sphere
+    scene->primitives[4], translate(scale({5}), {9, -3, 5}));
+  scene->instances.emplace_back( // smooth sphere
+    scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
+  scene->instances.emplace_back( // square area light, flipped to face -z
+    scene->primitives[7],
+    translate(rotate(scale({light_w, light_w, 1}), {1, 0, 0}, PI), {0, 0, wz + light_h}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
