@@ -17,6 +17,13 @@ namespace eos {
 // *********************************************************************************************
 /// @section medium related structs
 
+struct MediumInteraction {
+  PhaseFunction pf;      ///< phase function
+  Radiance      Le;      ///< emission
+  Attenuation   sigma_a; ///< absorption coefficient
+  Attenuation   sigma_s; ///< scattering coefficient
+};
+
 enum TransferType { ABSORBED, SCATTERED, EXITED };
 
 /// @brief medium transfer sample information

@@ -768,13 +768,90 @@ void SurfBPTIntegrator::contributeCDSLPaths(
 // *********************************************************************************************
 /// @section bidirectional integrator
 
-/// TODO: s==0, s==1, t==1 cases t==0?
+/// TODO: (s,t): (1,>0), (>=0,1), (>1,>1), MIS?
 Radiance BPTIntegrator::connectSubpathPrefix(
-  Film *film, const N2 &px, u32 s, const PathVertices &y, u32 t, const PathVertices &z) const {
-  if (s == 0) { // camera subpath becomes full path
+  Film *film, const N2 &px, u32 s, const Subpath &y, u32 t, const Subpath &z) const {
+  if (s == 0 && t > 0) { // camera subpath becomes full path
     const auto z_t = z[t - 1];
-    // return z_t.sf.Le() * ;
+    return z_t.v_info.intr.Le() * z_t.v_info.throughput;
+  } else if (s == 1 && t > 0) { // connect camera subpath directly to light
+    return 0;
+  } else if (s >= 0 && t == 1) { // connect light subpath to camera
+    return 0;
+  } else if (s > 1 && t > 1) { // connect subpaths
+    return 0;
   }
+}
+
+bool BPTIntegrator::sampleCameraSubpath(
+  Subpath &c_subp, const CameraRaySample &c_sample, NumSampler &sampler) const {
+  c_subp.emplace_back(c_sample, camera);
+  return randomWalk(c_subp, c_sample.ray, sampler, TransportType::RADIANCE);
+}
+
+bool BPTIntegrator::sampleLightSubpath(Subpath &l_subp, ReqPtr<Light> light,
+  const LightLeSample &Le_sample, NumSampler &sampler) const {
+  l_subp.emplace_back(Le_sample, light);
+  return randomWalk(l_subp, Le_sample.ray, sampler, TransportType::IMPORTANCE);
+}
+
+bool BPTIntegrator::randomWalk(
+  Subpath &subp, const Ray &ray, NumSampler &sampler, TransportType type) const {
+  Ray r = ray;
+
+  // get max subpath length
+  u32 n;
+  if (type == TransportType::RADIANCE) {
+    n = max_c_segs;
+  } else {
+    n = max_l_segs;
+  }
+
+  u32         segs  = 0;
+  Attenuation alpha = 1;
+  while (true) { // extend path by up to n vertices
+    const auto intr = aggregate->intersect(r, TOL);
+    if (!intr) { // misses scene, end path at previous vertex
+      return true;
+    }
+
+    if (!intr->surf) { // volume boundary without surface, continue path without placing vertex
+      r = intr->continueRay(r);
+      continue;
+    }
+
+    /// TODO: find medium scattering point / transmission
+
+    // abstract away surface vs volume scattering
+    /// TODO: fix for medium scattering point
+    const ScatteringInteraction s_intr(intr->surf.val);
+    const ScatteringFunction    sf(intr->surf->bxdf);
+    const Pnt3                  p(intr->geom.p);
+    const Basis                 basis(intr->geom.basis());
+
+    // going to place a vertex, increment segments
+    if (++segs == n) { // max length reached, place endpoint vertex
+      subp.emplace_back(p, basis, s_intr, alpha);
+      break;
+    }
+
+    // sample new direction
+    const Vec3 w_prev    = basis.toBasis(-r.u);
+    const auto sf_sample = sf::sampleDir(sf, w_prev, sampler.R1(), sampler.R2(), type);
+    if (!sf_sample) { // no new direction, place endpoint vertex
+      subp.emplace_back(p, basis, s_intr, alpha);
+      break;
+    }
+
+    // RR termination
+    const R1 p_RR = min(sf_sample->f.supNorm(), 1.f);
+    if (sampler.R1() > p_RR) { // subpath termination, place endpoint vertex
+      subp.emplace_back(p, basis, s_intr, alpha);
+    }
+
+    /// TODO: add scattering vertex
+  }
+  return true;
 }
 
 } // namespace eos

@@ -15,7 +15,7 @@
 #include "core/lightsamplers.hpp"
 #include "core/numsamplers.hpp"
 #include "core/primitive.hpp"
-#include "core/scatteringfunctions.hpp"
+#include "core/scattering.hpp"
 #include "core/scene.hpp"
 
 #include <vector>
@@ -133,7 +133,7 @@ public:
 /// @section bidirectional integrators
 
 /// @brief type of path vertex
-enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT };
+enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT, SCATTERING };
 
 /// @brief type of subpath
 enum SubpathType { LIGHT_SUBPATH, CAMERA_SUBPATH };
@@ -464,6 +464,56 @@ public:
 // *********************************************************************************************
 /// @subsection SurfVolBPT Integrator
 
+struct CameraVertexInfo {
+  R1             W_e0;
+  R1             W_e1;
+  R1             dPdA;
+  R1             dPdSig_i;
+  ReqPtr<Camera> camera;
+
+  CameraVertexInfo(const CameraRaySample &s, ReqPtr<Camera> _camera)
+      : W_e0(s.W_e0), W_e1(s.W_e1), dPdA(s.dPdA), dPdSig_i(s.dPdProjSig), camera(_camera) {}
+};
+
+struct LightVertexInfo {
+  Radiance      L_e0;
+  Attenuation   L_e1;
+  R1            dPdA;
+  R1            dPdSig_o;
+  ReqPtr<Light> light;
+};
+
+struct ScatteringVertexInfo {
+  Attenuation           throughput;
+  R3                    dPdSig_o;
+  R3                    dPdSig_i;
+  ScatteringInteraction intr;
+
+  ScatteringVertexInfo(const ScatteringInteraction &_intr, const Attenuation &alpha)
+      : throughput(alpha), dPdSig_o(1), dPdSig_i(1), intr(_intr) {}
+};
+
+struct SubpathVertex {
+  VertexType type;  ///< subpath vertex type
+  Pnt3       p;     ///< world-space vertex point
+  Basis      basis; ///< basis at p
+  union {
+    CameraVertexInfo     c_info;
+    LightVertexInfo      l_info;
+    ScatteringVertexInfo v_info;
+  }; ///< info for each vertex type
+
+  SubpathVertex() = default;
+  SubpathVertex(const CameraRaySample &c_sample, ReqPtr<Camera> camera)
+      : type(VertexType::CAMERA), p(c_sample.ray.o), basis(c_sample.basis),
+        c_info(c_sample, camera) {}
+  SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
+    const Attenuation &alpha)
+      : type(VertexType::SCATTERING), p(_p), basis(_basis), v_info(intr, alpha) {}
+};
+
+using Subpath = std::vector<SubpathVertex>;
+
 class BPTIntegrator : public PathIntegrator {
   u32 max_l_segs;
   u32 max_c_segs;
@@ -471,19 +521,21 @@ class BPTIntegrator : public PathIntegrator {
   /// @section private member functions
 
   bool sampleCameraSubpath(
-    PathVertices &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
-  bool     sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
+    Subpath &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
+  bool sampleLightSubpath(Subpath &light_subpath, ReqPtr<Light> light,
     const LightLeSample &Le_sample, NumSampler &sampler) const;
-  bool     randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
+  bool randomWalk(Subpath &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
+
+  /// @note t=0 case is invalid as paths cannot hit the camera directly
   Radiance connectSubpathPrefix(
-    Film *film, const N2 &px, u32 s, const PathVertices &y, u32 t, const PathVertices &z) const;
+    Film *film, const N2 &px, u32 s, const Subpath &y, u32 t, const Subpath &z) const;
 
 public:
   BPTIntegrator(ReqPtr<Scene> scene, u32 N_l, u32 N_c)
       : PathIntegrator(scene), max_l_segs(N_l), max_c_segs(N_c) {}
 
-  /// @warning SurfVolBPT integrator does not use Li(ray, sampler) method
+  /// @warning BPTIntegrator does not use Li(ray, sampler) method
   inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
 
   void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
@@ -506,14 +558,14 @@ public:
     Le_sample.dPdA *= light_sample->pmf;
 
     // generate camera subpath
-    PathVertices c_subp;
+    Subpath c_subp;
     if (!sampleCameraSubpath(c_subp, cam_sample, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
     }
 
     // generate light subpath
-    PathVertices l_subp;
+    Subpath l_subp;
     if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
