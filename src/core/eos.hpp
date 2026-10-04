@@ -25,7 +25,7 @@ struct EosConfig {
   PathIntegratorConfig integrator;      ///< integrator options
   bool                 report_progress; ///< print progress bar and ETA
   u32                  spw;             ///< samples rendered per progress wave
-  u32                  wpc;             ///< write a preview image every n waves (0 = off)
+  u32                  spc;             ///< write a preview image every n waves (0 = off)
 };
 
 /// @brief class that manages resources while rendering

@@ -26,7 +26,7 @@ void Renderer::renderMonolithic() const {
       }
     }
 
-    if (wpc > 0 && (wave % wpc == 0)) { film->checkpoint(wave / wpc); }
+    if (spc > 0 && (wave % spc == 0)) { film->checkpoint(wave / spc); }
     if (report_progress) {
       const f64 elapsed =
         std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();

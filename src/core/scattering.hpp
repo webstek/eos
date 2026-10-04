@@ -16,6 +16,13 @@ namespace eos {
 
 enum SFType { BXDF, PF };
 
+struct ScatteringDirSample {
+  R1          pdf;
+  Attenuation f;
+  Vec3        w;
+  bool        transmission;
+};
+
 struct ScatteringFunction {
   SFType type;
   union {
@@ -25,6 +32,27 @@ struct ScatteringFunction {
 
   ScatteringFunction(BxDF _bxdf) : type(SFType::BXDF), bxdf(_bxdf) {}
   ScatteringFunction(PhaseFunction _pf) : type(SFType::PF), pf(_pf) {}
+
+  Option<ScatteringDirSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
+    if (type == SFType::BXDF) {
+      const auto fs = bxdf::sampleDir(bxdf, w, U_lobe, U_dir, transport);
+      if (!fs) { return {}; }
+      return ScatteringDirSample{fs->pdf, fs->f, fs->w, fs->transmission};
+    } else { // SFType::PF
+      const auto pfs = pf::sampleDir(pf, w, U_dir);
+      if (!pfs) { return {}; }
+      return ScatteringDirSample{pfs->pdf, pfs->phi, pfs->w, false};
+    }
+  }
+
+  R1 pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
+    if (type == SFType::BXDF) {
+      return bxdf::pdfDir(bxdf, w_samp, w_cond, transport);
+    } else {
+      return pf::pdfDir(pf, w_samp, w_cond);
+    }
+  }
 };
 
 struct ScatteringInteraction {

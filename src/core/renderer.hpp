@@ -29,7 +29,7 @@ public:
   u64  seed            = 555;  ///< rng base seed
   bool report_progress = true; ///< print progress bar and ETA
   u32  spw             = 16;   ///< samples rendered per progress wave
-  u32  wpc             = 0;    ///< waves per checkpoint, 0 means no checkpoints
+  u32  spc             = 0;    ///< waves per checkpoint, 0 means no checkpoints
 
   Renderer(Film *film, ReqPtr<PathIntegrator> integrator)
       : film(film), integrator(integrator) {}

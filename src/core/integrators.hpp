@@ -34,6 +34,7 @@ enum PathIntegratorType {
   VOL_SCATTERING,
   SURF_VOL_SCATTERING,
   BIDIRECTIONAL_SURF_SCATTERING,
+  BPT
 };
 
 /// @brief integrator config
@@ -481,6 +482,9 @@ struct LightVertexInfo {
   R1            dPdA;
   R1            dPdSig_o;
   ReqPtr<Light> light;
+
+  LightVertexInfo(const LightLeSample &ls, ReqPtr<Light> _light)
+      : L_e0(ls.L_e), L_e1(1), dPdA(ls.dPdA), dPdSig_o(ls.dPdProjSig), light(_light) {}
 };
 
 struct ScatteringVertexInfo {
@@ -506,10 +510,10 @@ struct SubpathVertex {
     ScatteringVertexInfo v_info;
   }; ///< info for each vertex type
 
-  SubpathVertex() = default;
-  SubpathVertex(const CameraRaySample &c_sample, ReqPtr<Camera> camera)
-      : type(VertexType::CAMERA), p(c_sample.ray.o), basis(c_sample.basis),
-        c_info(c_sample, camera) {}
+  SubpathVertex(const CameraRaySample &cs, ReqPtr<Camera> camera)
+      : type(VertexType::CAMERA), p(cs.ray.o), basis(cs.basis), c_info(cs, camera) {}
+  SubpathVertex(const LightLeSample &ls, ReqPtr<Light> light)
+      : type(VertexType::LIGHT), p(ls.ray.o), basis(ls.basis), l_info(ls, light) {}
   SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
     const Attenuation &alpha)
       : type(VertexType::SCATTERING), p(_p), basis(_basis), v_info(intr, alpha) {}

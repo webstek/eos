@@ -30,7 +30,7 @@ void Eos::run() {
   Renderer   renderer      = {&film, integrator.get()};
   renderer.report_progress = config.report_progress;
   renderer.spw             = config.spw;
-  renderer.wpc             = config.wpc;
+  renderer.spc             = config.spc;
   renderer.render();
 
   // post-process and write

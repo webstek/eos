@@ -22,6 +22,8 @@ std::unique_ptr<PathIntegrator> PathIntegratorConfig::instantiate(ReqPtr<Scene> 
     return std::make_unique<SurfVolScatteringPathIntegrator>(scene, max_segments);
   case BIDIRECTIONAL_SURF_SCATTERING:
     return std::make_unique<SurfBPTIntegrator>(scene, max_segments, max_segments);
+  case BPT:
+    return std::make_unique<BPTIntegrator>(scene, max_segments, max_segments);
   }
 }
 
@@ -775,12 +777,21 @@ Radiance BPTIntegrator::connectSubpathPrefix(
     const auto z_t = z[t - 1];
     return z_t.v_info.intr.Le() * z_t.v_info.throughput;
   } else if (s == 1 && t > 0) { // connect camera subpath directly to light
-    return 0;
+    const auto z_t = z[t - 1];
+    if (z_t.v_info.intr.delta) { return 0; }
+    const auto y_0 = y[0];
+    const Vec3 l   = y_0.p - z_t.p;
+    const R1   d   = l.norm();
+    const Vec3 u   = l.normalized();
+    if (aggregate->intersectBool({z_t.p, u}, TOL, d - TOL)) { return 0; }
+    const R1 G = abs(y_0.basis.toBasis(u).z) * abs(z_t.basis.toBasis(u).z) / (d * d);
+    return z_t.v_info.throughput * G;
   } else if (s >= 0 && t == 1) { // connect light subpath to camera
     return 0;
   } else if (s > 1 && t > 1) { // connect subpaths
     return 0;
   }
+  return 0;
 }
 
 bool BPTIntegrator::sampleCameraSubpath(
@@ -837,7 +848,7 @@ bool BPTIntegrator::randomWalk(
 
     // sample new direction
     const Vec3 w_prev    = basis.toBasis(-r.u);
-    const auto sf_sample = sf::sampleDir(sf, w_prev, sampler.R1(), sampler.R2(), type);
+    const auto sf_sample = sf.sampleDir(w_prev, sampler.R1(), sampler.R2(), type);
     if (!sf_sample) { // no new direction, place endpoint vertex
       subp.emplace_back(p, basis, s_intr, alpha);
       break;
@@ -850,17 +861,15 @@ bool BPTIntegrator::randomWalk(
     }
     const Attenuation f = sf_sample->f / p_RR;
 
-    /// TODO: add scattering vertex
-    const Vec3 w_next = sf_sample->w;
-
-    const R1 dPdSig_next = sf_sample->pdf / abs(w_next.z);
-    const R1 dPdSig_prev =
-      (s_intr.delta ? 1 : sf::pdfDir(sf, w_prev, w_next, type)) / abs(w_prev.z);
-    const R1 dPdSig_o = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
-    const R1 dPdSig_i = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
+    const Vec3 w_next      = sf_sample->w;
+    const R1   dPdSig_next = sf_sample->pdf / abs(w_next.z);
+    const R1 dPdSig_prev = (s_intr.delta ? 1 : sf.pdfDir(w_prev, w_next, type)) / abs(w_prev.z);
+    const R1 dPdSig_o    = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
+    const R1 dPdSig_i    = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
     subp.emplace_back(p, basis, s_intr, alpha, dPdSig_o, dPdSig_i);
 
     // update for next vertex
+    /// TODO: incorporate transmission
     alpha *= f / dPdSig_next;
     r = {p, basis.fromBasis(w_next)};
   }

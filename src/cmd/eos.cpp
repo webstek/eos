@@ -40,7 +40,7 @@ int main(int argc, char *argv[]) {
   eos::u32 spw             = 16; // samples per wave
 
   // checkpoint options
-  eos::u32 wpc                  = 0; // waves per checkpoint
+  eos::u32 spc                  = 0; // samples per checkpoint
   bool     separate_checkpoints = false;
 
   // *******************************************************************************************
@@ -63,7 +63,8 @@ int main(int argc, char *argv[]) {
     {"volume scattering", eos::PathIntegratorType::VOL_SCATTERING},
     {"surface & volume scattering", eos::PathIntegratorType::SURF_VOL_SCATTERING},
     {"bidirectional surface scattering",
-      eos::PathIntegratorType::BIDIRECTIONAL_SURF_SCATTERING}};
+      eos::PathIntegratorType::BIDIRECTIONAL_SURF_SCATTERING},
+    {"bidirectional path tracing", eos::PathIntegratorType::BPT}};
   app.add_option("--integrator", integrator_type, "PathIntegrator type")
     ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 
@@ -76,7 +77,7 @@ int main(int argc, char *argv[]) {
 
   app
     .add_option(
-      "-C,--waves-per-checkpoint", wpc, "Write a preview image every n waves (0 = off)")
+      "-C,--waves-per-checkpoint", spc, "Write a preview image every n waves (0 = off)")
     ->capture_default_str();
   app.add_flag("--separate-checkpoints", separate_checkpoints,
     "Write each checkpoint to its own numbered file");
@@ -90,7 +91,7 @@ int main(int argc, char *argv[]) {
   config.integrator      = {integrator_type, max_segments};
   config.report_progress = report_progress;
   config.spw             = spw;
-  config.wpc             = wpc;
+  config.spc             = spc;
   eos::Eos eos           = eos::Eos(config);
   eos.run();
 
