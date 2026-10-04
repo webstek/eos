@@ -485,12 +485,15 @@ struct LightVertexInfo {
 
 struct ScatteringVertexInfo {
   Attenuation           throughput;
-  R3                    dPdSig_o;
-  R3                    dPdSig_i;
+  R1                    dPdSig_o;
+  R1                    dPdSig_i;
   ScatteringInteraction intr;
 
   ScatteringVertexInfo(const ScatteringInteraction &_intr, const Attenuation &alpha)
       : throughput(alpha), dPdSig_o(1), dPdSig_i(1), intr(_intr) {}
+  ScatteringVertexInfo(
+    const ScatteringInteraction &_intr, const Attenuation &alpha, R1 _dPdSig_o, R1 _dPdSig_i)
+      : throughput(alpha), dPdSig_o(_dPdSig_o), dPdSig_i(_dPdSig_i), intr(_intr) {}
 };
 
 struct SubpathVertex {
@@ -510,6 +513,10 @@ struct SubpathVertex {
   SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
     const Attenuation &alpha)
       : type(VertexType::SCATTERING), p(_p), basis(_basis), v_info(intr, alpha) {}
+  SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
+    const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
+      : type(VertexType::SCATTERING), p(_p), basis(_basis),
+        v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
 };
 
 using Subpath = std::vector<SubpathVertex>;

@@ -848,8 +848,21 @@ bool BPTIntegrator::randomWalk(
     if (sampler.R1() > p_RR) { // subpath termination, place endpoint vertex
       subp.emplace_back(p, basis, s_intr, alpha);
     }
+    const Attenuation f = sf_sample->f / p_RR;
 
     /// TODO: add scattering vertex
+    const Vec3 w_next = sf_sample->w;
+
+    const R1 dPdSig_next = sf_sample->pdf / abs(w_next.z);
+    const R1 dPdSig_prev =
+      (s_intr.delta ? 1 : sf::pdfDir(sf, w_prev, w_next, type)) / abs(w_prev.z);
+    const R1 dPdSig_o = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
+    const R1 dPdSig_i = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
+    subp.emplace_back(p, basis, s_intr, alpha, dPdSig_o, dPdSig_i);
+
+    // update for next vertex
+    alpha *= f / dPdSig_next;
+    r = {p, basis.fromBasis(w_next)};
   }
   return true;
 }
