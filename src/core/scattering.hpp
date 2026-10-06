@@ -33,6 +33,14 @@ struct ScatteringFunction {
   ScatteringFunction(BxDF _bxdf) : type(SFType::BXDF), bxdf(_bxdf) {}
   ScatteringFunction(PhaseFunction _pf) : type(SFType::PF), pf(_pf) {}
 
+  Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+    if (type == SFType::BXDF) {
+      return bxdf::f(bxdf, w_i, w_o);
+    } else { // SFType::PF
+      return pf::phi(pf, w_i, w_o);
+    }
+  }
+
   Option<ScatteringDirSample> sampleDir(
     const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
     if (type == SFType::BXDF) {
@@ -49,7 +57,7 @@ struct ScatteringFunction {
   R1 pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
     if (type == SFType::BXDF) {
       return bxdf::pdfDir(bxdf, w_samp, w_cond, transport);
-    } else {
+    } else { // SFType::PF
       return pf::pdfDir(pf, w_samp, w_cond);
     }
   }

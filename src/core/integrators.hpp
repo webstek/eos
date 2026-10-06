@@ -470,21 +470,25 @@ struct CameraVertexInfo {
   R1             W_e1;
   R1             dPdA;
   R1             dPdSig_i;
+  R1             alphaC_1;
   ReqPtr<Camera> camera;
 
   CameraVertexInfo(const CameraRaySample &s, ReqPtr<Camera> _camera)
-      : W_e0(s.W_e0), W_e1(s.W_e1), dPdA(s.dPdA), dPdSig_i(s.dPdProjSig), camera(_camera) {}
+      : W_e0(s.W_e0), W_e1(s.W_e1), dPdA(s.dPdA), dPdSig_i(s.dPdProjSig), alphaC_1(W_e0 / dPdA),
+        camera(_camera) {}
 };
 
 struct LightVertexInfo {
   Radiance      L_e0;
-  Attenuation   L_e1;
+  R1            L_e1;
   R1            dPdA;
   R1            dPdSig_o;
+  Radiance      alphaL_1;
   ReqPtr<Light> light;
 
   LightVertexInfo(const LightLeSample &ls, ReqPtr<Light> _light)
-      : L_e0(ls.L_e), L_e1(1), dPdA(ls.dPdA), dPdSig_o(ls.dPdProjSig), light(_light) {}
+      : L_e0(ls.L_e), L_e1(1), dPdA(ls.dPdA), dPdSig_o(ls.dPdProjSig), alphaL_1(L_e0 / dPdA),
+        light(_light) {}
 };
 
 struct ScatteringVertexInfo {
@@ -498,6 +502,11 @@ struct ScatteringVertexInfo {
   ScatteringVertexInfo(
     const ScatteringInteraction &_intr, const Attenuation &alpha, R1 _dPdSig_o, R1 _dPdSig_i)
       : throughput(alpha), dPdSig_o(_dPdSig_o), dPdSig_i(_dPdSig_i), intr(_intr) {}
+
+  inline ScatteringFunction sf() const {
+    return intr.type == SFType::BXDF ? ScatteringFunction(intr.surf.bxdf)
+                                     : ScatteringFunction(intr.medi.pf);
+  }
 };
 
 struct SubpathVertex {
@@ -521,6 +530,21 @@ struct SubpathVertex {
     const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
       : type(VertexType::SCATTERING), p(_p), basis(_basis),
         v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
+
+  inline bool delta() const {
+    switch (type) {
+    case VertexType::LIGHT:
+      return false;
+    case VertexType::SCATTERING:
+      return v_info.intr.delta;
+    case VertexType::CAMERA:
+      return false;
+    case VertexType::SURFACE:
+      return v_info.intr.delta;
+    case VertexType::MEDIUM:
+      return v_info.intr.delta;
+    }
+  }
 };
 
 using Subpath = std::vector<SubpathVertex>;
@@ -538,6 +562,7 @@ class BPTIntegrator : public PathIntegrator {
   bool randomWalk(Subpath &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
+  R1       misWeight(u32 s, const Subpath &y, u32 t, const Subpath &z) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
   Radiance connectSubpathPrefix(
     Film *film, const N2 &px, u32 s, const Subpath &y, u32 t, const Subpath &z) const;
@@ -549,7 +574,7 @@ public:
   /// @warning BPTIntegrator does not use Li(ray, sampler) method
   inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
 
-  void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
+  inline void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
     // generate camera sample
     const R4 xi      = sampler.R4();
     const R2 uv_film = {(px.x + xi.x) / film->px.w, (film->px.h - px.y - xi.y) / film->px.h};
@@ -585,8 +610,9 @@ public:
     // connect all combinations of subpath prefixes
     Radiance L = 0;
     for (u32 s = 0; s <= l_subp.size(); s++) {
-      for (u32 t = 0; t <= c_subp.size(); t++) {
-        L += connectSubpathPrefix(film, px, s, l_subp, t, c_subp);
+      for (u32 t = 1; t <= c_subp.size(); t++) {
+        const R1 w_st = misWeight(s, l_subp, t, c_subp);
+        L += w_st * connectSubpathPrefix(film, px, s, l_subp, t, c_subp);
       }
     }
     film->splat(px.x, px.y, L.val);

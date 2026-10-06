@@ -770,26 +770,51 @@ void SurfBPTIntegrator::contributeCDSLPaths(
 // *********************************************************************************************
 /// @section bidirectional integrator
 
-/// TODO: (s,t): (1,>0), (>=0,1), (>1,>1), MIS?
+R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, u32 t, const Subpath &z) const {
+  /// TODO: proper MIS
+  return R1(1) / (static_cast<R1>(s) + static_cast<R1>(t) + R1(1));
+}
+
+/// TODO: (s,t): (>0,1)
 Radiance BPTIntegrator::connectSubpathPrefix(
   Film *film, const N2 &px, u32 s, const Subpath &y, u32 t, const Subpath &z) const {
-  if (s == 0 && t > 0) { // camera subpath becomes full path
-    const auto z_t = z[t - 1];
+  if (s == 0 && t > 1) { // camera subpath becomes full path
+    const auto &z_t = z[t - 1];
     return z_t.v_info.intr.Le() * z_t.v_info.throughput;
-  } else if (s == 1 && t > 0) { // connect camera subpath directly to light
-    const auto z_t = z[t - 1];
-    if (z_t.v_info.intr.delta) { return 0; }
+  } else if (s == 1 && t > 1) { // connect camera subpath directly to light
+    /// TODO: convert to direct lighting sampling
+    const auto &z_t = z[t - 1];
+    if (z_t.delta()) { return 0; }
     const auto y_0 = y[0];
     const Vec3 l   = y_0.p - z_t.p;
-    const R1   d   = l.norm();
     const Vec3 u   = l.normalized();
+    const R1   d   = l.norm();
     if (aggregate->intersectBool({z_t.p, u}, TOL, d - TOL)) { return 0; }
-    const R1 G = abs(y_0.basis.toBasis(u).z) * abs(z_t.basis.toBasis(u).z) / (d * d);
-    return z_t.v_info.throughput * G;
-  } else if (s >= 0 && t == 1) { // connect light subpath to camera
+    const Vec3  w_iz = z_t.basis.toBasis(u);
+    const Vec3  w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
+    const Vec3  w_oy = y_0.basis.toBasis(-u);
+    const R1    f_l  = 1; // should be light->L_e1(w_oy,y_0.p) (but this is 1 for now)
+    Attenuation f_c  = z_t.v_info.sf().f(w_iz, w_oz);
+    const R1    G    = abs(w_oy.z) * abs(w_iz.z) / (d * d);
+    return y_0.l_info.alphaL_1 * f_l * G * f_c * z_t.v_info.throughput;
+  } else if (s > 0 && t == 1) { // connect light subpath to camera
     return 0;
   } else if (s > 1 && t > 1) { // connect subpaths
-    return 0;
+    const auto &z_t = z[t - 1];
+    const auto &y_s = y[s - 1];
+    if (z_t.delta() || y_s.delta()) { return 0; } // specular vertex
+    const Vec3 l = y_s.p - z_t.p;
+    const Vec3 u = l.normalized();
+    const R1   d = l.norm();
+    if (aggregate->intersectBool({z_t.p, u}, TOL, d - TOL)) { return 0; } // occluded connection
+    const Vec3        w_iy = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
+    const Vec3        w_oy = y_s.basis.toBasis(-u);
+    const Vec3        w_iz = z_t.basis.toBasis(u);
+    const Vec3        w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
+    const Attenuation f_y  = y_s.v_info.sf().f(w_iy, w_oy);
+    const Attenuation f_z  = z_t.v_info.sf().f(w_iz, w_oz);
+    const R1          G    = abs(w_oy.z) * abs(w_iz.z) / (d * d);
+    return y_s.v_info.throughput * f_y * G * f_z * z_t.v_info.throughput;
   }
   return 0;
 }
@@ -818,8 +843,17 @@ bool BPTIntegrator::randomWalk(
     n = max_l_segs;
   }
 
-  u32         segs  = 0;
-  Attenuation alpha = 1;
+  // set subpath throughput for 2 vertex path
+  Attenuation alpha;
+  if (type == TransportType::RADIANCE) { // camera subpath
+    const auto &v = subp[0].c_info;
+    alpha         = v.alphaC_1 * v.W_e1 / v.dPdSig_i;
+  } else { // light subpath
+    const auto &v = subp[0].l_info;
+    alpha         = v.alphaL_1 * v.L_e1 / v.dPdSig_o;
+  }
+
+  u32 segs = 0;
   while (true) { // extend path by up to n vertices
     const auto intr = aggregate->intersect(r, TOL);
     if (!intr) { // misses scene, end path at previous vertex
@@ -858,6 +892,7 @@ bool BPTIntegrator::randomWalk(
     const R1 p_RR = min(sf_sample->f.supNorm(), 1.f);
     if (sampler.R1() > p_RR) { // subpath termination, place endpoint vertex
       subp.emplace_back(p, basis, s_intr, alpha);
+      break;
     }
     const Attenuation f = sf_sample->f / p_RR;
 
