@@ -134,7 +134,13 @@ public:
 /// @section bidirectional integrators
 
 /// @brief type of path vertex
-enum VertexType { CAMERA, SURFACE, MEDIUM, LIGHT, SCATTERING };
+enum VertexType {
+  CAMERA     = 0,
+  LIGHT      = 1,
+  SURFACE    = 2,
+  MEDIUM     = 4,
+  SCATTERING = SURFACE | MEDIUM
+};
 
 /// @brief type of subpath
 enum SubpathType { LIGHT_SUBPATH, CAMERA_SUBPATH };
@@ -465,6 +471,9 @@ public:
 // *********************************************************************************************
 /// @subsection SurfVolBPT Integrator
 
+/// @subsubsection Subpath Vertices
+
+/// @brief camera vertex fields
 struct CameraVertexInfo {
   R1             W_e0;
   R1             W_e1;
@@ -478,6 +487,7 @@ struct CameraVertexInfo {
         camera(_camera) {}
 };
 
+/// @brief light vertex fields
 struct LightVertexInfo {
   Radiance      L_e0;
   R1            L_e1;
@@ -491,6 +501,7 @@ struct LightVertexInfo {
         light(_light) {}
 };
 
+/// @brief interior vertex fields
 struct ScatteringVertexInfo {
   Attenuation           throughput;
   R1                    dPdSig_o;
@@ -509,6 +520,7 @@ struct ScatteringVertexInfo {
   }
 };
 
+/// @brief vertex of a subpath
 struct SubpathVertex {
   VertexType type;  ///< subpath vertex type
   Pnt3       p;     ///< world-space vertex point
@@ -523,22 +535,21 @@ struct SubpathVertex {
       : type(VertexType::CAMERA), p(cs.ray.o), basis(cs.basis), c_info(cs, camera) {}
   SubpathVertex(const LightLeSample &ls, ReqPtr<Light> light)
       : type(VertexType::LIGHT), p(ls.ray.o), basis(ls.basis), l_info(ls, light) {}
-  SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
-    const Attenuation &alpha)
-      : type(VertexType::SCATTERING), p(_p), basis(_basis), v_info(intr, alpha) {}
-  SubpathVertex(const Pnt3 &_p, const Basis &_basis, const ScatteringInteraction &intr,
-    const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
-      : type(VertexType::SCATTERING), p(_p), basis(_basis),
-        v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
+  SubpathVertex(VertexType _type, const Pnt3 &_p, const Basis &_basis,
+    const ScatteringInteraction &intr, const Attenuation &alpha)
+      : type(_type), p(_p), basis(_basis), v_info(intr, alpha) {}
+  SubpathVertex(VertexType _type, const Pnt3 &_p, const Basis &_basis,
+    const ScatteringInteraction &intr, const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
+      : type(_type), p(_p), basis(_basis), v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
 
   inline bool delta() const {
     switch (type) {
     case VertexType::LIGHT:
       return false;
-    case VertexType::SCATTERING:
-      return v_info.intr.delta;
     case VertexType::CAMERA:
       return false;
+    case VertexType::SCATTERING:
+      return v_info.intr.delta;
     case VertexType::SURFACE:
       return v_info.intr.delta;
     case VertexType::MEDIUM:
@@ -546,9 +557,22 @@ struct SubpathVertex {
     }
   }
 };
+using Subpath = std::vector<SubpathVertex>; ///< Subpath is just a vector of vertices
 
-using Subpath = std::vector<SubpathVertex>;
+/// @brief geometric factor between vertices
+inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
+  const Vec3 l   = x1.p - x0.p;
+  const R1   d2  = l.normSquared();
+  const Vec3 u   = l.normalized();
+  const Vec3 w_0 = x0.basis.toBasis(u);
+  const Vec3 w_1 = x1.basis.toBasis(-u);
+  R1         G   = 1 / d2;
+  if (x0.type != VertexType::MEDIUM) { G *= abs(w_0.z); }
+  if (x1.type != VertexType::MEDIUM) { G *= abs(w_1.z); }
+  return G;
+}
 
+/// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
 class BPTIntegrator : public PathIntegrator {
   u32 max_l_segs;
   u32 max_c_segs;
@@ -564,8 +588,8 @@ class BPTIntegrator : public PathIntegrator {
 
   R1       misWeight(u32 s, const Subpath &y, u32 t, const Subpath &z) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
-  Radiance connectSubpathPrefix(
-    Film *film, const N2 &px, u32 s, const Subpath &y, u32 t, const Subpath &z) const;
+  Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y, u32 t,
+    const Subpath &z, NumSampler &sampler) const;
 
 public:
   BPTIntegrator(ReqPtr<Scene> scene, u32 N_l, u32 N_c)
@@ -611,11 +635,11 @@ public:
     Radiance L = 0;
     for (u32 s = 0; s <= l_subp.size(); s++) {
       for (u32 t = 1; t <= c_subp.size(); t++) {
-        const R1 w_st = misWeight(s, l_subp, t, c_subp);
-        L += w_st * connectSubpathPrefix(film, px, s, l_subp, t, c_subp);
+        L += connectSubpathPrefix(film, px, s, l_subp, t, c_subp, sampler);
       }
     }
     film->splat(px.x, px.y, L.val);
+    film->imageSampled();
   }
 };
 

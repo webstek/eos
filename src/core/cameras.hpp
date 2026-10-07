@@ -42,10 +42,10 @@ struct CameraRaySample {
 
 /// @brief camera importance sample
 struct CameraWeSample {
-  R1   We;
-  R2   uv_film;
-  Vec3 w;
-  R1   d;
+  R1   We;      ///< importance
+  R2   uv_film; ///< film uv of sample
+  Vec3 u;       ///< direction from ctx point to lens
+  R1   d;       ///< distance from p to p_lens
 };
 
 // *********************************************************************************************
