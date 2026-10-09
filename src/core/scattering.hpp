@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file scattering.hpp
-/// @version 0.3
-/// @date 2026-10-03
+/// @version 0.4
+/// @date 2026-10-09
 /// @author Kyle Webster
 /// @brief Scattering function abstraction
 // ***************************************
@@ -82,6 +82,15 @@ struct ScatteringInteraction {
       return surf.Le;
     } else {
       return medi.Le;
+    }
+  }
+
+  /// @brief pointer to const area light at interaction if it exists
+  inline const AreaLight *light() const {
+    if (type == SFType::BXDF) {
+      return surf.emission;
+    } else {
+      return nullptr;
     }
   }
 };

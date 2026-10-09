@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.25
-/// @date 2026-10-03
+/// @version 0.26
+/// @date 2026-10-09
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -574,8 +574,7 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
 
 /// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
 class BPTIntegrator : public PathIntegrator {
-  u32 max_l_segs;
-  u32 max_c_segs;
+  u32 max_segs;
 
   /// @section private member functions
 
@@ -586,14 +585,14 @@ class BPTIntegrator : public PathIntegrator {
   bool randomWalk(Subpath &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
-  R1       misWeight(u32 s, const Subpath &y, u32 t, const Subpath &z) const;
+  R1 misWeight(
+    u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
-  Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y, u32 t,
-    const Subpath &z, NumSampler &sampler) const;
+  Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
+    const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const;
 
 public:
-  BPTIntegrator(ReqPtr<Scene> scene, u32 N_l, u32 N_c)
-      : PathIntegrator(scene), max_l_segs(N_l), max_c_segs(N_c) {}
+  BPTIntegrator(ReqPtr<Scene> scene, u32 N) : PathIntegrator(scene), max_segs(N) {}
 
   /// @warning BPTIntegrator does not use Li(ray, sampler) method
   inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
@@ -635,7 +634,9 @@ public:
     Radiance L = 0;
     for (u32 s = 0; s <= l_subp.size(); s++) {
       for (u32 t = 1; t <= c_subp.size(); t++) {
-        L += connectSubpathPrefix(film, px, s, l_subp, t, c_subp, sampler);
+        if (s + t - 1 <= max_segs) {
+          L += connectSubpathPrefix(film, px, s, l_subp, ls_ctx, t, c_subp, sampler);
+        }
       }
     }
     film->splat(px.x, px.y, L.val);

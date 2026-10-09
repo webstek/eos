@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.16
-/// @date 2026-09-22
+/// @version 0.17
+/// @date 2026-10-09
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -77,7 +77,7 @@ int main(int argc, char *argv[]) {
 
   app
     .add_option(
-      "-C,--waves-per-checkpoint", spc, "Write a preview image every n waves (0 = off)")
+      "-C,--samples-per-checkpoint", spc, "Write a preview image every n samples (0 = off)")
     ->capture_default_str();
   app.add_flag("--separate-checkpoints", separate_checkpoints,
     "Write each checkpoint to its own numbered file");

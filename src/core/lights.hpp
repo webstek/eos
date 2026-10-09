@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.15
-/// @date 2026-09-28
+/// @version 0.16
+/// @date 2026-10-09
 /// @author Kyle Webster
 /// @brief Light interface and definitions
 // ***************************************
@@ -72,6 +72,11 @@ public:
   virtual R1                    pdfLi(const LightSampleCtx &ctx, const Vec3 &w_l) const = 0;
   /// @brief samples an outgoing direction from a point on the light
   virtual LightLeSample         sampleLe(const R4 &U) const = 0;
+  /// @brief area probability density of sampleLe generating the point
+  /// TODO: augment dPdA with point (once non-uniform area-light sampling is a thing)
+  virtual R1                    dPdA() const = 0;
+  /// @brief projected solid angle probability density of sampleLe generating the direction
+  virtual R1                    dPdSig(const Vec3 &w_o) const = 0;
   /// @brief infinite light's emission along a ray
   /// @warning should only be called from infinite lights
   virtual inline Radiance       Le(const Ray &ray) const = 0;
@@ -108,6 +113,8 @@ public:
     const Vec3 w_o = sampleUnitSphereUniform({U.z, U.w});
     return {Ray(p, w_o), L_e, 1, pdfUnitSphereUniform(), orthoBasis(w_o)};
   }
+  inline R1 dPdA() const override { return 1; }
+  inline R1 dPdSig(const Vec3 &w_o) const override { return pdfUnitSphereUniform(); }
 
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite-light");
@@ -168,6 +175,10 @@ public:
     return {
       Ray(p, w_o), L_e, dPdA, dPdProjSig, Basis(basis.e0, flip * basis.e1, flip * basis.e2)};
   }
+  inline R1 dPdA() const override { return inv_sa; }
+  inline R1 dPdSig(const Vec3 &w_o) const override {
+    return two_sided ? pdfUnitSphereUniform() / abs(w_o.z) : INV_PI;
+  }
 
   inline Radiance Le(const Ray &ray) const override {
     assert(false && "Le called from non-infinite light");
@@ -205,6 +216,11 @@ public:
     assert(false && "sampleLe called from infinite light");
     return {};
   }
+  inline R1 dPdA() const override { return 0; }
+  inline R1 dPdSig(const Vec3 &w) const override {
+    assert(false && "dPdSig called from infinite light");
+    return 0;
+  }
   inline Radiance Le(const Ray &ray) const override { return L_e; }
 
   inline Radiance L(const GeometryIntersection &g_intr) const override {
@@ -238,6 +254,11 @@ public:
   inline LightLeSample sampleLe(const R4 &U) const override {
     assert(false && "sampleLe called from infinite light");
     return {};
+  }
+  inline R1 dPdA() const override { return 0; }
+  inline R1 dPdSig(const Vec3 &w) const override {
+    assert(false && "dPdSig called from infinite light");
+    return 0;
   }
   inline Radiance Le(const Ray &ray) const override { return 0; }
 

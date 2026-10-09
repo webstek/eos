@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.cpp
-/// @version 0.3
-/// @date 2026-08-20
+/// @version 0.4
+/// @date 2026-10-09
 /// @author Kyle Webster
 /// @brief Image film function implementations
 // *******************************************
@@ -19,6 +19,14 @@ void Film::checkpoint(u32 ckpnt) {
     for (u32 x = 0; x < px.w; x++) {
       out[y][x] = px[y][x];
       if (spp[y][x] > 0) out[y][x] /= static_cast<f32>(spp[y][x]);
+    }
+  }
+  if (spi > 0) { // add in normalized image samples
+    for (u32 y = 0; y < px.h; y++) {
+      for (u32 x = 0; x < px.w; x++) {
+        out[y][x] +=
+          image_samples[y][x].rgb * static_cast<f32>(px.w * px.h) / static_cast<f32>(spi);
+      }
     }
   }
   out.map([](RGBf c) { return UC2Filmic(c.rgb); });
