@@ -953,6 +953,13 @@ bool BPTIntegrator::randomWalk(
     }
 
     /// TODO: find medium scattering point / transmission
+    // sample medium ray is passing through
+    // bool vol_scatter = false;
+    // ReqPtr<Medium> medium= intr->medium();
+    // TransferSample trs;
+    // if (!medium->scatters) {
+
+    // }
 
     // abstract away surface vs volume scattering
     /// TODO: fix for medium scattering point

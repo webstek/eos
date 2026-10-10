@@ -101,11 +101,13 @@ public:
     const Vec3 w     = w_tot.normalized();
 
     // get point at image plane
-    const R1   cosw  = abs(w.z);
-    const Pnt3 p_img = p_lens + (image_dist / cosw) * (-w);
+    const R1 cosw = w.z;
+    if (cosw <= 0) { return {}; }
+    const Pnt3 p_img = p_lens / projector + (image_dist / cosw) * (-w);
     if (abs(p_img.x) >= dim.x * 0.5 || abs(p_img.y) >= dim.y * 0.5) { return {}; }
     const R2 uv_film = {(p_img.x / dim.x) + 0.5f, 0.5f - (p_img.y / dim.y)};
-    return CameraWeSample{W_e0() * W_e1(cosw) * cosw, uv_film, transform.forwardVec(w), d};
+    // We = W_e0()*W_e1(cosw)*cosw / dPdA()
+    return CameraWeSample{W_e1(cosw) * cosw, uv_film, transform.forwardVec(w), d};
   }
 
   inline CameraRaySample sampleRay(const CameraSampleCtx &ctx) const override {
