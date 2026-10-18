@@ -21,7 +21,8 @@ bool GroupAggregate::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
 }
 
 Option<PrimitiveInteraction> GroupAggregate::intersect(
-    const Ray &ray, R1 t_min, R1 t_max) const {
+  const Ray &ray, R1 t_min, R1 t_max) const {
+  if (t_max < t_min) { return {}; }
   R1 t_hit = t_max; // tracks closest hit
 
   Option<PrimitiveInteraction> p_intr = {};

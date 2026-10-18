@@ -34,6 +34,25 @@ TransferSample NonScatteringMedium::sampleTransfer(
   return {TransferType::ABSORBED, Tr, pdf, L_e, sigma_a};
 }
 
+MajorantSample NonScatteringMedium::sampleMajorant(
+  const MajorantSampleCtx &ctx, u8 i, R1 U_t) const {
+  if (!sigma_a.nonzero()) { return MajorantSample::vacuum(ctx.t_max); } // effectively vacuum
+
+  // sample free path length
+  const R1 sigma_maj_i = sigma_a.component(i);
+  const R1 d           = sampleExponential(sigma_maj_i, U_t);
+  const R1 d_max       = ctx.t_max - ctx.t_min;
+  if (d >= d_max) { // exited medium
+    const Attenuation T_exit = exp(-sigma_a * d_max);
+    const R3          pdf    = T_exit;
+    return {pdf, ctx.t_max, T_exit, sigma_a, sigma_a, 0, {}, true};
+  }
+  // absorbed at distance d
+  const Attenuation T_maj = exp(-sigma_a * d);
+  const R3          pdf   = sigma_a * T_maj;
+  return {pdf, ctx.t_min + d, T_maj, sigma_a, sigma_a, 0, {}, false};
+}
+
 // *********************************************************************************************
 /// @section HomogenousMedium implementation
 
@@ -77,6 +96,26 @@ TransferSample HomogenousMedium::sampleTransfer(const Ray &ray, R1 t_max, u8 i, 
     const R3 pdf = (p_eq * R3(pdf_eq) + (1 - p_eq) * pdf_exp) * sigma_s / sigma_t;
     return {TransferType::SCATTERED, Tr, pdf, L_e, sigma_a, sigma_s, d, pf};
   }
+}
+
+MajorantSample HomogenousMedium::sampleMajorant(
+  const MajorantSampleCtx &ctx, u8 i, R1 U_t) const {
+  if (!sigma_t.nonzero()) { return MajorantSample::vacuum(ctx.t_max); } // vacuum medium
+
+  // sample free path length
+  const R1 sigma_maj_i = sigma_t.component(i);
+  const R1 d           = sampleExponential(sigma_maj_i, U_t);
+  const R1 d_max       = ctx.t_max - ctx.t_min;
+  if (d >= d_max) { // exits medium
+    const Attenuation T_exit = exp(-sigma_t * d_max);
+    const R3          pdf    = T_exit;
+    return {pdf, ctx.t_max, T_exit, sigma_t, sigma_a, sigma_s, {}, true};
+  }
+
+  // medium event happens
+  const Attenuation T_maj = exp(-sigma_t * d);
+  const R3          pdf   = sigma_t * T_maj;
+  return {pdf, ctx.t_min + d, T_maj, sigma_t, sigma_a, sigma_s, pf, false};
 }
 
 } // namespace eos

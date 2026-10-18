@@ -591,6 +591,9 @@ class BPTIntegrator : public PathIntegrator {
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
     const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const;
 
+  /// @brief transmittance between t_min and t_max along a ray
+  Attenuation transmittance(const Ray &ray, R1 t_min, R1 t_max) const;
+
 public:
   BPTIntegrator(ReqPtr<Scene> scene, u32 N) : PathIntegrator(scene), max_segs(N) {}
 

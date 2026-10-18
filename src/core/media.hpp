@@ -42,6 +42,28 @@ struct TransferSample {
   Option<PhaseFunction> pf      = {}; ///< phase function at p, exists if .type is SCATTERED
 };
 
+/// @brief majorant sample context
+struct MajorantSampleCtx {
+  const Ray &ray;
+  R1         t_min;
+  R1         t_max;
+};
+
+/// @brief majorant sample information
+struct MajorantSample {
+  R3                    pdf;       ///< per-channel pdf
+  R1                    t;         ///< distance along context ray
+  Attenuation           T_maj;     ///< transmittance from t_min to t
+  Attenuation           sigma_maj; ///< majorant between t_min and t
+  Attenuation           sigma_a;   ///< absorption coefficient at t
+  Attenuation           sigma_s;   ///< scattering coefficient at t
+  Option<PhaseFunction> pf;        ///< phase function at t if medium scatters
+  bool                  exited;    ///< true if sample exited the medium
+
+  /// @brief vacuum constructor
+  static MajorantSample vacuum(R1 t_max) { return {1, t_max, 1, 0, 0, 0, {}, true}; }
+};
+
 /// @brief equiangular distance sample geometry
 struct EquiangularGeom {
   R1 D;
@@ -90,6 +112,8 @@ public:
   /// @brief sample the transfer of a ray through the medium
   virtual TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const = 0;
+  virtual MajorantSample sampleMajorant(
+    const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const = 0;
 };
 
 // *********************************************************************************************
@@ -109,6 +133,10 @@ public:
   inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular, const Pnt3 &p) const override {
     return {TransferType::EXITED, 1, 1};
+  }
+  inline MajorantSample sampleMajorant(
+    const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const override {
+    return MajorantSample::vacuum(ctx.t_max);
   }
 };
 
@@ -134,6 +162,8 @@ public:
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular, const Pnt3 &p) const override;
+  MajorantSample sampleMajorant(
+    const MajorantSampleCtx &ctx, u8 channel, R1 u_t) const override;
 };
 
 /// @brief spatially uniform medium
@@ -161,6 +191,8 @@ public:
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular, const Pnt3 &p) const override;
+  MajorantSample sampleMajorant(
+    const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const override;
 };
 
 // *********************************************************************************************

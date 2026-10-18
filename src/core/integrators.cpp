@@ -845,7 +845,6 @@ R1 BPTIntegrator::misWeight(
   return 1.f / inv_w;
 }
 
-/// TODO: (s,t): (>0,1)
 Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
   const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const {
   if (s == 0 && t > 1) { // camera subpath becomes full path
@@ -1014,6 +1013,14 @@ bool BPTIntegrator::randomWalk(
     r = {p, basis.fromBasis(w_next)};
   }
   return true;
+}
+
+Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 t_min, R1 t_max) const {
+  Ray         r = ray;
+  Attenuation T = 1;
+  R1          d = 0;
+
+  while (d < t_max) { const auto intr = aggregate->intersect(r, TOL, t_max - d); }
 }
 
 } // namespace eos
