@@ -542,6 +542,7 @@ struct SubpathVertex {
     const ScatteringInteraction &intr, const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
       : type(_type), p(_p), basis(_basis), v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
 
+  /// @brief delta-scattering vertex boolean
   inline bool delta() const {
     switch (type) {
     case VertexType::LIGHT:
@@ -591,7 +592,7 @@ class BPTIntegrator : public PathIntegrator {
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
     const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const;
 
-  /// @brief transmittance between t_min and t_max along a ray
+  /// @brief transmittance between t_min and t_max along a ray starting in init_medium
   Attenuation transmittance(const Ray &ray, R1 t_min, R1 t_max) const;
 
 public:
