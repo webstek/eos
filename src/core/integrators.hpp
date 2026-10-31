@@ -579,11 +579,11 @@ class BPTIntegrator : public PathIntegrator {
 
   /// @section private member functions
 
-  bool sampleCameraSubpath(
-    Subpath &cam_subpath, const CameraRaySample &cam_sample, NumSampler &sampler) const;
+  bool sampleCameraSubpath(Subpath &cam_subpath, const CameraRaySample &cam_sample, u8 channel,
+    NumSampler &sampler) const;
   bool sampleLightSubpath(Subpath &light_subpath, ReqPtr<Light> light,
-    const LightLeSample &Le_sample, NumSampler &sampler) const;
-  bool randomWalk(Subpath &verts, const Ray &ray, NumSampler &sampler,
+    const LightLeSample &Le_sample, u8 channel, NumSampler &sampler) const;
+  bool randomWalk(Subpath &verts, const Ray &ray, u8 channel, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
   R1 misWeight(
@@ -602,6 +602,9 @@ public:
   inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
 
   inline void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
+    // choose primary channel for volume sampling
+    const u8 channel = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, sampler.R1());
+
     // generate camera sample
     const R4 xi      = sampler.R4();
     const R2 uv_film = {(px.x + xi.x) / film->px.w, (film->px.h - px.y - xi.y) / film->px.h};
@@ -622,14 +625,14 @@ public:
 
     // generate camera subpath
     Subpath c_subp;
-    if (!sampleCameraSubpath(c_subp, cam_sample, sampler)) {
+    if (!sampleCameraSubpath(c_subp, cam_sample, channel, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
     }
 
     // generate light subpath
     Subpath l_subp;
-    if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, sampler)) {
+    if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, channel, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
     }

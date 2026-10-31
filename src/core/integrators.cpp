@@ -911,19 +911,19 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
 }
 
 bool BPTIntegrator::sampleCameraSubpath(
-  Subpath &c_subp, const CameraRaySample &c_sample, NumSampler &sampler) const {
+  Subpath &c_subp, const CameraRaySample &c_sample, u8 channel, NumSampler &sampler) const {
   c_subp.emplace_back(c_sample, camera);
-  return randomWalk(c_subp, c_sample.ray, sampler, TransportType::RADIANCE);
+  return randomWalk(c_subp, c_sample.ray, channel, sampler, TransportType::RADIANCE);
 }
 
 bool BPTIntegrator::sampleLightSubpath(Subpath &l_subp, ReqPtr<Light> light,
-  const LightLeSample &Le_sample, NumSampler &sampler) const {
+  const LightLeSample &Le_sample, u8 channel, NumSampler &sampler) const {
   l_subp.emplace_back(Le_sample, light);
-  return randomWalk(l_subp, Le_sample.ray, sampler, TransportType::IMPORTANCE);
+  return randomWalk(l_subp, Le_sample.ray, channel, sampler, TransportType::IMPORTANCE);
 }
 
 bool BPTIntegrator::randomWalk(
-  Subpath &subp, const Ray &ray, NumSampler &sampler, TransportType type) const {
+  Subpath &subp, const Ray &ray, u8 i, NumSampler &sampler, TransportType type) const {
   Ray r = ray;
 
   // get max subpath length
@@ -948,23 +948,50 @@ bool BPTIntegrator::randomWalk(
       return true;
     }
 
-    // update throughput with transmission for current segment
-    const Attenuation Tr = intr->medium()->transmittance(r, intr->geom.t);
+    // account for participating media
+    ReqPtr<Medium> medium = intr->medium();
+    Attenuation    Tr;
+    bool           exited = false;
+    if (medium->scatters) {
+      // delta tracking
+      bool       absorbed  = false;
+      bool       scattered = false;
+      R1         t         = 0;
+      const R1   t_max     = intr->geom.t;
+      NumSampler maj_sampler(hash(sampler.R1()));
+      while (true) {
+        const MajorantSampleCtx ctx        = {r, t, t_max};
+        const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
+        Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
+        if (maj_sample.exited) {
+          exited = true;
+          break;
+        }
+
+        // in medium => absorption, scattering, or null-scattering
+        exited          = false;
+        const R1 p_abs  = maj_sample.sigma_a[i] / maj_sample.sigma_maj[i];
+        const R1 p_scat = maj_sample.sigma_s[i] / maj_sample.sigma_maj[i];
+        const R1 p_null = 1.f - p_abs - p_scat;
+        const R1 U_lobe = maj_sampler.R1();
+        if (U_lobe < p_abs) { // absorption
+
+        } else if (U_lobe < p_abs + p_scat) { // scattering
+
+        } else { // null-scattering
+        }
+      }
+    } else {
+      exited = true;
+      Tr     = medium->transmittance(r, intr->geom.t);
+    }
     alpha *= Tr;
     beta *= Tr;
 
-    if (!intr->surf) { // volume boundary without surface, continue path without placing vertex
+    if (!intr->surf && exited) { // volume boundary without surface, continue path
       r = intr->continueRay(r);
       continue;
     }
-
-    /// TODO: delta tracking for medium scattering
-    // bool vol_scatter = false;
-    // ReqPtr<Medium> medium= intr->medium();
-    // TransferSample trs;
-    // if (!medium->scatters) {
-
-    // }
 
     // abstract away surface vs volume scattering
     /// TODO: medium scattering point

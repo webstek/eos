@@ -44,9 +44,9 @@ struct TransferSample {
 
 /// @brief majorant sample context
 struct MajorantSampleCtx {
-  const Ray &ray;
-  R1         t_min;
-  R1         t_max;
+  const Ray &ray;   ///< ray to look along
+  R1         t_min; ///< total bounding minimum distance
+  R1         t_max; ///< total bounding maximum distance
 };
 
 /// @brief majorant sample information
