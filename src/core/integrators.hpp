@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.26
-/// @date 2026-10-09
+/// @version 0.27
+/// @date 2026-11-04
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************

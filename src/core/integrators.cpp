@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.26
-/// @date 2026-10-09
+/// @version 0.27
+/// @date 2026-11-04
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -981,7 +981,7 @@ bool BPTIntegrator::randomWalk(
         exited            = false;
         const R1   p_abs  = maj_sample.intr.sigma_a[i] / maj_sample.sigma_maj[i];
         const R1   p_scat = maj_sample.intr.sigma_s[i] / maj_sample.sigma_maj[i];
-        const R1   p_null = 1.f - p_abs - p_scat;
+        const R1   p_null = max(0.f, 1.f - p_abs - p_scat);
         const R1   U_lobe = maj_sampler.R1();
         const Pnt3 p_intr = r(maj_sample.t);
         if (U_lobe < p_abs) { // absorption, end path at previous vertex
@@ -1023,8 +1023,10 @@ bool BPTIntegrator::randomWalk(
           r = {p_intr, u_next};
           break; // exit delta-tracking
         } else { // null-scattering
+          const Attenuation sigma_n = max(
+            R3(0), maj_sample.sigma_maj - maj_sample.intr.sigma_a - maj_sample.intr.sigma_s);
+          Tr *= sigma_n / p_null;
           t += maj_sample.t;
-          Tr *= 1.f / p_null;
         }
       }
       if (absorbed) { break; }     // end path

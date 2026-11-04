@@ -33,6 +33,7 @@ struct Radiance {
   inline Radiance        operator*(R1 s) const { return val.rgb * s; }
   friend Radiance        operator-(R1 s, const Radiance &L) { return R3(s) - L.val.rgb; }
   inline Radiance        operator+(const Radiance &L) const { return val.rgb + L.val.rgb; }
+  inline Radiance        operator-(const Radiance &L) const { return val.rgb - L.val.rgb; }
   inline Radiance        operator*(const Radiance &L) const { return val.rgb * L.val.rgb; }
   inline Radiance        operator/(const Radiance &L) const { return val.rgb / L.val.rgb; }
   inline friend Radiance operator*(R1 s, const Radiance &L) { return L.val.rgb * s; }
