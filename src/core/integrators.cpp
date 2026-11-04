@@ -788,7 +788,8 @@ R1 BPTIntegrator::misWeight(
       const Pnt3 &p_o = i == s ? z[t - 2].p : z[t - 1].p;
       const Vec3  w_i = y_i.basis.toBasis(y[i - 1].p - y_i.p).normalized();
       const Vec3  w_o = y_i.basis.toBasis(p_o - y_i.p).normalized();
-      dPdSig_i        = y_i.v_info.sf().pdfDir(w_i, w_o, TransportType::RADIANCE) / abs(w_i.z);
+      dPdSig_i        = y_i.v_info.sf().pdfDir(w_i, w_o, TransportType::RADIANCE);
+      if (y_i.onSurface()) { dPdSig_i /= abs(w_i.z); }
     } else {
       dPdSig_i = y_i.v_info.dPdSig_i;
     }
@@ -828,7 +829,8 @@ R1 BPTIntegrator::misWeight(
         const Pnt3 &p_i = j == t ? y[s - 2].p : y[s - 1].p;
         const Vec3  w_o = z_j.basis.toBasis(z[j - 1].p - z_j.p).normalized();
         const Vec3  w_i = z_j.basis.toBasis(p_i - z_j.p).normalized();
-        dPdSig_o = z_j.v_info.sf().pdfDir(w_o, w_i, TransportType::IMPORTANCE) / abs(w_o.z);
+        dPdSig_o        = z_j.v_info.sf().pdfDir(w_o, w_i, TransportType::IMPORTANCE);
+        if (z_j.onSurface()) { dPdSig_o /= abs(w_o.z); }
       } else {
         dPdSig_o = z_j.v_info.dPdSig_o;
       }
@@ -859,15 +861,16 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const R1          d2  = l.normSquared();
     const R1          d   = sqrt(d2);
     const Vec3        u   = l / d;
-    const Attenuation Tr  = transmittance({y_0.p, u}, TOL, d - TOL);
+    const Attenuation Tr  = transmittance({z_t.p, u}, TOL, d - TOL);
     if (!Tr.nonzero()) { return 0; } // connection obstructed
     const Vec3  w_iz = z_t.basis.toBasis(u);
     const Vec3  w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
     const Vec3  w_oy = y_0.basis.toBasis(-u);
     const R1    f_l  = 1; // should be light->L_e1(w_oy,y_0.p) (but this is 1 for now)
     Attenuation f_c  = z_t.v_info.sf().f(w_iz, w_oz);
-    R1          G    = abs(w_oy.z) / d2;
-    if (z_t.type != VertexType::MEDIUM) { G *= abs(w_iz.z); }
+    R1          G    = 1.f / d2;
+    if (y_0.onSurface()) { G *= abs(w_oy.z); }
+    if (z_t.onSurface()) { G *= abs(w_iz.z); }
     if (G == 0 || !f_c.nonzero()) { return 0; }
     return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
            z_t.v_info.throughput;
@@ -884,7 +887,7 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const Vec3        w_o = y_s.basis.toBasis(We_sample->u);
     const Attenuation f_s = y_s.v_info.sf().f(w_i, w_o);
     R1                G   = 1.f / (We_sample->d * We_sample->d);
-    if (y_s.type != VertexType::MEDIUM) { G *= abs(w_o.z); }
+    if (y_s.onSurface()) { G *= abs(w_o.z); }
     if (!f_s.nonzero()) { return 0; }
     Radiance L =
       misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
@@ -898,7 +901,7 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const R1          d2 = l.normSquared();
     const R1          d  = sqrt(d2);
     const Vec3        u  = l / d;
-    const Attenuation Tr = transmittance({y_s.p, u}, TOL, d - TOL);
+    const Attenuation Tr = transmittance({z_t.p, u}, TOL, d - TOL);
     if (!Tr.nonzero()) { return 0; } // occluded connection
     const Vec3        w_iy = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
     const Vec3        w_oy = y_s.basis.toBasis(-u);
@@ -907,8 +910,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const Attenuation f_y  = y_s.v_info.sf().f(w_iy, w_oy);
     const Attenuation f_z  = z_t.v_info.sf().f(w_iz, w_oz);
     R1                G    = 1.f / d2;
-    if (y_s.type != VertexType::MEDIUM) { G *= abs(w_oy.z); }
-    if (z_t.type != VertexType::MEDIUM) { G *= abs(w_iz.z); }
+    if (y_s.onSurface()) { G *= abs(w_oy.z); }
+    if (z_t.onSurface()) { G *= abs(w_iz.z); }
     if (G == 0 || !(f_y * f_z).nonzero()) { return 0; }
     return misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * f_y * G * Tr * f_z *
            z_t.v_info.throughput;
@@ -961,13 +964,16 @@ bool BPTIntegrator::randomWalk(
       bool        scattered = false;
       R1          t         = 0;
       const R1    t_max     = intr->geom.t;
-      NumSampler  maj_sampler(hash(sampler.R1()));
+      NumSampler  maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
+      maj_sampler.setSampleIdx(0);
       while (true) {
         const MajorantSampleCtx ctx        = {r, t, t_max};
         const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
         Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
         if (maj_sample.exited) {
           exited = true;
+          alpha *= Tr;
+          beta *= Tr;
           break; // go to surface scattering/medium continuation
         }
 
@@ -978,16 +984,16 @@ bool BPTIntegrator::randomWalk(
         const R1   p_null = 1.f - p_abs - p_scat;
         const R1   U_lobe = maj_sampler.R1();
         const Pnt3 p_intr = r(maj_sample.t);
-        if (U_lobe < p_abs) { // absorption, end path
+        if (U_lobe < p_abs) { // absorption, end path at previous vertex
           absorbed = true;
-          alpha *= Tr * maj_sample.intr.sigma_a / p_abs;
-          subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
+          /// TODO: figure out how to include volume emission without adding a vertex for it
+          // alpha *= Tr * maj_sample.intr.sigma_a / p_abs;
           break;                              // exit delta-tracking
         } else if (U_lobe < p_abs + p_scat) { // scattering, add vertex, continue loop
           scattered = true;
           alpha *= Tr * maj_sample.intr.sigma_s / p_scat;
 
-          if (++segs == max_segs) { // max length, add endpoint
+          if (++segs == max_segs) { // max length, add scattering endpoint
             absorbed = true;
             subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
             break;
@@ -995,7 +1001,7 @@ bool BPTIntegrator::randomWalk(
 
           // sample new direction, compute directional pdfs
           const PhaseFunction pf        = maj_sample.intr.pf.val;
-          const Vec3          u_prev    = (p_intr - r.o).normalized();
+          const Vec3          u_prev    = (r.o - p_intr).normalized();
           const auto          pf_sample = pf::sampleDir(pf, u_prev, sampler.R2());
           if (!pf_sample) { // no new direction, place endpoint vertex
             absorbed = true;

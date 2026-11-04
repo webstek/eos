@@ -557,6 +557,22 @@ struct SubpathVertex {
       return v_info.intr.delta;
     }
   }
+
+  /// @brief true if vertex is on a surface
+  inline bool onSurface() const {
+    switch (type) {
+    case VertexType::LIGHT:
+      return !l_info.light->delta;
+    case VertexType::CAMERA:
+      return true;
+    case VertexType::SCATTERING:
+      return v_info.intr.type == SFType::BXDF;
+    case VertexType::SURFACE:
+      return true;
+    case VertexType::MEDIUM:
+      return false;
+    }
+  }
 };
 using Subpath = std::vector<SubpathVertex>; ///< Subpath is just a vector of vertices
 
@@ -564,12 +580,13 @@ using Subpath = std::vector<SubpathVertex>; ///< Subpath is just a vector of ver
 inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
   const Vec3 l   = x1.p - x0.p;
   const R1   d2  = l.normSquared();
-  const Vec3 u   = l.normalized();
+  const R1   d   = sqrt(d2);
+  const Vec3 u   = l / d;
   const Vec3 w_0 = x0.basis.toBasis(u);
   const Vec3 w_1 = x1.basis.toBasis(-u);
-  R1         G   = 1 / d2;
-  if (x0.type != VertexType::MEDIUM) { G *= abs(w_0.z); }
-  if (x1.type != VertexType::MEDIUM) { G *= abs(w_1.z); }
+  R1         G   = 1.f / d2;
+  if (x0.onSurface()) { G *= abs(w_0.z); }
+  if (x1.onSurface()) { G *= abs(w_1.z); }
   return G;
 }
 

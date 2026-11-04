@@ -104,7 +104,7 @@ MajorantSample HomogenousMedium::sampleMajorant(
 
   // sample free path length
   const R1 sigma_maj_i = sigma_t.component(i);
-  const R1 d           = sampleExponential(sigma_maj_i, U_t);
+  const R1 d           = max(TOL, sampleExponential(sigma_maj_i, U_t)); // clamp to avoid tiny d
   const R1 d_max       = ctx.t_max - ctx.t_min;
   if (d >= d_max) { // exits medium
     const Attenuation T_exit = exp(-sigma_t * d_max);
