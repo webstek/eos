@@ -231,7 +231,7 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
       prev_l_ctx = l_ctx;
 
       beta *= pf_sample->weight;
-      r = {p, pf_sample->w};
+      r = {p, pf_sample->u};
 
     } else if (tr_sample.type == TransferType::EXITED) {
       r = intr->continueRay(r);
@@ -384,7 +384,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
       beta *= pf_sample->weight;
       // r_s *= pf_sample->pdf / pf_sample->pdf;
       r_l /= pf_sample->pdf;
-      r = {p, pf_sample->w};
+      r = {p, pf_sample->u};
 
       // rr termination
       const R1 beta_max = (beta / r_s.avg()).supNorm() * eta_scale;
@@ -856,8 +856,9 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (z_t.delta()) { return 0; }
     const auto        y_0 = y[0];
     const Vec3        l   = y_0.p - z_t.p;
-    const Vec3        u   = l.normalized();
-    const R1          d   = l.norm();
+    const R1          d2  = l.normSquared();
+    const R1          d   = sqrt(d2);
+    const Vec3        u   = l / d;
     const Attenuation Tr  = transmittance({y_0.p, u}, TOL, d - TOL);
     if (!Tr.nonzero()) { return 0; } // connection obstructed
     const Vec3  w_iz = z_t.basis.toBasis(u);
@@ -865,12 +866,12 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const Vec3  w_oy = y_0.basis.toBasis(-u);
     const R1    f_l  = 1; // should be light->L_e1(w_oy,y_0.p) (but this is 1 for now)
     Attenuation f_c  = z_t.v_info.sf().f(w_iz, w_oz);
-    const R1    G    = abs(w_oy.z) * abs(w_iz.z) / (d * d);
+    R1          G    = abs(w_oy.z) / d2;
+    if (z_t.type != VertexType::MEDIUM) { G *= abs(w_iz.z); }
     if (G == 0 || !f_c.nonzero()) { return 0; }
     return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
            z_t.v_info.throughput;
   } else if (s > 1 && t == 1) { // connect light subpath to camera
-    /// TODO: update to support volumetric paths
     const auto             &y_s       = y[s - 1];
     const R2                U_lens    = sampler.R2();
     const CameraWeSampleCtx We_ctx    = {y_s.p, U_lens};
@@ -882,9 +883,11 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const Vec3        w_i = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
     const Vec3        w_o = y_s.basis.toBasis(We_sample->u);
     const Attenuation f_s = y_s.v_info.sf().f(w_i, w_o);
-    if (abs(w_o.z) == 0 || !f_s.nonzero()) { return 0; }
-    Radiance L = misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr * f_s *
-                 We_sample->We * abs(w_o.z) / (We_sample->d * We_sample->d);
+    R1                G   = 1.f / (We_sample->d * We_sample->d);
+    if (y_s.type != VertexType::MEDIUM) { G *= abs(w_o.z); }
+    if (!f_s.nonzero()) { return 0; }
+    Radiance L =
+      misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
     film->splatImageSample(px.x, px.y, L.val);
     return 0;
   } else if (s > 1 && t > 1) { // connect subpaths
@@ -892,8 +895,9 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const auto &y_s = y[s - 1];
     if (z_t.delta() || y_s.delta()) { return 0; } // specular vertex
     const Vec3        l  = y_s.p - z_t.p;
-    const Vec3        u  = l.normalized();
-    const R1          d  = l.norm();
+    const R1          d2 = l.normSquared();
+    const R1          d  = sqrt(d2);
+    const Vec3        u  = l / d;
     const Attenuation Tr = transmittance({y_s.p, u}, TOL, d - TOL);
     if (!Tr.nonzero()) { return 0; } // occluded connection
     const Vec3        w_iy = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
@@ -902,7 +906,9 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const Vec3        w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
     const Attenuation f_y  = y_s.v_info.sf().f(w_iy, w_oy);
     const Attenuation f_z  = z_t.v_info.sf().f(w_iz, w_oz);
-    const R1          G    = abs(w_oy.z) * abs(w_iz.z) / (d * d);
+    R1                G    = 1.f / d2;
+    if (y_s.type != VertexType::MEDIUM) { G *= abs(w_oy.z); }
+    if (z_t.type != VertexType::MEDIUM) { G *= abs(w_iz.z); }
     if (G == 0 || !(f_y * f_z).nonzero()) { return 0; }
     return misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * f_y * G * Tr * f_z *
            z_t.v_info.throughput;
@@ -926,9 +932,6 @@ bool BPTIntegrator::randomWalk(
   Subpath &subp, const Ray &ray, u8 i, NumSampler &sampler, TransportType type) const {
   Ray r = ray;
 
-  // get max subpath length
-  const u32 n = max_segs;
-
   // set subpath throughput for 2 vertex path
   Attenuation alpha;
   if (type == TransportType::RADIANCE) { // camera subpath
@@ -950,51 +953,89 @@ bool BPTIntegrator::randomWalk(
 
     // account for participating media
     ReqPtr<Medium> medium = intr->medium();
-    Attenuation    Tr;
     bool           exited = false;
     if (medium->scatters) {
       // delta tracking
-      bool       absorbed  = false;
-      bool       scattered = false;
-      R1         t         = 0;
-      const R1   t_max     = intr->geom.t;
-      NumSampler maj_sampler(hash(sampler.R1()));
+      Attenuation Tr        = 1;
+      bool        absorbed  = false;
+      bool        scattered = false;
+      R1          t         = 0;
+      const R1    t_max     = intr->geom.t;
+      NumSampler  maj_sampler(hash(sampler.R1()));
       while (true) {
         const MajorantSampleCtx ctx        = {r, t, t_max};
         const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
         Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
         if (maj_sample.exited) {
           exited = true;
-          break;
+          break; // go to surface scattering/medium continuation
         }
 
         // in medium => absorption, scattering, or null-scattering
-        exited          = false;
-        const R1 p_abs  = maj_sample.sigma_a[i] / maj_sample.sigma_maj[i];
-        const R1 p_scat = maj_sample.sigma_s[i] / maj_sample.sigma_maj[i];
-        const R1 p_null = 1.f - p_abs - p_scat;
-        const R1 U_lobe = maj_sampler.R1();
-        if (U_lobe < p_abs) { // absorption
+        exited            = false;
+        const R1   p_abs  = maj_sample.intr.sigma_a[i] / maj_sample.sigma_maj[i];
+        const R1   p_scat = maj_sample.intr.sigma_s[i] / maj_sample.sigma_maj[i];
+        const R1   p_null = 1.f - p_abs - p_scat;
+        const R1   U_lobe = maj_sampler.R1();
+        const Pnt3 p_intr = r(maj_sample.t);
+        if (U_lobe < p_abs) { // absorption, end path
+          absorbed = true;
+          alpha *= Tr * maj_sample.intr.sigma_a / p_abs;
+          subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
+          break;                              // exit delta-tracking
+        } else if (U_lobe < p_abs + p_scat) { // scattering, add vertex, continue loop
+          scattered = true;
+          alpha *= Tr * maj_sample.intr.sigma_s / p_scat;
 
-        } else if (U_lobe < p_abs + p_scat) { // scattering
+          if (++segs == max_segs) { // max length, add endpoint
+            absorbed = true;
+            subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
+            break;
+          }
 
+          // sample new direction, compute directional pdfs
+          const PhaseFunction pf        = maj_sample.intr.pf.val;
+          const Vec3          u_prev    = (p_intr - r.o).normalized();
+          const auto          pf_sample = pf::sampleDir(pf, u_prev, sampler.R2());
+          if (!pf_sample) { // no new direction, place endpoint vertex
+            absorbed = true;
+            subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
+            break;
+          }
+
+          // place scattering vertex
+          const Vec3 u_next      = pf_sample->u;
+          const R1   dPdSig_next = pf_sample->pdf;
+          const R1   dPdSig_prev = pf::pdfDir(pf, u_prev, u_next);
+          const R1   dPdSig_o    = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
+          const R1   dPdSig_i    = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
+          subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha,
+            dPdSig_o, dPdSig_i);
+
+          // update for next path segment
+          alpha *= pf_sample->phi / dPdSig_next;
+          r = {p_intr, u_next};
+          break; // exit delta-tracking
         } else { // null-scattering
+          t += maj_sample.t;
+          Tr *= 1.f / p_null;
         }
       }
+      if (absorbed) { break; }     // end path
+      if (scattered) { continue; } // skip surface scattering
     } else {
-      exited = true;
-      Tr     = medium->transmittance(r, intr->geom.t);
+      exited               = true;
+      const Attenuation Tr = medium->transmittance(r, intr->geom.t);
+      alpha *= Tr;
+      beta *= Tr;
     }
-    alpha *= Tr;
-    beta *= Tr;
 
     if (!intr->surf && exited) { // volume boundary without surface, continue path
       r = intr->continueRay(r);
       continue;
     }
 
-    // abstract away surface vs volume scattering
-    /// TODO: medium scattering point
+    // surface scattering vertex attributes
     const VertexType            v_type = VertexType::SURFACE;
     const ScatteringInteraction s_intr(intr->surf.val);
     const ScatteringFunction    sf(intr->surf->bxdf);
@@ -1002,7 +1043,7 @@ bool BPTIntegrator::randomWalk(
     const Basis                 basis(intr->geom.basis());
 
     // going to place a vertex, increment segments
-    if (++segs == n) { // max length reached, place endpoint vertex
+    if (++segs == max_segs) { // max length reached, place endpoint vertex
       subp.emplace_back(v_type, p, basis, s_intr, alpha);
       break;
     }

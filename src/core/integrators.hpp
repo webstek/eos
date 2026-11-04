@@ -516,7 +516,7 @@ struct ScatteringVertexInfo {
 
   inline ScatteringFunction sf() const {
     return intr.type == SFType::BXDF ? ScatteringFunction(intr.surf.bxdf)
-                                     : ScatteringFunction(intr.medi.pf);
+                                     : ScatteringFunction(intr.medi.pf.val);
   }
 };
 

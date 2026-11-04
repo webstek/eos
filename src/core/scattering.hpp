@@ -50,7 +50,7 @@ struct ScatteringFunction {
     } else { // SFType::PF
       const auto pfs = pf::sampleDir(pf, w, U_dir);
       if (!pfs) { return {}; }
-      return ScatteringDirSample{pfs->pdf, pfs->phi, pfs->w, false};
+      return ScatteringDirSample{pfs->pdf, pfs->phi, pfs->u, false};
     }
   }
 
@@ -81,7 +81,7 @@ struct ScatteringInteraction {
     if (type == SFType::BXDF) {
       return surf.Le;
     } else {
-      return medi.Le;
+      return medi.L_e;
     }
   }
 

@@ -44,7 +44,11 @@ struct Basis {
   constexpr R3 toBasis(const R3 &v) const { return {e0 % v, e1 % v, e2 % v}; }
   /// @brief returns vector from basis coefficients c
   constexpr R3 fromBasis(const R3 &c) const { return e0 * c.x + e1 * c.y + e2 * c.z; }
+
+  /// @brief axes basis
+  static const Basis axes;
 };
+inline const Basis Basis::axes{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
 
 /// @brief creates an orthnormal basis with e2 in the direction of v
 inline Basis orthoBasis(const Vec3 &v) {

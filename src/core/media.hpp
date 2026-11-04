@@ -18,10 +18,10 @@ namespace eos {
 /// @section medium related structs
 
 struct MediumInteraction {
-  PhaseFunction pf;      ///< phase function
-  Radiance      Le;      ///< emission
-  Attenuation   sigma_a; ///< absorption coefficient
-  Attenuation   sigma_s; ///< scattering coefficient
+  Radiance              L_e;     ///< emission
+  Attenuation           sigma_a; ///< absorption coefficient
+  Attenuation           sigma_s; ///< scattering coefficient
+  Option<PhaseFunction> pf;      ///< phase function
 };
 
 enum TransferType { ABSORBED, SCATTERED, EXITED };
@@ -51,17 +51,17 @@ struct MajorantSampleCtx {
 
 /// @brief majorant sample information
 struct MajorantSample {
-  R3                    pdf;       ///< per-channel pdf
-  R1                    t;         ///< distance along context ray
-  Attenuation           T_maj;     ///< transmittance from t_min to t
-  Attenuation           sigma_maj; ///< majorant between t_min and t
-  Attenuation           sigma_a;   ///< absorption coefficient at t
-  Attenuation           sigma_s;   ///< scattering coefficient at t
-  Option<PhaseFunction> pf;        ///< phase function at t if medium scatters
-  bool                  exited;    ///< true if sample exited the medium
+  R3                pdf;       ///< per-channel pdf
+  R1                t;         ///< distance along context ray
+  Attenuation       T_maj;     ///< transmittance from t_min to t
+  Attenuation       sigma_maj; ///< majorant between t_min and t
+  MediumInteraction intr;      ///< medium interaction along majorant
+  bool              exited;    ///< true if sample exited the medium
 
   /// @brief vacuum constructor
-  static MajorantSample vacuum(R1 t_max) { return {1, t_max, 1, 0, 0, 0, {}, true}; }
+  static MajorantSample vacuum(R1 t_max) {
+    return {1, t_max, 1, 0, {0, 0, 0, {}}, true};
+  }
 };
 
 /// @brief equiangular distance sample geometry

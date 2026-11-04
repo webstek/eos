@@ -45,12 +45,12 @@ MajorantSample NonScatteringMedium::sampleMajorant(
   if (d >= d_max) { // exited medium
     const Attenuation T_exit = exp(-sigma_a * d_max);
     const R3          pdf    = T_exit;
-    return {pdf, ctx.t_max, T_exit, sigma_a, sigma_a, 0, {}, true};
+    return {pdf, ctx.t_max, T_exit, 0, {L_e, sigma_a, sigma_a, {}}, true};
   }
   // absorbed at distance d
   const Attenuation T_maj = exp(-sigma_a * d);
   const R3          pdf   = sigma_a * T_maj;
-  return {pdf, ctx.t_min + d, T_maj, sigma_a, sigma_a, 0, {}, false};
+  return {pdf, ctx.t_min + d, T_maj, sigma_a, {L_e, sigma_a, 0, {}}, false};
 }
 
 // *********************************************************************************************
@@ -109,13 +109,13 @@ MajorantSample HomogenousMedium::sampleMajorant(
   if (d >= d_max) { // exits medium
     const Attenuation T_exit = exp(-sigma_t * d_max);
     const R3          pdf    = T_exit;
-    return {pdf, ctx.t_max, T_exit, sigma_t, sigma_a, sigma_s, {}, true};
+    return {pdf, ctx.t_max, T_exit, sigma_t, {L_e, sigma_a, sigma_s, {}}, true};
   }
 
   // medium event happens
   const Attenuation T_maj = exp(-sigma_t * d);
   const R3          pdf   = sigma_t * T_maj;
-  return {pdf, ctx.t_min + d, T_maj, sigma_t, sigma_a, sigma_s, pf, false};
+  return {pdf, ctx.t_min + d, T_maj, sigma_t, {L_e, sigma_a, sigma_s, pf}, false};
 }
 
 } // namespace eos
