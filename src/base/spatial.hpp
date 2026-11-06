@@ -8,7 +8,6 @@
 #pragma once
 
 #include "base/numeric.hpp"
-#include "base/utils.hpp"
 
 namespace eos {
 
@@ -16,24 +15,35 @@ using Vec3 = Vector3<f32>; ///< Vector
 using Pnt3 = Vector3<f32>; ///< Point
 using Nrm3 = Vector3<f32>; ///< Covector (Normal vector)
 
-/// @brief points that form a bounding box
-struct Bounds {
-  Pnt3 lb; ///< spatial lower bound
-  Pnt3 ub; ///< spatial upper bound
-
-  /// @brief expands the bounds to include bnd
-  constexpr void operator+=(const Bounds &bnd) {
-    lb = min(lb, bnd.lb); // component-wise min/max
-    ub = max(ub, bnd.ub);
-  }
-};
-
 /// @brief ray with origin o and direction vector u
 struct Ray {
   Pnt3 o;
   Vec3 u;
 
   inline Pnt3 operator()(R1 t) const { return o + t * u; } ///< point at distance t
+};
+
+/// @brief points that form a bounding box
+struct Bounds {
+  Pnt3 lb{R1_SUP};  ///< spatial lower bound
+  Pnt3 ub{-R1_SUP}; ///< spatial upper bound
+
+  /// @brief expands the bounds to include bnd
+  constexpr void operator+=(const Bounds &bnd) {
+    lb = min(lb, bnd.lb); // component-wise min/max
+    ub = max(ub, bnd.ub);
+  }
+
+  /// @brief intersection test
+  inline bool intersect(const Ray &ray, const R3 &inv_u, R1 t_min, R1 t_max) const {
+    const Vec3 t0 = (lb - ray.o) * inv_u;
+    const Vec3 t1 = (ub - ray.o) * inv_u;
+    const Vec3 tn = min(t0, t1);
+    const Vec3 tf = max(t0, t1);
+    t_min         = max(t_min, tn.x, tn.y, tn.z);
+    t_max         = min(t_max, tf.x, tf.y, tf.z);
+    return t_min <= t_max;
+  }
 };
 
 /// @brief Basis of R3

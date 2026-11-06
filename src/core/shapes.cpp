@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file shapes.cpp
-/// @version 0.10
-/// @date 2026-08-20
+/// @version 0.11
+/// @date 2026-11-05
 /// @author Kyle Webster
 /// @brief Shape implementations
 // *****************************
@@ -146,7 +146,7 @@ bool Triangle::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   if (abs(s0 + s1 + s2) < R1_EPS) { return false; }
 
   const R1 inv_det = 1.f / det;
-  const R1 t       = inv_det * ray.o % (v0 - ray.o);
+  const R1 t       = inv_det * n % (v0 - ray.o);
   if (t < t_min || t > t_max) { return false; }
   return true;
 }
@@ -172,13 +172,13 @@ Option<ShapeIntersection> Triangle::intersect(const Ray &ray, R1 t_min, R1 t_max
   if (abs(s0 + s1 + s2) < R1_EPS) { return {}; }
 
   const R1 inv_det = 1.f / det;
-  const R1 t       = inv_det * ray.o % (v0 - ray.o);
+  const R1 t       = inv_det * n % (v0 - ray.o);
   if (t < t_min || t > t_max) { return {}; }
 
   const R3   bary     = {s1 * inv_det, s2 * inv_det, s0 * inv_det};
   const R2   uv       = interpVt(bary);
-  const bool backface = ray.u % n < 0;
-  return {t, uv, ray(t), n, bitangent(bary), backface, backface};
+  const bool backface = ray.u % n > 0;
+  return {t, uv, ray(t), n.normalized(), bitangent(bary), backface, backface};
 }
 
 } // namespace eos

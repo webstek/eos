@@ -9,6 +9,7 @@
 
 #include "base/numeric.hpp"
 #include "base/spatial.hpp"
+#include "base/utils.hpp"
 
 namespace eos {
 

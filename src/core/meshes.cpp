@@ -28,17 +28,24 @@ struct ObjCorner {
   u32 vt = 0; ///< 0 if absent
 };
 
+/// @brief resolves a 1-based (or negative/relative) OBJ index to a 0-based index
+inline u32 resolveIndex(long idx, size_t n) {
+  if (idx > 0 && size_t(idx) <= n) return u32(idx - 1);
+  if (idx < 0 && size_t(-idx) <= n) return u32(long(n) + idx);
+  throw std::runtime_error("obj: index out of range");
+}
+
 /// @brief parses a face corner token: "v", "v/vt", "v//vn" or "v/vt/vn"
 inline ObjCorner parseCorner(const std::string &tok, size_t nv, size_t nvt) {
   ObjCorner c;
   size_t    s1 = tok.find('/');
-  c.v          = std::stol(tok.substr(0, s1));
+  c.v          = resolveIndex(std::stol(tok.substr(0, s1)), nv);
   if (s1 == std::string::npos) return c;
 
   size_t      s2 = tok.find('/', s1 + 1);
   std::string vt =
     tok.substr(s1 + 1, s2 == std::string::npos ? std::string::npos : s2 - s1 - 1);
-  if (!vt.empty()) c.vt = std::stol(vt);
+  if (!vt.empty()) c.vt = resolveIndex(std::stol(vt), nvt);
   return c;
 }
 
@@ -122,7 +129,7 @@ Option<ShapeIntersection> TriMesh::intersect(const Ray &ray, R1 t_min, R1 t_max)
   for (u64 i = 0; i < Nf(); i++) {
     const auto intr = tri(i).intersect(ray, t_min, t_closest);
     if (!intr) { continue; }
-    if (intr->t >= hit_intr->t) { continue; }
+    if (intr->t >= t_closest) { continue; }
     hit_intr  = intr;
     t_closest = intr->t;
   }

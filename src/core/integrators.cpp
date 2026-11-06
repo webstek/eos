@@ -773,7 +773,8 @@ void SurfBPTIntegrator::contributeCDSLPaths(
 R1 BPTIntegrator::misWeight(
   u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z) const {
   if (t == 0 || (s <= 1 && t == 1)) { return 0; } // no t=0 or s=0,1 t=1 paths are generated
-  if (s == 0 && !z[t - 1].v_info.intr.light()) { return 0; }
+  if (s == 0 && !z[t - 1].v_info.intr.light()) { return 0; } // no light on camera subpath
+  if (s == 0 && t == 2) { return 1; } // only way s+t==2 paths are generated
 
   R1 p_s   = 1;
   R1 inv_w = p_s * p_s;
@@ -1075,7 +1076,7 @@ bool BPTIntegrator::randomWalk(
     }
     if (segs > 2) {
       const R1 p_RR = min(beta.supNorm() * eta_scale, 1.f);
-      if (sampler.R1() > p_RR) { // subpath terminated
+      if (sampler.R1() >= p_RR) { // subpath terminated
         subp.emplace_back(v_type, p, basis, s_intr, alpha);
         break;
       }
