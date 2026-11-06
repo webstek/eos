@@ -124,6 +124,61 @@ Option<ShapeIntersection> Cube::intersect(const Ray &ray, R1 t_min, R1 t_max) co
 
 // *********************************************************************************************
 /// @section triangle implementation
-/// TODO: triangle member function implementations
+
+bool Triangle::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  const Vec3 e0  = v1 - v0;
+  const Vec3 e2  = v0 - v2;
+  const Nrm3 n   = e2 ^ e0;
+  const R1   det = ray.u % n;
+  if (abs(det) < R1_EPS) [[unlikely]] { return false; }
+
+  const R3 mr = ray.o ^ ray.u;
+  const R3 m0 = v0 ^ e0;
+  const R1 s0 = ray.u % m0 + e0 % mr;
+  if (s0 * det < 0) { return false; }
+  const R3 e1 = v2 - v1;
+  const R3 m1 = v1 ^ e1;
+  const R1 s1 = ray.u % m1 + e1 % mr;
+  if (s1 * det < 0) { return false; }
+  const R3 m2 = v2 ^ e2;
+  const R1 s2 = ray.u % m2 + e2 % mr;
+  if (s2 * det < 0) { return false; }
+  if (abs(s0 + s1 + s2) < R1_EPS) { return false; }
+
+  const R1 inv_det = 1.f / det;
+  const R1 t       = inv_det * ray.o % (v0 - ray.o);
+  if (t < t_min || t > t_max) { return false; }
+  return true;
+}
+
+Option<ShapeIntersection> Triangle::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  const Vec3 e0  = v1 - v0;
+  const Vec3 e2  = v0 - v2;
+  const Nrm3 n   = e2 ^ e0;
+  const R1   det = ray.u % n;
+  if (abs(det) < R1_EPS) [[unlikely]] { return {}; }
+
+  const R3 mr = ray.o ^ ray.u;
+  const R3 m0 = v0 ^ e0;
+  const R1 s0 = ray.u % m0 + e0 % mr;
+  if (s0 * det < 0) { return {}; }
+  const R3 e1 = v2 - v1;
+  const R3 m1 = v1 ^ e1;
+  const R1 s1 = ray.u % m1 + e1 % mr;
+  if (s1 * det < 0) { return {}; }
+  const R3 m2 = v2 ^ e2;
+  const R1 s2 = ray.u % m2 + e2 % mr;
+  if (s2 * det < 0) { return {}; }
+  if (abs(s0 + s1 + s2) < R1_EPS) { return {}; }
+
+  const R1 inv_det = 1.f / det;
+  const R1 t       = inv_det * ray.o % (v0 - ray.o);
+  if (t < t_min || t > t_max) { return {}; }
+
+  const R3   bary     = {s1 * inv_det, s2 * inv_det, s0 * inv_det};
+  const R2   uv       = interpVt(bary);
+  const bool backface = ray.u % n < 0;
+  return {t, uv, ray(t), n, bitangent(bary), backface, backface};
+}
 
 } // namespace eos

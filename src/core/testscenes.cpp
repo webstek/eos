@@ -474,6 +474,102 @@ std::unique_ptr<Scene> sphereTrio() {
 }
 
 // *********************************************************************************************
+/// @brief sphereTrio variant with a red diffuse teapot mesh in place of the large sphere
+std::unique_ptr<Scene> teapot() {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // camera: straight-on view down +y, 30 degree vertical fov
+  const Pnt3 from         = {0, -60, 12};
+  const Pnt3 to           = {0, 0, 12};
+  const R1   fov          = 30.f * PI / 180;
+  const R1   film_w       = 0.036f;
+  const R1   aspect_ratio = 1280.f / 720.f;
+  const R1   film_h       = film_w / aspect_ratio;
+  const R1   focal_length = 0.5f * film_h / tan(0.5f * fov);
+  const R1   focus_dist   = (to - from).norm();
+  const R2   film_dim     = {film_w, film_h};
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
+
+  // media
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, 0, 0)); // clear glass
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  scene->geometry.push_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_res2.obj")));
+
+  // materials
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.8, 0.02, 0.02))); // teapot
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));        // light
+
+  // spherical area light (see sphereTrio)
+  const R1 light_radius = 1;
+  scene->lights.emplace_back(
+    std::make_unique<AreaLight>(Radiance(500 / (PI * light_radius * light_radius)), false));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[0].get(), nullptr)); // wall (bottom/top/back)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[1].get(), nullptr)); // wallRed (left)
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[2].get(), nullptr)); // wallGreen (right)
+  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[3].get(), nullptr)); // teapot
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(glass, vacuum),
+    Surface(scene->materials[4].get(), nullptr)); // refractive sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[5].get(), nullptr)); // smooth sphere
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
+    Surface(scene->materials[6].get(), light)); // spherical area light
+
+  // box dimensions: half-width (x), half-length (y), height (z)
+  const R1 wx = 15;
+  const R1 wy = 20;
+  const R1 wz = 24;
+  const R1 ws = 32; // wall plane half-extent
+
+  // instances
+  scene->instances.emplace_back( // bottom wall
+    scene->primitives[0], translate(scale({ws, ws, 1}), {0, 0, 0}));
+  scene->instances.emplace_back( // top wall
+    scene->primitives[0], translate(rotate(scale({ws, ws, 1}), {1, 0, 0}, PI), {0, 0, wz}));
+  scene->instances.emplace_back( // back wall
+    scene->primitives[0],
+    translate(rotate(scale({ws, ws, 1}), {1, 0, 0}, PI_2), {0, wy, wz / 2}));
+  scene->instances.emplace_back( // left wall (red)
+    scene->primitives[1],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
+  scene->instances.emplace_back( // right wall (green)
+    scene->primitives[2],
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, -PI_2), {wx, 0, wz / 2}));
+  scene->instances.emplace_back( // teapot (z-up, base at z=0, ~6.4 x 4 x 3 units)
+    scene->primitives[3], translate(scale({2}), {0, 4, 0}));
+  scene->instances.emplace_back( // refractive sphere
+    scene->primitives[4], translate(scale({5}), {9, -3, 5}));
+  scene->instances.emplace_back( // smooth sphere
+    scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
+  scene->instances.emplace_back( // spherical area light
+    scene->primitives[6], translate(scale({light_radius}), {0, 0, 18}));
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
 /// @brief sphereTrio variant lit only through a glass window in the ceiling
 std::unique_ptr<Scene> indirectLighting() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();

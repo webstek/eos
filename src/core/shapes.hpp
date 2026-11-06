@@ -246,9 +246,29 @@ private:
   }
 };
 
-/// @brief Triangle in 3d space
-struct Triangle : public Shape {
-  Pnt3 v0, v1, v2; ///< vertices
+// *********************************************************************************************
+/// @section triangle struct and routines
+
+/// @brief minimal triangle data
+struct Triangle {
+  Pnt3 v0, v1, v2;
+  R2   vt0, vt1, vt2;
+
+  bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const;
+  Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const;
+
+private:
+  inline R2   interpVt(const R3 &b) const { return vt0 * b[0] + vt1 * b[1] + vt2 * b[2]; }
+  inline Vec3 bitangent(const R3 &) const {
+    const R2   duv02 = vt0 - vt2;
+    const R2   duv12 = vt1 - vt2;
+    const Vec3 dp02  = v0 - v2;
+    const Vec3 dp12  = v1 - v2;
+    const R1   det   = duv02 ^ duv12; // 2D cross product
+    // degenerate or missing uvs: fall back to an arbitrary in-plane direction
+    if (abs(det) < R1_EPS) [[unlikely]] { return (v1 - v0).normalized(); }
+    return ((dp12 * duv02.x - dp02 * duv12.x) / det).normalized();
+  }
 };
 
 } // namespace eos

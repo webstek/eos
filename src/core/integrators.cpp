@@ -1023,8 +1023,8 @@ bool BPTIntegrator::randomWalk(
           r = {p_intr, u_next};
           break; // exit delta-tracking
         } else { // null-scattering
-          const Attenuation sigma_n = max(
-            R3(0), maj_sample.sigma_maj - maj_sample.intr.sigma_a - maj_sample.intr.sigma_s);
+          const Attenuation sigma_n = max(R3(0),
+            (maj_sample.sigma_maj - maj_sample.intr.sigma_a - maj_sample.intr.sigma_s).val.rgb);
           Tr *= sigma_n / p_null;
           t += maj_sample.t;
         }

@@ -16,7 +16,7 @@ INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3 -DNDEBUG
 MATHFLAGS := -fno-finite-math-only #-ffast-math
 DBGFLAGS := -g -Wall -DEOS_DEBUG
-LFLAGS := -flto -fuse-ld=lld
+LFLAGS := -flto #-fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
 SIMDFLAGS := -mavx2 -march=native
 LDFLAGS := -DEOS_LOW_DISCREPANCY

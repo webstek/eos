@@ -1,13 +1,14 @@
 // *********************************************************************************************
 /// @file geometry.hpp
-/// @version 0.9
-/// @date 2026-09-21
+/// @version 0.10
+/// @date 2026-11-05
 /// @author Kyle Webster
 /// @brief Geometry definitions
 // ****************************
 #pragma once
 
 #include "base/transform.hpp"
+#include "core/meshes.hpp"
 #include "core/shapes.hpp"
 #include "interface/intersectable.h"
 #include "interface/surfacesampleable.h"
@@ -99,6 +100,34 @@ public:
 };
 
 /// @brief mesh geometry
-class MeshGeometry : public Geometry {};
+class MeshGeometry : public Geometry {
+  std::unique_ptr<Mesh> mesh;
+
+public:
+  MeshGeometry(std::unique_ptr<Mesh> _mesh) : mesh(std::move(_mesh)) { closed = mesh->closed; }
+
+  inline R1 invSA(const Transform &T) const override { return mesh->invSA(T); }
+
+  inline Option<GeometrySample> sampleVisibleSurface(
+    const Pnt3 &p, const R2 &U) const override {
+    const auto mesh_sample = mesh->sampleVisibleSurface(p, U);
+    if (!mesh_sample) { return {}; }
+    return GeometrySample(mesh_sample.val);
+  }
+
+  inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
+    return mesh->pdfVisibleSurface(p, w);
+  }
+
+  inline SurfaceSample sampleSurface(const R2 &U) const override {
+    return mesh->sampleSurface(U);
+  }
+
+  inline Bounds bounds() const override { return mesh->bounds(); }
+  inline bool   intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override {
+    return mesh->intersectBool(ray, t_min, t_max);
+  }
+  Option<GeometryIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+};
 
 } // namespace eos

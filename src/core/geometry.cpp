@@ -18,4 +18,11 @@ Option<GeometryIntersection> ShapeGeometry::intersect(
   return {sii->t, sii->uv, sii->p, sii->n, dpdu, sii->dpdv, sii->exiting, sii->backface};
 }
 
+Option<GeometryIntersection> MeshGeometry::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  auto sii = mesh->intersect(ray, t_min, t_max);
+  if (!sii) return {};
+  const Vec3 dpdu = sii->dpdv ^ sii->n;
+  return {sii->t, sii->uv, sii->p, sii->n, dpdu, sii->dpdv, sii->exiting, sii->backface};
+}
+
 } // namespace eos

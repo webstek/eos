@@ -28,6 +28,9 @@ std::unique_ptr<Scene> volumeCaustic();
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 std::unique_ptr<Scene> sphereTrio();
 
+/// @brief sphereTrio with a red diffuse teapot mesh in place of the large mirror sphere
+std::unique_ptr<Scene> teapot();
+
 /// @brief sphereTrio lit indirectly through a glass ceiling window by an area light above it
 std::unique_ptr<Scene> indirectLighting();
 
