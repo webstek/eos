@@ -8,6 +8,7 @@
 #pragma once
 
 #include "base/numeric.hpp"
+#include "base/utils.hpp"
 
 namespace eos {
 
@@ -34,15 +35,25 @@ struct Bounds {
     ub = max(ub, bnd.ub);
   }
 
+  /// @brief expands the bounds to include p
+  constexpr void operator+=(const Pnt3 &p) {
+    lb = min(lb, p);
+    ub = max(ub, p);
+  }
+
+  /// @brief bounding box center
+  inline Pnt3 centroid() const { return (lb + ub) * R1(0.5); }
+
   /// @brief intersection test
-  inline bool intersect(const Ray &ray, const R3 &inv_u, R1 t_min, R1 t_max) const {
-    const Vec3 t0 = (lb - ray.o) * inv_u;
-    const Vec3 t1 = (ub - ray.o) * inv_u;
-    const Vec3 tn = min(t0, t1);
-    const Vec3 tf = max(t0, t1);
-    t_min         = max(t_min, tn.x, tn.y, tn.z);
-    t_max         = min(t_max, tf.x, tf.y, tf.z);
-    return t_min <= t_max;
+  inline Option<R1> intersect(const Ray &ray, const R3 &inv_u, R1 t_min, R1 t_max) const {
+    const Vec3 t0     = (lb - ray.o) * inv_u;
+    const Vec3 t1     = (ub - ray.o) * inv_u;
+    const Vec3 tn     = min(t0, t1);
+    const Vec3 tf     = max(t0, t1);
+    const R1   t_near = max(t_min, tn.x, tn.y, tn.z);
+    const R1   t_far  = min(t_max, tf.x, tf.y, tf.z);
+    if (t_near > t_far) return {};
+    return t_near == t_min ? t_far : t_near;
   }
 };
 

@@ -251,8 +251,17 @@ private:
 
 /// @brief minimal triangle data
 struct Triangle {
-  Pnt3 v0, v1, v2;
-  R2   vt0, vt1, vt2;
+  Pnt3   v0, v1, v2;
+  R2     vt0, vt1, vt2;
+  Bounds bnd;
+
+  inline Bounds bounds() const {
+    Bounds bnd;
+    bnd += v0;
+    bnd += v1;
+    bnd += v2;
+    return bnd;
+  }
 
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const;

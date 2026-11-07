@@ -187,6 +187,7 @@ template <typename T> struct Vector3 {
     T s = norm();
     return (*this) / s;
   }
+  inline u8 maxComp() const { return (x >= y && x >= z) ? 0 : (y >= z) ? 1 : 2; }
 };
 /// @section Vector3 free functions
 template <typename T> constexpr Vector3<T> max(const Vector3<T> &u, const Vector3<T> &v) {

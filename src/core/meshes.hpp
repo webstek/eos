@@ -10,6 +10,7 @@
 #include "base/numeric.hpp"
 #include "base/spatial.hpp"
 #include "base/transform.hpp"
+#include "core/bvhs.hpp"
 #include "core/shapes.hpp"
 #include "interface/intersectable.h"
 #include "interface/surfacesampleable.h"
@@ -48,7 +49,7 @@ class TriMesh : public Mesh {
   std::vector<Pnt3> v;     ///< vertices
   std::vector<R2>   vt;    ///< texture coordinates
   std::vector<Tri>  faces; ///< faces
-  Bounds            bound; ///< bounding box
+  BinaryBVH         bvh;   ///< bounding volume hierarchy
 
   Triangle tri(u64 i) const {
     const auto &f = faces[i];
@@ -62,7 +63,7 @@ public:
 
   R1 invSA(const Transform &T) const override;
 
-  inline Bounds             bounds() const override { return bound; }
+  inline Bounds             bounds() const override { return bvh.bounds(); }
   bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
 

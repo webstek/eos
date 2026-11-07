@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.19
-/// @date 2026-10-03
+/// @version 0.20
+/// @date 2026-11-07
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -18,7 +18,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(teapot);
+    scene = scene_loader.loadScene(teapotCaustic);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);

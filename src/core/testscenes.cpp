@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.6
-/// @date 2026-10-03
+/// @version 0.7
+/// @date 2026-11-07
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -375,6 +375,88 @@ std::unique_ptr<Scene> volumeCaustic() {
 }
 
 // *********************************************************************************************
+/// @brief volumeCaustic variant with a dielectric teapot mesh in place of the glass sphere
+std::unique_ptr<Scene> teapotCaustic() {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // camera: at (0,1,7) looking toward the box center (0,1,0), 19 deg horizontal fov
+  const Pnt3 from         = {0, 1, 7};
+  const Pnt3 to           = {0, 1, 0};
+  const Vec3 up           = {0, 1, 0};
+  const R1   fov          = 19.f * PI / 180;
+  const R1   film_w       = 0.036f;
+  const R1   focal_length = 0.5f * film_w * cos(0.5f * fov) / sin(0.5f * fov);
+  const R1   focus_dist   = (to - from).norm();
+  const R2   film_dim     = {film_w, film_w}; // square 1024x1024 film
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to, up), film_dim, focal_length, focus_dist);
+
+  // media
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.5, 0, 0)); // clear glass
+  scene->media.emplace_back(
+    std::make_unique<HomogenousMedium>(1, 0, 0.25, 0, IsotropicPF())); // scattering fog
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
+  Medium &fog    = *scene->media[2].get();
+
+  // geometry
+  scene->geometry.push_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res32.obj")));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+
+  // materials
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.725, 0.71, 0.68))); // white
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.63, 0.065, 0.05))); // red
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.45, 0.091))); // green
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                 // glass
+  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
+
+  // lights: tiny bright area light near the ceiling
+  scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives (all wall/light surfaces sit inside the fog)
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
+    Surface(scene->materials[0].get(), nullptr)); // white wall
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
+    Surface(scene->materials[1].get(), nullptr)); // red wall
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
+    Surface(scene->materials[2].get(), nullptr)); // green wall
+  scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(glass, fog),
+    Surface(scene->materials[3].get(), nullptr)); // dielectric teapot
+  scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
+    Surface(scene->materials[4].get(), light)); // area light
+  scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(fog, vacuum)); // fog
+
+  // instances: cornell box spanning x[-1,1], y[0,2], z[-1,1]
+  scene->instances.emplace_back( // floor (y = 0, normal +y)
+    scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, -PI_2), {0, 0, 0}));
+  scene->instances.emplace_back( // ceiling (y = 2, normal -y)
+    scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, PI_2), {0, 2, 0}));
+  scene->instances.emplace_back( // back wall (z = -1, normal +z)
+    scene->primitives[0], translate(scale({1, 1, 1}), {0, 1, -1}));
+  scene->instances.emplace_back( // left wall (x = -1, red, normal +x)
+    scene->primitives[1], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, PI_2), {-1, 1, 0}));
+  scene->instances.emplace_back( // right wall (x = 1, green, normal -x)
+    scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}));
+  scene->instances.emplace_back( // dielectric teapot (z-up mesh rotated to y-up, ~0.64 wide)
+    scene->primitives[3],
+    translate(rotate(scale({0.2}), {1, 0, 0}, -PI_2), {-0.22827, 1.05, 0.152505}));
+  scene->instances.emplace_back( // area light (y = 1.98, normal -y, tiny)
+    scene->primitives[4],
+    translate(rotate(scale({0.0025, 0.002, 1}), {1, 0, 0}, PI_2), {-0.005, 1.98, -0.03}));
+  scene->instances.emplace_back( // fog volume: cube [-2.5, 2.5]^3
+    scene->primitives[5], scale({2.5}));
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 /// @details ported from an xml scene description; blinn materials are approximated with
 /// Lambertian/DeltaReflection/DeltaDielectric since no blinn material is implemented
@@ -501,7 +583,7 @@ std::unique_ptr<Scene> teapot() {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->geometry.push_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_res2.obj")));
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res32.obj")));
 
   // materials
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
@@ -553,7 +635,7 @@ std::unique_ptr<Scene> teapot() {
     translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, PI_2), {-wx, 0, wz / 2}));
   scene->instances.emplace_back( // right wall (green)
     scene->primitives[2],
-    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, -PI_2), {wx, 0, wz / 2}));
+    translate(rotate(scale({ws, ws, 1}), {0, 1, 0}, -PI_2), {wx, 0.005f, wz / 2}));
   scene->instances.emplace_back( // teapot (z-up, base at z=0, ~6.4 x 4 x 3 units)
     scene->primitives[3], translate(scale({3.5}), {0, 4, 0}));
   // scene->instances.emplace_back( // refractive sphere

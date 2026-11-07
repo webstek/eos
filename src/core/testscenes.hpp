@@ -25,6 +25,9 @@ std::unique_ptr<Scene> cornellFog();
 /// @brief volumetric caustic: dielectric sphere focusing a tiny light into fog
 std::unique_ptr<Scene> volumeCaustic();
 
+/// @brief volumeCaustic with a dielectric teapot mesh in place of the glass sphere
+std::unique_ptr<Scene> teapotCaustic();
+
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 std::unique_ptr<Scene> sphereTrio();
 

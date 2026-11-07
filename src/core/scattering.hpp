@@ -21,6 +21,7 @@ struct ScatteringDirSample {
   Attenuation f;
   Vec3        w;
   bool        transmission;
+  Attenuation weight;
 };
 
 struct ScatteringFunction {
@@ -46,11 +47,11 @@ struct ScatteringFunction {
     if (type == SFType::BXDF) {
       const auto fs = bxdf::sampleDir(bxdf, w, U_lobe, U_dir, transport);
       if (!fs) { return {}; }
-      return ScatteringDirSample{fs->pdf, fs->f, fs->w, fs->transmission};
+      return ScatteringDirSample{fs->pdf, fs->f, fs->w, fs->transmission, fs->weight};
     } else { // SFType::PF
       const auto pfs = pf::sampleDir(pf, w, U_dir);
       if (!pfs) { return {}; }
-      return ScatteringDirSample{pfs->pdf, pfs->phi, pfs->u, false};
+      return ScatteringDirSample{pfs->pdf, pfs->phi, pfs->u, false, pfs->weight};
     }
   }
 
@@ -69,7 +70,7 @@ struct ScatteringInteraction {
     SurfaceInteraction surf; ///< surface scattering info
     MediumInteraction  medi; ///< medium scattering info
   };
-  bool delta; ///< delta scattering flat
+  bool delta; ///< delta scattering flag
 
   ScatteringInteraction(const SurfaceInteraction &_surf)
       : type(SFType::BXDF), surf(_surf), delta(bxdf::isDelta(_surf.bxdf)) {}

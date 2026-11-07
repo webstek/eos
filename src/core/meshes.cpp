@@ -55,8 +55,6 @@ TriMesh::TriMesh(std::filesystem::path obj) {
   std::ifstream file(obj);
   if (!file) throw std::runtime_error("obj: could not open " + obj.string());
 
-  bound = {Pnt3(R1_SUP), Pnt3(-R1_SUP)};
-
   std::string line;
   u64         lineNo = 0;
   while (std::getline(file, line)) {
@@ -71,7 +69,6 @@ TriMesh::TriMesh(std::filesystem::path obj) {
       Pnt3 p;
       ss >> p.x >> p.y >> p.z;
       v.push_back(p);
-      bound += Bounds{p, p};
     } else if (key == "vt") {
       R2 uv;
       ss >> uv.x >> uv.y;
@@ -98,6 +95,17 @@ TriMesh::TriMesh(std::filesystem::path obj) {
 
   /// TODO: compute if mesh is closed (e.g. every edge shared by exactly two faces)
   closed = true;
+
+  // BVH building
+  // get triangle bounds
+  std::vector<Bounds> prim_bounds;
+  prim_bounds.reserve(faces.size());
+  for (u32 i = 0; i < faces.size(); i++) { prim_bounds.push_back(tri(i).bounds()); }
+
+  const auto       order = bvh.build(prim_bounds, 4); // build using bounds
+  std::vector<Tri> ordered_faces(faces.size());       // reorder faces for bvh-order access
+  for (u32 k = 0; k < faces.size(); k++) { ordered_faces[k] = faces[order[k]]; }
+  faces = std::move(ordered_faces);
 }
 
 R1 TriMesh::invSA(const Transform &T) const {
@@ -114,25 +122,19 @@ R1 TriMesh::invSA(const Transform &T) const {
 /// @subsection trimesh intersection routines
 
 bool TriMesh::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
-  for (u64 i = 0; i < Nf(); i++) {
-    const auto intr = tri(i).intersectBool(ray, t_min, t_max);
-    if (!intr) { continue; }
-    return true;
-  }
-  return false;
+  return bool(bvh.traverse(ray, t_min, t_max, true,
+    [&](u32 i, R1 &t_closest) { return tri(i).intersectBool(ray, t_min, t_max); }));
 }
 
 Option<ShapeIntersection> TriMesh::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
-  R1 t_closest = t_max;
-
   Option<ShapeIntersection> hit_intr = {};
-  for (u64 i = 0; i < Nf(); i++) {
+  bvh.traverse(ray, t_min, t_max, false, [&](u32 i, R1 &t_closest) {
     const auto intr = tri(i).intersect(ray, t_min, t_closest);
-    if (!intr) { continue; }
-    if (intr->t >= t_closest) { continue; }
+    if (!intr) { return false; }
     hit_intr  = intr;
     t_closest = intr->t;
-  }
+    return true;
+  });
   return hit_intr;
 }
 
