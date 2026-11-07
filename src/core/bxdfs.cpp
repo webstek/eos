@@ -17,8 +17,9 @@ Option<BxDFSample> DeltaDielectricBSDF::sampleDir(
   const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
   const Vec3 w_o      = w;
   R1         abs_cosu = abs(w_o.z);
-  R1         R        = dielectricFr(abs_cosu, ior_i, ior_t);
-  R1         T        = 1 - R;
+  if (abs_cosu < R1_EPS) { return {}; } // too close to perpendicular
+  R1 R = dielectricFr(abs_cosu, ior_i, ior_t);
+  R1 T = 1 - R;
 
   R1 pdf_r = R;
   R1 pdf_t = T;

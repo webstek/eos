@@ -395,14 +395,14 @@ std::unique_ptr<Scene> teapotCaustic() {
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.5, 0, 0)); // clear glass
   scene->media.emplace_back(
-    std::make_unique<HomogenousMedium>(1, 0, 0.25, 0, IsotropicPF())); // scattering fog
+    std::make_unique<HomogenousMedium>(1, 0, 0.5, 0, IsotropicPF())); // scattering fog
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
   Medium &fog    = *scene->media[2].get();
 
   // geometry
   scene->geometry.push_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res32.obj")));
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res96.obj")));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
 
@@ -443,7 +443,7 @@ std::unique_ptr<Scene> teapotCaustic() {
     scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}));
   scene->instances.emplace_back( // dielectric teapot (z-up mesh rotated to y-up, ~0.64 wide)
     scene->primitives[3],
-    translate(rotate(scale({0.2}), {1, 0, 0}, -PI_2), {-0.22827, 1.05, 0.152505}));
+    translate(rotate(scale({0.2}), {1, 0, 0}, -PI_2), {-0.22827, 0.75, 0.152505}));
   scene->instances.emplace_back( // area light (y = 1.98, normal -y, tiny)
     scene->primitives[4],
     translate(rotate(scale({0.0025, 0.002, 1}), {1, 0, 0}, PI_2), {-0.005, 1.98, -0.03}));
@@ -583,7 +583,7 @@ std::unique_ptr<Scene> teapot() {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->geometry.push_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res32.obj")));
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res96.obj")));
 
   // materials
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall

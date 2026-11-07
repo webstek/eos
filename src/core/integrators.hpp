@@ -663,7 +663,8 @@ public:
         }
       }
     }
-    film->splat(px.x, px.y, L.val);
+    const R1 m = L.supNorm();
+    film->splat(px.x, px.y, m > 100 ? (L * 100 / m).val : L.val);
     film->imageSampled();
   }
 };

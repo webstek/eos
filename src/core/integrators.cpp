@@ -892,7 +892,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (!f_s.nonzero()) { return 0; }
     Radiance L =
       misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
-    film->splatImageSample(px.x, px.y, L.val);
+    const R1 m = L.supNorm();
+    film->splatImageSample(px.x, px.y, m > 100 ? (L * 100 / m).val : L.val);
     return 0;
   } else if (s > 1 && t > 1) { // connect subpaths
     const auto &z_t = z[t - 1];
@@ -1065,22 +1066,21 @@ bool BPTIntegrator::randomWalk(
       break;
     }
 
-    const Vec3  w_next      = sf_sample->w;
-    const R1    dPdSig_next = sf_sample->pdf / abs(w_next.z);
-    Attenuation f           = sf_sample->f;
+    const Vec3 w_next      = sf_sample->w;
+    const R1   dPdSig_next = sf_sample->pdf / abs(w_next.z);
 
     // RR termination
-    beta *= f / dPdSig_next;
+    beta *= sf_sample->weight;
     if (sf_sample->transmission && type == TransportType::RADIANCE) {
       eta_scale *= sqr(bxdf::invEta(sf.bxdf));
     }
+    R1 p_RR = 1;
     if (segs > 2) {
-      const R1 p_RR = min(beta.supNorm() * eta_scale, 1.f);
+      p_RR = min(beta.supNorm() * eta_scale, 1.f);
       if (sampler.R1() >= p_RR) { // subpath terminated
         subp.emplace_back(v_type, p, basis, s_intr, alpha);
         break;
       }
-      f *= 1 / p_RR;
       beta *= 1 / p_RR;
     }
 
@@ -1091,7 +1091,7 @@ bool BPTIntegrator::randomWalk(
     subp.emplace_back(v_type, p, basis, s_intr, alpha, dPdSig_o, dPdSig_i);
 
     // update for next vertex
-    alpha *= f / dPdSig_next;
+    alpha *= sf_sample->weight / p_RR;
     r = {p, basis.fromBasis(w_next)};
   }
   return true;
