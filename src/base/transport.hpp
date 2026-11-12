@@ -42,11 +42,12 @@ struct Radiance {
   constexpr R1           operator[](const u8 i) const { return val.rgb[i]; }
 
   /// @section inline functions
-  inline R1   sum() const { return val.rgb.x + val.rgb.y + val.rgb.z; }
-  inline R1   avg() const { return sum() / 3; }
-  inline R1   supNorm() const { return val.rgb.normSup(); }
-  inline bool nonzero() const { return val.rgb.nonzero(); }
-  inline R1   component(u8 i) const { return val.rgb[i]; }
+  inline R1       sum() const { return val.rgb.x + val.rgb.y + val.rgb.z; }
+  inline R1       avg() const { return sum() / 3; }
+  inline R1       supNorm() const { return val.rgb.normSup(); }
+  inline bool     nonzero() const { return val.rgb.nonzero(); }
+  inline R1       component(u8 i) const { return val.rgb[i]; }
+  inline Radiance sqrt() const { return val.rgb.sqrt(); }
 };
 using Attenuation = Radiance; ///< values must between 0 and 1
 

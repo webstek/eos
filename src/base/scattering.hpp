@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file scattering.hpp
-/// @version 0.2
-/// @date 2026-08-15
+/// @version 0.3
+/// @date 2026-11-12
 /// @author Kyle Webster
 /// @brief Scattering routines
 // ***************************
@@ -50,5 +50,60 @@ inline R1 dielectricFr(R1 cosu_i, R1 ior_i, R1 ior_t) {
   R1 r_p    = (cosu_i - eta * cosu_t) / (cosu_i + eta * cosu_t);
   return (sqr(r_s) + sqr(r_p)) * 0.5;
 }
+
+/// @brief Trowbridge-Reitz/GGX microfacet functions
+struct TrowbridgeReitzGGX {
+  R2 alpha;
+
+  /// @brief normal distribution function
+  constexpr R1 D(const Nrm3 &n) const {
+    return INV_PI /
+           (alpha.x * alpha.y * sqr(sqr(n.x / alpha.x) + sqr(n.y / alpha.y) + sqr(n.z)));
+  }
+
+  /// @brief smith masking auxiliary function
+  constexpr R1 Lambda(const Vec3 &v) const {
+    return (-1 + sqrt(1 + (sqr(alpha.x * v.x) + sqr(alpha.y * v.y)) / sqr(v.z))) / 2;
+  }
+
+  /// @brief Smith anisotropic shadowing/masking function
+  constexpr R1 G1(const Vec3 &w, const Nrm3 &n) const {
+    return w % n > 0 ? 1 / (1 + Lambda(w)) : 0;
+  }
+
+  /// TODO: consider decorrelated shadowing-masking functions
+  /// @brief shadowing-masking function
+  constexpr R1 G2(const Vec3 &w_o, const Vec3 &w_i, const Nrm3 &n) const {
+    return G1(w_i, n) * G1(w_o, n);
+  }
+
+  /// @brief Visible normal distribution function VNDF
+  constexpr R1 VNDF(const Vec3 &v, const Nrm3 n) const {
+    return G1(v, n) * max(R1(0), n % v) * D(n) / v.z;
+  }
+
+  /// @brief generates a normal with pdf VNDF(n|v)
+  /// @details
+  /// Adapted from Sampling the GGX Distribution of Visible Normals
+  /// https://jcgt.org/published/0007/04/01/
+  inline Nrm3 sampleVNDF(const Vec3 &v, R1 U_r, R1 U_phi) const {
+    // get hemisphere basis
+    const Vec3 Vh = Vec3(alpha.x * v.x, alpha.y * v.y, v.z).normalized();
+    const Vec3 T1 = Vec3(-Vh.y, Vh.x, 0).normalized();
+    const Vec3 T2 = Vh ^ T1;
+
+    // parameterize the projected areas
+    const R1 r   = sqrt(U_r);
+    const R1 phi = TWO_PI * U_phi;
+    const R1 s   = (1 + Vh.z) / 2;
+    const R1 t1  = r * cos(phi);
+    const R1 t2  = (1.0 - s) * sqrt(1.0 - sqr(t1)) + s * r * sin(phi);
+
+    // reproject onto hemisphere and transform normal back to ellipsoid
+    const Vec3 Nh = t1 *T1 + t2 *T2 = sqrt(max(0.f, 1.f - sqr(t1) - sqr(t2))) * Vh;
+    const Vec3 Ne = Vec3(alpha.x * Nh.x, alpha.y * Nh.y, max(0.f, Nh.z)).normalized();
+    return Ne;
+  }
+};
 
 } // namespace eos

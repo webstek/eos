@@ -116,13 +116,33 @@ public:
 };
 static_assert(BxDFInterface<DeltaDielectricBSDF>, "interface not met");
 
+/// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet dielectric
+class DielectricBSDF {
+  TrowbridgeReitzGGX ggx; // GGX microfacet parameters
+  Attenuation        k;   // base color
+
+public:
+  bool delta = false;
+  R1   ior_i;
+  R1   ior_t;
+
+  DielectricBSDF(R1 _ior_i, R1 _ior_t, const R2 &_alpha, const Attenuation &_k)
+      : ior_i(_ior_i), ior_t(_ior_t), ggx(_alpha), k(_k) {}
+
+  Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const;
+  R1          pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const;
+  Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
+};
+static_assert(BxDFInterface<DielectricBSDF>, "interface not met");
+
 // *********************************************************************************************
 /// @section BxDF interface implementation
 
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
 /// @brief variant including all implemented BxDFs
-using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF>;
+using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF>;
 namespace bxdf {
 
 /// @brief bxdf delta distribution query
