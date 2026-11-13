@@ -18,7 +18,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(teapotCaustic);
+    scene = scene_loader.loadScene(teapot);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);

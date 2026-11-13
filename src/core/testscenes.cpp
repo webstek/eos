@@ -589,7 +589,8 @@ std::unique_ptr<Scene> teapot() {
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.8, 0.02, 0.02))); // teapot
+  scene->materials.emplace_back(
+    std::make_unique<Dielectric>(0.1, 0.01, R3(0.9, 0.1, 0.1)));        // teapot
   scene->materials.emplace_back(std::make_unique<DeltaDielectric>());   // refractive
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7))); // smooth
   scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));   // light
@@ -608,7 +609,7 @@ std::unique_ptr<Scene> teapot() {
   scene->primitives.emplace_back(scene->geometry[0].get(), MediumBoundary(vacuum, vacuum),
     Surface(scene->materials[2].get(), nullptr)); // wallGreen (right)
   scene->primitives.emplace_back(scene->geometry[2].get(), MediumBoundary(glass, vacuum),
-    Surface(scene->materials[4].get(), nullptr)); // teapot
+    Surface(scene->materials[3].get(), nullptr)); // teapot
   // scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(glass, vacuum),
   //   Surface(scene->materials[4].get(), nullptr)); // refractive sphere
   // scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(vacuum, vacuum),
@@ -643,7 +644,7 @@ std::unique_ptr<Scene> teapot() {
   // scene->instances.emplace_back( // smooth sphere
   //   scene->primitives[5], translate(scale({5}), {-9, -3, 5}));
   scene->instances.emplace_back( // spherical area light
-    scene->primitives[4], translate(scale({light_radius}), {0, 0, 18}));
+    scene->primitives[4], translate(scale({light_radius}), {0, -6, 18}));
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));

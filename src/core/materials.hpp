@@ -11,9 +11,8 @@
 #include "base/transport.hpp"
 #include "base/utils.hpp"
 #include "core/bxdfs.hpp"
+#include "core/geometry.hpp"
 #include "core/media.hpp"
-
-#include <memory>
 
 namespace eos {
 
@@ -83,7 +82,7 @@ public:
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
     R1 ior_i = geom.exiting ? media.interior->ior : media.exterior->ior;
     R1 ior_t = geom.exiting ? media.exterior->ior : media.interior->ior;
-    return DielectricBSDF(ior_i, ior_t, alpha_x, alpha_y, k);
+    return DielectricBSDF(ior_i, ior_t, {alpha_x, alpha_y}, k);
   }
 };
 

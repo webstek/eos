@@ -16,6 +16,10 @@ namespace eos {
 // *********************************************************************************************
 /// @section specular scattering
 
+/// @brief reflection of a vector over another vector
+/// @warning assumes u and r are unit vectors
+inline Vec3 reflect(const Vec3 &u, const Vec3 &r) { return -u + 2 * (u % r) * r; }
+
 /// @brief refraction in tangent-space
 /// @details
 /// normal on same side as w_i
@@ -30,6 +34,18 @@ inline Option<Vec3> refract(const Vec3 &w_i, R1 ior_i, R1 ior_t) {
   R1   cosu_t = sqrt(max(0, 1 - sin2u_t));
   Vec3 w_t    = {-eta * w_i.x, -eta * w_i.y, -sign(w_i.z) * cosu_t};
   return {w_t.normalized()};
+}
+
+/// @brief refraction of a vector over normal n
+/// @warning assumes incident and normal vectors are normalized
+inline Option<Vec3> refract(const Vec3 u_i, const Nrm3 &n, R1 ior_i, R1 ior_t) {
+  const R1 eta     = ior_i / ior_t;
+  const R1 cosu_i  = abs(u_i % n);
+  const R1 sin2u_t = sqr(eta) * (1 - sqr(cosu_i));
+  if (sin2u_t > 1.f) { return {}; } // TiR
+  const R1   cosu_t = sqrt(max(0, 1.f - sin2u_t));
+  const Vec3 u_t    = -eta * u_i + (eta * cosu_i - cosu_t) * n;
+  return u_t.normalized();
 }
 
 /// @brief dielectric fresnel equations
@@ -67,9 +83,7 @@ struct TrowbridgeReitzGGX {
   }
 
   /// @brief Smith anisotropic shadowing/masking function
-  constexpr R1 G1(const Vec3 &w, const Nrm3 &n) const {
-    return w % n > 0 ? 1 / (1 + Lambda(w)) : 0;
-  }
+  constexpr R1 G1(const Vec3 &w, const Nrm3 &n) const { return 1 / (1 + Lambda(w)); }
 
   /// TODO: consider decorrelated shadowing-masking functions
   /// @brief shadowing-masking function
@@ -79,7 +93,7 @@ struct TrowbridgeReitzGGX {
 
   /// @brief Visible normal distribution function VNDF
   constexpr R1 VNDF(const Vec3 &v, const Nrm3 n) const {
-    return G1(v, n) * max(R1(0), n % v) * D(n) / v.z;
+    return G1(v, n) * abs(n % v) * D(n) / abs(v.z);
   }
 
   /// @brief generates a normal with pdf VNDF(n|v)
@@ -88,9 +102,10 @@ struct TrowbridgeReitzGGX {
   /// https://jcgt.org/published/0007/04/01/
   inline Nrm3 sampleVNDF(const Vec3 &v, R1 U_r, R1 U_phi) const {
     // get hemisphere basis
-    const Vec3 Vh = Vec3(alpha.x * v.x, alpha.y * v.y, v.z).normalized();
-    const Vec3 T1 = Vec3(-Vh.y, Vh.x, 0).normalized();
-    const Vec3 T2 = Vh ^ T1;
+    const Vec3 Vh       = Vec3(alpha.x * v.x, alpha.y * v.y, v.z).normalized();
+    const R1   Vh_xylen = sqr(Vh.x) + sqr(Vh.y);
+    const Vec3 T1       = Vh_xylen > 0 ? Vec3(-Vh.y, Vh.x, 0).normalized() : Vec3(1, 0, 0);
+    const Vec3 T2       = Vh ^ T1;
 
     // parameterize the projected areas
     const R1 r   = sqrt(U_r);
@@ -100,8 +115,9 @@ struct TrowbridgeReitzGGX {
     const R1 t2  = (1.0 - s) * sqrt(1.0 - sqr(t1)) + s * r * sin(phi);
 
     // reproject onto hemisphere and transform normal back to ellipsoid
-    const Vec3 Nh = t1 *T1 + t2 *T2 = sqrt(max(0.f, 1.f - sqr(t1) - sqr(t2))) * Vh;
-    const Vec3 Ne = Vec3(alpha.x * Nh.x, alpha.y * Nh.y, max(0.f, Nh.z)).normalized();
+    const Vec3 Nh = t1 * T1 + t2 * T2 + sqrt(max(0.f, 1.f - sqr(t1) - sqr(t2))) * Vh;
+    const Vec3 Ne =
+      sign(v.z) * Vec3(alpha.x * Nh.x, alpha.y * Nh.y, max(0.f, Nh.z)).normalized();
     return Ne;
   }
 };

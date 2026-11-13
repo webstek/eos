@@ -127,7 +127,7 @@ public:
   R1   ior_t;
 
   DielectricBSDF(R1 _ior_i, R1 _ior_t, const R2 &_alpha, const Attenuation &_k)
-      : ior_i(_ior_i), ior_t(_ior_t), ggx(_alpha), k(_k) {}
+      : ggx(_alpha), k(_k), ior_i(_ior_i), ior_t(_ior_t) {}
 
   Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const;
   R1          pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const;
