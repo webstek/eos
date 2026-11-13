@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.7
-/// @date 2026-08-14
+/// @version 0.8
+/// @date 2026-11-13
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
@@ -13,6 +13,9 @@
 #include "core/bxdfs.hpp"
 #include "core/geometry.hpp"
 #include "core/media.hpp"
+#include "core/textures.hpp"
+
+#include <memory>
 
 namespace eos {
 
@@ -33,27 +36,27 @@ public:
 
 /// @brief diffuse material
 class Lambertian : public Material {
-  Attenuation k_d;
+  std::unique_ptr<Tex2D<Attenuation>> k_d;
 
 public:
-  Lambertian(const Attenuation &k) : k_d(k) {}
+  Lambertian(std::unique_ptr<Tex2D<Attenuation>> _k_d) : k_d(std::move(_k_d)) {}
 
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    return LambertianBRDF(k_d);
+    return LambertianBRDF(k_d->eval(geom.uv));
   }
 };
 
 /// @brief delta reflection material
 class DeltaReflection : public Material {
-  Attenuation k_r;
+  std::unique_ptr<Tex2D<Attenuation>> k_r;
 
 public:
-  DeltaReflection(const Attenuation &k) : k_r(k) {}
+  DeltaReflection(std::unique_ptr<Tex2D<Attenuation>> _k_r) : k_r(std::move(_k_r)) {}
 
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    return DeltaBRDF(k_r);
+    return DeltaBRDF(k_r->eval(geom.uv));
   }
 };
 
@@ -70,22 +73,19 @@ public:
 
 /// @brief Smith shadowing-masking Trowbridge-Reitz/GGX NDF microfacet dielectric
 class Dielectric : public Material {
-  R1          alpha_x; // tangent roughness
-  R1          alpha_y; // bitangent roughness
-  Attenuation k;       // base color
+  std::unique_ptr<Tex2D<R2>> alpha; // tangent/bitangent roughness
 
 public:
-  Dielectric(R1 _alpha_x, R1 _alpha_y, const Attenuation _k)
-      : alpha_x(_alpha_x), alpha_y(_alpha_y), k(_k) {}
+  Dielectric(std::unique_ptr<Tex2D<R2>> _alpha) : alpha(std::move(_alpha)) {}
 
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    R1 ior_i = geom.exiting ? media.interior->ior : media.exterior->ior;
-    R1 ior_t = geom.exiting ? media.exterior->ior : media.interior->ior;
-    return DielectricBSDF(ior_i, ior_t, {alpha_x, alpha_y}, k);
+    return DielectricBSDF(
+      media.exterior->ior, media.interior->ior, geom.exiting, alpha->eval(geom.uv));
   }
 };
 
-/// @brief
+/// @brief Smith shadowing-masking Trobridge-Reitz/GGX NDF microfacet conductor material
+/// TODO: conductor material
 
 } // namespace eos

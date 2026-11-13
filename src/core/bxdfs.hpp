@@ -118,16 +118,23 @@ static_assert(BxDFInterface<DeltaDielectricBSDF>, "interface not met");
 
 /// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet dielectric
 class DielectricBSDF {
-  TrowbridgeReitzGGX ggx; // GGX microfacet parameters
-  Attenuation        k;   // base color
+  TrowbridgeReitzGGX ggx;     // GGX microfacet parameters
+  R1                 ior_ext; // ior of the +z hemisphere
+  R1                 ior_int; // ior of the -z hemisphere
+
+  /// @brief ior of the medium w points into
+  inline R1 ior(const Vec3 &w) const { return w.z > 0 ? ior_ext : ior_int; }
+  /// @brief ior of the medium opposite to the one w points into
+  inline R1 iorOpposite(const Vec3 &w) const { return w.z > 0 ? ior_int : ior_ext; }
 
 public:
   bool delta = false;
   R1   ior_i;
   R1   ior_t;
 
-  DielectricBSDF(R1 _ior_i, R1 _ior_t, const R2 &_alpha, const Attenuation &_k)
-      : ggx(_alpha), k(_k), ior_i(_ior_i), ior_t(_ior_t) {}
+  DielectricBSDF(R1 _ior_ext, R1 _ior_int, bool exiting, const R2 &_alpha)
+      : ggx(_alpha), ior_ext(_ior_ext), ior_int(_ior_int), ior_i(exiting ? _ior_int : _ior_ext),
+        ior_t(exiting ? _ior_ext : _ior_int) {}
 
   Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const;
   R1          pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const;

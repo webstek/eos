@@ -14,7 +14,19 @@
 #include "core/materials.hpp"
 #include "core/media.hpp"
 
+#include <algorithm>
+#include <type_traits>
+#include <vector>
+
 namespace eos {
+
+namespace {
+/// @brief heap-allocated constant texture, attenuation by default
+template <typename T = Attenuation>
+static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
+  return std::make_unique<ConstTex<T>>(k);
+}
+} // namespace
 
 // *********************************************************************************************
 /// @brief volume scattering test scene
@@ -111,12 +123,15 @@ std::unique_ptr<Scene> cornellBox() {
 
   // materials
   const R3 white = 1.0;
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.73, 0.73, 0.73))); // white
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.65, 0.05, 0.05))); // red
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.12, 0.45, 0.15))); // green
-  scene->materials.emplace_back(std::make_unique<DeltaReflection>(white));           // mirror
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                // glass
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                // light
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.73, 0.73, 0.73)))); // white
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.65, 0.05, 0.05)))); // red
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.12, 0.45, 0.15))));              // green
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(constTex(white))); // mirror
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());           // glass
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // light
 
   // area light (bound to its plane instance below)
   scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(6), true));
@@ -223,11 +238,14 @@ std::unique_ptr<Scene> cornellFog() {
 
   // materials
   const R3 white = 1.0;
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.73, 0.73, 0.73))); // white
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.65, 0.05, 0.05))); // red
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.12, 0.45, 0.15))); // green
-  scene->materials.emplace_back(std::make_unique<DeltaReflection>(white));           // mirror
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                // glass
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.73, 0.73, 0.73)))); // white
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.65, 0.05, 0.05)))); // red
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.12, 0.45, 0.15))));         // green
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(constTex(white))); // mirror
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());      // glass
 
   // primitives
   scene->primitives.emplace_back(scene->geometry[1].get(), MediumBoundary(fog, fog),
@@ -324,11 +342,14 @@ std::unique_ptr<Scene> volumeCaustic() {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
 
   // materials
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.725, 0.71, 0.68))); // white
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.63, 0.065, 0.05))); // red
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.45, 0.091))); // green
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                 // glass
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.725, 0.71, 0.68)))); // white
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.63, 0.065, 0.05)))); // red
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.45, 0.091))));             // green
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());           // glass
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // light
 
   // lights: tiny bright area light near the ceiling
   // scene->lights.emplace_back(
@@ -407,11 +428,14 @@ std::unique_ptr<Scene> teapotCaustic() {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
 
   // materials
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.725, 0.71, 0.68))); // white
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.63, 0.065, 0.05))); // red
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.45, 0.091))); // green
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());                 // glass
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));                 // light
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.725, 0.71, 0.68)))); // white
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.63, 0.065, 0.05)))); // red
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.45, 0.091))));             // green
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());           // glass
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // light
 
   // lights: tiny bright area light near the ceiling
   scene->lights.emplace_back(std::make_unique<AreaLight>(R3(541127, 381972, 127324), true));
@@ -488,13 +512,16 @@ std::unique_ptr<Scene> sphereTrio() {
 
   // materials (blinn materials approximated: pure diffuse -> Lambertian, mirror ->
   // DeltaReflection, dielectric -> DeltaDielectric)
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
-  scene->materials.emplace_back(std::make_unique<DeltaReflection>(R3(0.9))); // reflective
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));        // light
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.7, 0.7)))); // wall
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.14, 0.14)))); // wallRed
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.7, 0.14))));                 // wallGreen
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(constTex(R3(0.9)))); // reflective
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());             // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.7)))); // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));   // light
 
   // spherical area light: radiance chosen so a Lambertian sphere of radius 1 has an intensity
   // of 500 (a uniformly-emitting sphere is seen from afar as a disk of radiance L_e, so its
@@ -586,14 +613,16 @@ std::unique_ptr<Scene> teapot() {
     std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("assets/teapot_solid_res96.obj")));
 
   // materials
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
   scene->materials.emplace_back(
-    std::make_unique<Dielectric>(0.1, 0.01, R3(0.9, 0.1, 0.1)));        // teapot
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());   // refractive
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7))); // smooth
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));   // light
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.7, 0.7)))); // wall
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.14, 0.14)))); // wallRed
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.7, 0.14))));                 // wallGreen
+  scene->materials.emplace_back(std::make_unique<Dielectric>(constTex<R2>(R2(0.001, 0.001)))); // teapot
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());             // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.7)))); // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));   // light
 
   // spherical area light (see sphereTrio)
   const R1 light_radius = 1;
@@ -682,13 +711,16 @@ std::unique_ptr<Scene> indirectLighting() {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
 
   // materials
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.7, 0.7)));   // wall
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7, 0.14, 0.14))); // wallRed
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.14, 0.7, 0.14))); // wallGreen
-  scene->materials.emplace_back(std::make_unique<DeltaReflection>(R3(0.9))); // reflective
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());        // refractive
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0.7)));      // smooth
-  scene->materials.emplace_back(std::make_unique<Lambertian>(R3(0)));        // light
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.7, 0.7)))); // wall
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.7, 0.14, 0.14)))); // wallRed
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.7, 0.14))));                 // wallGreen
+  scene->materials.emplace_back(std::make_unique<DeltaReflection>(constTex(R3(0.9)))); // reflective
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());             // refractive
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.7)))); // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));   // light
 
   // box dimensions: half-width (x), half-length (y), height (z)
   const R1 wx = 15;
@@ -761,6 +793,140 @@ std::unique_ptr<Scene> indirectLighting() {
   scene->instances.emplace_back( // square area light, flipped to face -z
     scene->primitives[7],
     translate(rotate(scale({light_w, light_w, 1}), {1, 0, 0}, PI), {0, 0, wz + light_h}));
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief grid of unit-diameter spheres sweeping material parameters, one base color per row
+/// @details rows (front to back):
+///   0. Lambertian, DeltaReflection, tinted DeltaDielectric (no sweepable parameters)
+///   1. DeltaDielectric ior sweep (1.1 -> 2.85), tinted by absorption
+///   2. Dielectric isotropic roughness sweep (alpha = t^2, t in [0,1]), ior 1.5
+///   3. Dielectric anisotropy sweep (alpha = 0.2 * (1 +- a), a in [0, 0.875]), ior 50
+std::unique_ptr<Scene> materialTest() {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // grid layout: spheres along x within a row, rows recede along +y, ground at z = 0
+  constexpr int N_SWEEP = 8;
+  constexpr int N_ROWS  = 4;
+  const R1      r       = 0.5;  // sphere radius (diameter 1)
+  const R1      dx      = 1.25; // sphere spacing within a row
+  const R1      dy      = 1.5;  // row spacing
+  const R1      depth   = (N_ROWS - 2) * dy;
+
+  // camera: steeply looking down on the grid, kept below the area light so it isn't occluded
+  const Pnt3 from         = {0, -2.5, 7.5};
+  const Pnt3 to           = {0, 0.5f * depth, 0.5};
+  const R1   film_w       = 0.036f;
+  const R1   aspect_ratio = 16.f / 9;
+  const R1   focal_length = 0.026f;
+  const R1   focus_dist   = (to - from).norm();
+  const R2   film_dim     = {film_w, film_w / aspect_ratio};
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  Geometry *plane  = scene->geometry[0].get();
+  Geometry *sphere = scene->geometry[1].get();
+
+  // media helpers (media are heap-allocated, so references stay valid as more are added)
+  auto addMedium = [&](std::unique_ptr<Medium> m) -> Medium & {
+    scene->media.push_back(std::move(m));
+    return *scene->media.back().get();
+  };
+  auto addMaterial = [&](std::unique_ptr<Material> m) -> Material * {
+    scene->materials.push_back(std::move(m));
+    return scene->materials.back().get();
+  };
+  // absorption giving a transmittance of c along a diameter
+  auto tint = [&](const R3 &c) {
+    return Attenuation(R3(-log(c.x), -log(c.y), -log(c.z)) / (2 * r));
+  };
+  Medium &vacuum = addMedium(std::make_unique<VacuumMedium>());
+
+  // per-row base colors
+  const R3 colors[N_ROWS] = {
+    {0.80, 0.25, 0.20}, // red
+    {0.90, 0.75, 0.30}, // amber
+    {0.30, 0.55, 0.85}, // blue
+    {0.85, 0.85, 0.85}, // silver
+  };
+
+  // sweep parameter in [0, 1]
+  auto sweep = [](int i) { return R1(i) / (N_SWEEP - 1); };
+  auto ior   = [&](int i) { return 1.1f + 1.75f * sweep(i); };
+
+  // area light: large one-sided rectangle facing -z
+  const R1 light_wx = 6;
+  const R1 light_wy = 4;
+  const R1 light_h  = 8;
+  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(4), false));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives (all added before instances since instances reference them)
+  struct Placement {
+    size_t prim;
+    int    row;
+    R1     x;
+  };
+  std::vector<Placement> spheres;
+  auto                   addSphere = [&](int row, R1 x, Material *mat, Medium &interior) {
+    scene->primitives.emplace_back(
+      sphere, MediumBoundary(interior, vacuum), Surface(mat, nullptr));
+    spheres.push_back({scene->primitives.size() - 1, row, x});
+  };
+  auto sweepX = [&](int i) { return (i - 0.5f * (N_SWEEP - 1)) * dx; };
+
+  scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
+    Surface(addMaterial(std::make_unique<Lambertian>(
+              std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 40))),
+      nullptr)); // ground, 1 unit checks over the 40x40 plane
+  scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
+    Surface(addMaterial(std::make_unique<Lambertian>(constTex(R3(0)))), light)); // area light
+
+  { // row 0: materials without sweepable parameters
+    const R3 &c = colors[0];
+    addSphere(0, sweepX(0), addMaterial(std::make_unique<Lambertian>(constTex(c))), vacuum);
+    addSphere(0, sweepX(1), addMaterial(std::make_unique<DeltaReflection>(constTex(c))), vacuum);
+    addSphere(0, sweepX(2), addMaterial(std::make_unique<DeltaDielectric>()),
+      addMedium(std::make_unique<NonScatteringMedium>(1.5, tint(c), 0)));
+  }
+
+  Material *delta_dielectric = addMaterial(std::make_unique<DeltaDielectric>());
+  for (int i = 0; i < N_SWEEP; ++i) { // row 1: DeltaDielectric ior sweep
+    addSphere(1, sweepX(i), delta_dielectric,
+      addMedium(std::make_unique<NonScatteringMedium>(ior(i), tint(colors[1]), 0)));
+  }
+
+  Medium &glass = addMedium(std::make_unique<NonScatteringMedium>(1.5, 0, 0));
+  for (int i = 0; i < N_SWEEP; ++i) { // row 2: Dielectric roughness sweep
+    const R1 alpha = std::max(sweep(i) * sweep(i), 0.001f);
+    addSphere(2, sweepX(i), addMaterial(std::make_unique<Dielectric>(constTex<R2>(R2(alpha, alpha)))), glass);
+  }
+
+  Medium &metal = addMedium(std::make_unique<NonScatteringMedium>(50, 0, 0));
+  for (int i = 0; i < N_SWEEP; ++i) { // row 3: Dielectric anisotropy sweep (high ior)
+    const R1 a = 0.875f * sweep(i);
+    addSphere(3, sweepX(i),
+      addMaterial(std::make_unique<Dielectric>(constTex<R2>(R2(0.2f * (1 + a), 0.2f * (1 - a))))), metal);
+  }
+
+  // instances
+  scene->instances.emplace_back( // ground
+    scene->primitives[0], scale({20, 20, 1}));
+  scene->instances.emplace_back( // area light, flipped to face -z
+    scene->primitives[1], translate(rotate(scale({light_wx, light_wy, 1}), {1, 0, 0}, PI),
+                            {0, 0.5f * depth, light_h}));
+  for (const Placement &s : spheres) {
+    scene->instances.emplace_back(
+      scene->primitives[s.prim], translate(scale({r}), {s.x, s.row * dy, r + 0.002f}));
+  }
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));

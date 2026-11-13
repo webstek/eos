@@ -93,7 +93,7 @@ struct TrowbridgeReitzGGX {
 
   /// @brief Visible normal distribution function VNDF
   constexpr R1 VNDF(const Vec3 &v, const Nrm3 n) const {
-    return G1(v, n) * abs(n % v) * D(n) / abs(v.z);
+    return G1(v, n) * max(0, n % v) * D(n) / abs(v.z);
   }
 
   /// @brief generates a normal with pdf VNDF(n|v)
@@ -102,7 +102,8 @@ struct TrowbridgeReitzGGX {
   /// https://jcgt.org/published/0007/04/01/
   inline Nrm3 sampleVNDF(const Vec3 &v, R1 U_r, R1 U_phi) const {
     // get hemisphere basis
-    const Vec3 Vh       = Vec3(alpha.x * v.x, alpha.y * v.y, v.z).normalized();
+    const R1   sign_v   = sign(v.z);
+    const Vec3 Vh       = sign_v * Vec3(alpha.x * v.x, alpha.y * v.y, v.z).normalized();
     const R1   Vh_xylen = sqr(Vh.x) + sqr(Vh.y);
     const Vec3 T1       = Vh_xylen > 0 ? Vec3(-Vh.y, Vh.x, 0).normalized() : Vec3(1, 0, 0);
     const Vec3 T2       = Vh ^ T1;
@@ -116,8 +117,7 @@ struct TrowbridgeReitzGGX {
 
     // reproject onto hemisphere and transform normal back to ellipsoid
     const Vec3 Nh = t1 * T1 + t2 * T2 + sqrt(max(0.f, 1.f - sqr(t1) - sqr(t2))) * Vh;
-    const Vec3 Ne =
-      sign(v.z) * Vec3(alpha.x * Nh.x, alpha.y * Nh.y, max(0.f, Nh.z)).normalized();
+    const Vec3 Ne = sign_v * Vec3(alpha.x * Nh.x, alpha.y * Nh.y, max(0.f, Nh.z)).normalized();
     return Ne;
   }
 };

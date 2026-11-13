@@ -37,4 +37,7 @@ std::unique_ptr<Scene> teapot();
 /// @brief sphereTrio lit indirectly through a glass ceiling window by an area light above it
 std::unique_ptr<Scene> indirectLighting();
 
+/// @brief grid of spheres over a ground plane sweeping material parameters, lit by an area light
+std::unique_ptr<Scene> materialTest();
+
 } // namespace eos
