@@ -51,11 +51,12 @@ Attenuation DielectricBSDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
   if (w_i.z == 0 || w_o.z == 0) { return 0; }
   const R1 eta_i = ior(w_i);
   const R1 eta_o = ior(w_o);
+  const R1 E     = K(dielectricEss(abs(w_o.z), ggx.isoAlpha(), iorOpposite(w_o) / eta_o));
 
   if (w_i.z * w_o.z > 0) {                     // reflection
     const Nrm3 h_r = (w_i + w_o).normalized(); // nonzero since w_i, w_o share a hemisphere
     const R1   F   = dielectricFr(abs(w_i % h_r), eta_i, iorOpposite(w_i));
-    return F * ggx.G2(w_o, w_i, h_r) * ggx.D(h_r) / (4 * abs(w_i.z * w_o.z));
+    return E * F * ggx.G2(w_o, w_i, h_r) * ggx.D(h_r) / (4 * abs(w_i.z * w_o.z));
   }
 
   // transmission
@@ -70,7 +71,7 @@ Attenuation DielectricBSDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
   const R1 J = // |w_i.h||w_o.h| eta_o^2 / (|w_i.z w_o.z| (eta_i w_i.h + eta_o w_o.h)^2)
     abs(i_dot_h * o_dot_h) * sqr(eta_o) /
     (abs(w_i.z * w_o.z) * sqr(eta_i * i_dot_h + eta_o * o_dot_h));
-  return (1 - F) * ggx.G2(w_o, w_i, h_t) * ggx.D(h_t) * J;
+  return E * (1 - F) * ggx.G2(w_o, w_i, h_t) * ggx.D(h_t) * J;
 }
 
 R1 DielectricBSDF::pdfDir(
@@ -113,7 +114,7 @@ Option<BxDFSample> DielectricBSDF::sampleDir(
   if (w_dot_h <= 0) { return {}; }
   const R1 pdf_h = ggx.VNDF(w, h);
   const R1 E     = // energy normalization factor
-    K(dielectricEss(abs(w_dot_h), ggx.isoAlpha(), eta_w / eta_t));
+    K(dielectricEss(abs(w.z), ggx.isoAlpha(), eta_t / eta_w));
 
   // choose lobe
   const R1 F     = dielectricFr(w_dot_h, eta_w, eta_t);
@@ -157,7 +158,7 @@ Attenuation ConductorBRDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
   const R1 cos_io = w_i.z * w_o.z;
   if (cos_io <= 0) { return 0; }
   const Nrm3 w_m = (w_i + w_o).normalized();
-  return K(conductorEss(abs(w_o % w_m), ggx.isoAlpha()), F0) *
+  return K(conductorEss(abs(w_o.z), ggx.isoAlpha()), F0) *
          conductorFr(abs(w_i % w_m), eta, k) * ggx.G2(w_o, w_i, w_m) * ggx.D(w_m) /
          (4 * cos_io);
 }
@@ -182,7 +183,7 @@ Option<BxDFSample> ConductorBRDF::sampleDir(
   const R1          G2    = ggx.G2(w_samp, w, w_m);
   const Attenuation F     = conductorFr(abs(w_dot_m), eta, k);
   const Attenuation E     = // energy normalization factor
-    K(conductorEss(abs(w_dot_m), ggx.isoAlpha()), F0);
+    K(conductorEss(abs(w.z), ggx.isoAlpha()), F0);
   const Attenuation f      = E * F * G2 * ggx.D(w_m) / (4 * w.z * w_samp.z);
   const Attenuation weight = E * F * G2 / ggx.G1(w, w_m);
   return {pdf, w_samp, f, weight, false};

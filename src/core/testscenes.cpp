@@ -815,6 +815,8 @@ std::unique_ptr<Scene> indirectLighting() {
 std::unique_ptr<Scene> materialTest() {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
+  bool furnace = false;
+
   // grid layout: spheres along x within a row, rows recede along +y, ground at z = 0
   constexpr int N_SWEEP = 8;
   constexpr int N_ROWS  = 6;
@@ -849,14 +851,15 @@ std::unique_ptr<Scene> materialTest() {
     scene->materials.push_back(std::move(m));
     return scene->materials.back().get();
   };
-  // absorption giving a transmittance of c along a diameter
+  // absorption giving a transmittance of c along a diameter (none in the furnace)
   auto tint = [&](const R3 &c) {
+    if (furnace) { return Attenuation(R3(0)); }
     return Attenuation(R3(-log(c.x), -log(c.y), -log(c.z)) / (2 * r));
   };
   Medium &vacuum = addMedium(std::make_unique<VacuumMedium>());
 
-  // per-row base colors
-  const R3 colors[N_ROWS] = {
+  // per-row base colors (all white in the furnace so no energy is absorbed or tinted away)
+  const R3 base_colors[N_ROWS] = {
     {0.80, 0.25, 0.20}, // red
     {0.30, 0.55, 0.85}, // blue
     {0.30, 0.55, 0.85}, // blue
@@ -864,17 +867,25 @@ std::unique_ptr<Scene> materialTest() {
     {0.60, 0.70, 0.90}, // #99B3E6
     {1.00, 0.78, 0.34}, // gold
   };
-  const R3 edge_tint = {0.0, 1.0, 0.502}; // #00FF80
+  R3 colors[N_ROWS];
+  for (int i = 0; i < N_ROWS; ++i) { colors[i] = furnace ? R3(1) : base_colors[i]; }
+  const R3 edge_tint = furnace ? R3(1) : R3(0.0, 1.0, 0.502); // #00FF80
 
   // sweep parameter in [0, 1]
   auto sweep = [](int i) { return R1(i) / (N_SWEEP - 1); };
   auto ior   = [&](int i) { return 1.2f + 1.75f * sweep(i); };
 
-  // area light: large one-sided rectangle facing -z
-  const R1 light_wx = 6;
-  const R1 light_wy = 4;
-  const R1 light_h  = 10;
-  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(8), false));
+  // light: normally a large one-sided rectangle facing -z. In the furnace it is instead a huge
+  // two-sided sphere emitting radiance 1 inward, so every ray that escapes sees radiance 1.
+  const R1 light_wx       = 6;
+  const R1 light_wy       = 4;
+  const R1 light_h        = 10;
+  const R1 furnace_radius = 100;
+  if (furnace) {
+    scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(1), true));
+  } else {
+    scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(8), false));
+  }
   AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
 
   // primitives (all added before instances since instances reference them)
@@ -891,12 +902,20 @@ std::unique_ptr<Scene> materialTest() {
   };
   auto sweepX = [&](int i) { return (i - 0.5f * (N_SWEEP - 1)) * dx; };
 
-  scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
-    Surface(addMaterial(std::make_unique<Lambertian>(
-              std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 40))),
-      nullptr)); // ground, 1 unit checks over the 40x40 plane
-  scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
-    Surface(addMaterial(std::make_unique<Lambertian>(constTex(R3(0)))), light)); // area light
+  size_t ground_prim = 0;
+  size_t light_prim  = 0;
+  if (!furnace) { // ground only exists outside the furnace (it would reflect/absorb energy)
+    scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
+      Surface(addMaterial(std::make_unique<Lambertian>(
+                std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 40))),
+        nullptr)); // ground, 1 unit checks over the 40x40 plane
+    ground_prim = scene->primitives.size() - 1;
+  }
+  // emitter: rectangle normally, enclosing sphere in the furnace; black Lambertian base so it
+  // only emits and never reflects
+  scene->primitives.emplace_back(furnace ? sphere : plane, MediumBoundary(vacuum, vacuum),
+    Surface(addMaterial(std::make_unique<Lambertian>(constTex(R3(0)))), light));
+  light_prim = scene->primitives.size() - 1;
 
   { // row 0: materials without sweepable parameters
     const R3 &c = colors[0];
@@ -945,11 +964,17 @@ std::unique_ptr<Scene> materialTest() {
   }
 
   // instances
-  scene->instances.emplace_back( // ground
-    scene->primitives[0], scale({20, 20, 1}));
-  scene->instances.emplace_back( // area light, flipped to face -z
-    scene->primitives[1], translate(rotate(scale({light_wx, light_wy, 1}), {1, 0, 0}, PI),
-                            {0, 0.5f * depth, light_h}));
+  if (!furnace) {
+    scene->instances.emplace_back( // ground
+      scene->primitives[ground_prim], scale({20, 20, 1}));
+    scene->instances.emplace_back( // area light, flipped to face -z
+      scene->primitives[light_prim],
+      translate(
+        rotate(scale({light_wx, light_wy, 1}), {1, 0, 0}, PI), {0, 0.5f * depth, light_h}));
+  } else {
+    scene->instances.emplace_back( // enclosing emitter, centered on the grid
+      scene->primitives[light_prim], translate(scale({furnace_radius}), {0, 0.5f * depth, 0}));
+  }
   for (const Placement &s : spheres) {
     scene->instances.emplace_back(
       scene->primitives[s.prim], translate(scale({r}), {s.x, s.row * dy, r + 0.002f}));

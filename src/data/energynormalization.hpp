@@ -20,14 +20,14 @@ namespace energynormalization {
 // *********************************************************************************************
 /// @section table configuration
 
-constexpr u32 MU_RES    = 32; ///< cos(theta_o) axis resolution, linear in mu
-constexpr u32 ALPHA_RES = 32; ///< roughness axis resolution, linear in alpha
-constexpr u32 STRATA    = 64; ///< jittered strata per axis, STRATA^2 samples per cell
-constexpr R1  MIN_ALPHA = 1e-3f;
+constexpr u32 MU_RES    = 32;  ///< cos(theta_o) axis resolution, linear in mu
+constexpr u32 ALPHA_RES = 32;  ///< roughness axis resolution, linear in alpha
+constexpr u32 STRATA    = 128; ///< jittered strata per axis, STRATA^2 samples per cell
+constexpr R1  MIN_ALPHA = 1e-4f;
 
-constexpr R1  ETA_MAX           = 3;  ///< dielectric table maximum ior ratio
-constexpr u32 ETA_RES           = 32; ///< eta axis resolution
-constexpr u32 DIELECTRIC_STRATA = 32; ///< dielectric cell strata
+constexpr R1  ETA_MAX           = 3;   ///< dielectric table maximum ior ratio
+constexpr u32 ETA_RES           = 32;  ///< eta axis resolution
+constexpr u32 DIELECTRIC_STRATA = 128; ///< dielectric cell strata
 constexpr R1  S_MAX             = (ETA_MAX - 1) / (ETA_MAX + 1); // parametric mapping max
 
 // *********************************************************************************************

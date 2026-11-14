@@ -60,12 +60,12 @@ struct Sphere : public Shape {
   Sphere() { closed = true; }
 
   inline R1 invSA(const Transform &T) const override {
-    constexpr R1 p   = 1.6075;
-    constexpr R1 pp4 = p * p / 4;
-    const R1     a   = T.x.normSquared();
-    const R1     b   = T.y.normSquared();
-    const R1     c   = T.z.normSquared();
-    return INV_4PI * pow((pow(a * b, pp4) + pow(a * c, pp4) + pow(b * c, pp4)) / 3, -1 / p);
+    constexpr R1 p  = 1.6075;
+    constexpr R1 hp = p / 2; // a, b, c are squared semi-axes
+    const R1     a  = T.x.normSquared();
+    const R1     b  = T.y.normSquared();
+    const R1     c  = T.z.normSquared();
+    return INV_4PI * pow((pow(a * b, hp) + pow(a * c, hp) + pow(b * c, hp)) / 3, -1 / p);
   }
 
   inline Bounds bounds() const override { return {{-1, -1, -1}, {1, 1, 1}}; }
@@ -77,7 +77,7 @@ struct Sphere : public Shape {
   inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
     const Pnt3 x    = sampleUnitSphereUniform(U);
     const R1   cosu = x % (p - x).normalized();
-    if (cosu <= 0) { return {}; }
+    if (cosu <= 0 && p % p > 1) { return {}; } // backface-occlusion outside of shape
     return {INV_4PI, cosu, x, x};
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override {
@@ -158,10 +158,11 @@ struct Cube : public Shape {
   Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
 
   inline Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override {
-    const Pnt3 x    = Cube::p(U);
-    const Nrm3 n    = normal(x);
-    const R1   cosu = n % (p - x).normalized();
-    if (cosu <= 0) { return {}; }
+    const Pnt3 x      = Cube::p(U);
+    const Nrm3 n      = normal(x);
+    const R1   cosu   = n % (p - x).normalized();
+    const bool inside = abs(p.x) < 1 && abs(p.y) < 1 && abs(p.z) < 1;
+    if (cosu <= 0 && !inside) { return {}; } // backface culling outside of cube
     return {1.f / 24, cosu, x, n};
   }
   inline R1 pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override { return 1.f / 24; }
