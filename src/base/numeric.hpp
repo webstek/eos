@@ -102,6 +102,9 @@ template <typename T> struct Vector2 {
   /// @section accessor operator
   constexpr T operator[](u8 i) const { return i == 1 ? y : x; }
   T          &operator[](u8 i) { return i == 1 ? y : x; }
+
+  inline Vector2 sqrt() const { return {eos::sqrt(x), eos::sqrt(y)}; }
+  inline Vector2 sqr() const { return {eos::sqr(x), eos::sqr(y)}; }
 };
 using N2 = Vector2<u32>;
 using Z2 = Vector2<i32>;
@@ -189,6 +192,7 @@ template <typename T> struct Vector3 {
   }
   inline u8      maxComp() const { return (x >= y && x >= z) ? 0 : (y >= z) ? 1 : 2; }
   inline Vector3 sqrt() const { return {std::sqrt(x), std::sqrt(y), std::sqrt(z)}; }
+  inline Vector3 sqr() const { return {eos::sqr(x), eos::sqr(y), eos::sqr(z)}; }
 };
 /// @section Vector3 free functions
 template <typename T> constexpr Vector3<T> max(const Vector3<T> &u, const Vector3<T> &v) {

@@ -80,8 +80,7 @@ class DeltaBRDF {
 
 public:
   bool delta = true;
-  R1   ior_i;
-  R1   ior_t;
+  R1   ior_i, ior_t; // only to satisfy interface
 
   DeltaBRDF(const Attenuation &k) : k_s(k) {}
 
@@ -132,7 +131,7 @@ public:
   R1   ior_i;
   R1   ior_t;
 
-  DielectricBSDF(R1 _ior_ext, R1 _ior_int, bool exiting, const R2 &_alpha)
+  DielectricBSDF(const R2 &_alpha, R1 _ior_ext, R1 _ior_int, bool exiting)
       : ggx(_alpha), ior_ext(_ior_ext), ior_int(_ior_int), ior_i(exiting ? _ior_int : _ior_ext),
         ior_t(exiting ? _ior_ext : _ior_int) {}
 
@@ -143,13 +142,54 @@ public:
 };
 static_assert(BxDFInterface<DielectricBSDF>, "interface not met");
 
+/// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet conductor
+class ConductorBRDF {
+  TrowbridgeReitzGGX ggx;
+  Attenuation        eta; /// real ior
+  Attenuation        k;   /// imaginary ior
+
+  /// @subsection artist friendly metallic fresnel conversion
+  /// @details https://jcgt.org/published/0003/04/03/paper.pdf
+
+  // r = 1 makes the mapping singular (n, k -> inf/NaN), so keep r strictly below 1
+  static inline Attenuation clampR(Attenuation r) {
+    for (int c = 0; c < 3; ++c) { r[c] = clamp(R1(0), r[c], R1(0.9999)); }
+    return r;
+  }
+  static inline Attenuation nFromParams(const Attenuation &r, const Attenuation &g) {
+    return g * (1 - r) / (1 + r) + (1 - g) * (1 + r.sqrt()) / (1 - r.sqrt());
+  }
+  static inline Attenuation kFromParams(const Attenuation &r, const Attenuation &n) {
+    return max(R3(0), ((r * (n + 1).sqr() - (n - 1).sqr()) / (1 - r)).val.rgb).sqrt();
+  }
+
+public:
+  bool delta = false;
+  R1   ior_i, ior_t; // only to satisfy interface
+
+  ConductorBRDF(const R2 &alpha, const Attenuation &_k_r, const Attenuation &_tint, R1 _ior_i)
+      : ggx(alpha) {
+    const Attenuation r = clampR(_k_r);
+    const Attenuation n = nFromParams(r, _tint);
+    eta                 = n / _ior_i;
+    k                   = kFromParams(r, n) / _ior_i;
+  }
+
+  Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const;
+  R1          pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const;
+  Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
+};
+static_assert(BxDFInterface<ConductorBRDF>, "interface not met");
+
 // *********************************************************************************************
 /// @section BxDF interface implementation
 
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
 /// @brief variant including all implemented BxDFs
-using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF>;
+using BxDF =
+  BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF, ConductorBRDF>;
 namespace bxdf {
 
 /// @brief bxdf delta distribution query

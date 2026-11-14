@@ -9,6 +9,7 @@
 
 #include "base/numeric.hpp"
 #include "base/spatial.hpp"
+#include "base/transport.hpp"
 #include "base/utils.hpp"
 
 namespace eos {
@@ -48,6 +49,9 @@ inline Option<Vec3> refract(const Vec3 u_i, const Nrm3 &n, R1 ior_i, R1 ior_t) {
   return u_t.normalized();
 }
 
+// *********************************************************************************************
+/// @section Fresnel equations
+
 /// @brief dielectric fresnel equations
 /// @returns unpolarized dielectric (real ior) reflectance coefficient
 /// @details
@@ -66,6 +70,39 @@ inline R1 dielectricFr(R1 cosu_i, R1 ior_i, R1 ior_t) {
   R1 r_p    = (cosu_i - eta * cosu_t) / (cosu_i + eta * cosu_t);
   return (sqr(r_s) + sqr(r_p)) * 0.5;
 }
+
+namespace {
+
+/// @brief approximate perpendicular polarization conductor reflectance
+/// @details
+/// approximation from Pharr and Humphreys 2010 PBR book
+constexpr R1 rPerp(R1 cosu, R1 eta, R1 k) {
+  const R1 C = sqr(eta) + sqr(k) + sqr(cosu);
+  return (C - 2 * eta * cosu) / (C + 2 * eta * cosu);
+}
+
+/// @brief approximate parallel polarization conductor reflectance
+/// @details
+/// approximation from Pharr and Humphreys 2010 PBR book
+constexpr R1 rPara(R1 cosu, R1 eta, R1 k) {
+  const R1 C = (sqr(eta) + sqr(k)) * sqr(cosu) + 1;
+  return (C - 2 * eta * cosu) / (C + 2 * eta * cosu);
+}
+
+} // namespace
+
+/// @brief conductor fresnel equations
+constexpr R1 conductorFr(R1 cosu, R1 eta, R1 k) {
+  return (rPerp(cosu, eta, k) + rPara(cosu, eta, k)) / 2;
+}
+
+inline Attenuation conductorFr(R1 cosu, const Attenuation &eta, const Attenuation &k) {
+  return R3(conductorFr(cosu, eta[0], k[0]), conductorFr(cosu, eta[1], k[1]),
+    conductorFr(cosu, eta[2], k[2]));
+}
+
+// *********************************************************************************************
+/// @section microfacet models
 
 /// @brief Trowbridge-Reitz/GGX microfacet functions
 struct TrowbridgeReitzGGX {

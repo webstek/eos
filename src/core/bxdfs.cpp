@@ -65,8 +65,9 @@ Attenuation DielectricBSDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
   if (h_t.z < 0) { h_t *= -1; }
   const R1 i_dot_h = w_i % h_t;
   const R1 o_dot_h = w_o % h_t;
-  const R1 F       = dielectricFr(abs(o_dot_h), eta_o, eta_i);
-  const R1 J       = // |w_i.h||w_o.h| eta_o^2 / (|w_i.z w_o.z| (eta_i w_i.h + eta_o w_o.h)^2)
+  if (i_dot_h * w_i.z <= 0 || o_dot_h * w_o.z <= 0) { return 0; } // back-facing microfacet
+  const R1 F = dielectricFr(abs(o_dot_h), eta_o, eta_i);
+  const R1 J = // |w_i.h||w_o.h| eta_o^2 / (|w_i.z w_o.z| (eta_i w_i.h + eta_o w_o.h)^2)
     abs(i_dot_h * o_dot_h) * sqr(eta_o) /
     (abs(w_i.z * w_o.z) * sqr(eta_i * i_dot_h + eta_o * o_dot_h));
   return (1 - F) * ggx.G2(w_o, w_i, h_t) * ggx.D(h_t) * J;
@@ -145,6 +146,41 @@ Option<BxDFSample> DielectricBSDF::sampleDir(
     const Attenuation weight = G2 / ggx.G1(w, h) * eta2;
     return {pdf, w_samp.val, f, weight, true};
   }
+}
+
+// *********************************************************************************************
+/// @section ConductorBRDF implementation
+
+Attenuation ConductorBRDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
+  const R1 cos_io = w_i.z * w_o.z;
+  if (cos_io <= 0) { return 0; }
+  const Nrm3 w_m = (w_i + w_o).normalized();
+  return conductorFr(abs(w_i % w_m), eta, k) * ggx.G2(w_o, w_i, w_m) * ggx.D(w_m) /
+         (4 * cos_io);
+}
+
+R1 ConductorBRDF::pdfDir(
+  const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
+  const R1 cos_sc = w_samp.z * w_cond.z;
+  if (cos_sc <= 0) { return 0; }
+  const Nrm3 w_m = (w_samp + w_cond).normalized();
+  const R1   J   = 0.25f / abs(w_cond % w_m);
+  return ggx.VNDF(w_cond, w_m) * J;
+}
+
+Option<BxDFSample> ConductorBRDF::sampleDir(
+  const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
+  const Nrm3 w_m     = ggx.sampleVNDF(w, U_dir.x, U_dir.y);
+  const Vec3 w_samp  = reflect(w, w_m);
+  const R1   w_dot_m = w % w_m;
+  if (w_samp.z * w.z <= 0 || w_dot_m <= 0) { return {}; }
+  const R1          pdf_h  = ggx.VNDF(w, w_m);
+  const R1          pdf    = pdf_h / (4 * abs(w_dot_m));
+  const R1          G2     = ggx.G2(w_samp, w, w_m);
+  const Attenuation F      = conductorFr(abs(w_dot_m), eta, k);
+  const Attenuation f      = F * G2 * ggx.D(w_m) / (4 * w.z * w_samp.z);
+  const Attenuation weight = F * G2 / ggx.G1(w, w_m);
+  return {pdf, w_samp, f, weight, false};
 }
 
 } // namespace eos

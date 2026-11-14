@@ -32,6 +32,7 @@ struct Radiance {
   inline Radiance        operator/(R1 d) const { return val.rgb / d; }
   inline Radiance        operator*(R1 s) const { return val.rgb * s; }
   friend Radiance        operator-(R1 s, const Radiance &L) { return R3(s) - L.val.rgb; }
+  friend Radiance        operator+(R1 s, const Radiance &L) { return R3(s) + L.val.rgb; }
   inline Radiance        operator+(const Radiance &L) const { return val.rgb + L.val.rgb; }
   inline Radiance        operator-(const Radiance &L) const { return val.rgb - L.val.rgb; }
   inline Radiance        operator*(const Radiance &L) const { return val.rgb * L.val.rgb; }
@@ -40,6 +41,7 @@ struct Radiance {
   constexpr void         operator+=(const Radiance &L) { val.rgb += L.val.rgb; }
   constexpr void         operator*=(const Radiance &L) { val.rgb *= L.val.rgb; }
   constexpr R1           operator[](const u8 i) const { return val.rgb[i]; }
+  constexpr R1          &operator[](const u8 i) { return val.rgb[i]; }
 
   /// @section inline functions
   inline R1       sum() const { return val.rgb.x + val.rgb.y + val.rgb.z; }
@@ -48,6 +50,7 @@ struct Radiance {
   inline bool     nonzero() const { return val.rgb.nonzero(); }
   inline R1       component(u8 i) const { return val.rgb[i]; }
   inline Radiance sqrt() const { return val.rgb.sqrt(); }
+  inline Radiance sqr() const { return val.rgb.sqr(); }
 };
 using Attenuation = Radiance; ///< values must between 0 and 1
 

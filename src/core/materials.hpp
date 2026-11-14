@@ -81,11 +81,26 @@ public:
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
     return DielectricBSDF(
-      media.exterior->ior, media.interior->ior, geom.exiting, alpha->eval(geom.uv));
+      alpha->eval(geom.uv), media.exterior->ior, media.interior->ior, geom.exiting);
   }
 };
 
 /// @brief Smith shadowing-masking Trobridge-Reitz/GGX NDF microfacet conductor material
-/// TODO: conductor material
+class Conductor : public Material {
+  std::unique_ptr<Tex2D<R2>>          alpha; // tangent/bitangent roughness
+  std::unique_ptr<Tex2D<Attenuation>> k_r;   // base color
+  std::unique_ptr<Tex2D<Attenuation>> tint;  // edge-tint
+
+public:
+  Conductor(std::unique_ptr<Tex2D<R2>> _alpha, std::unique_ptr<Tex2D<Attenuation>> _k_r,
+    std::unique_ptr<Tex2D<Attenuation>> _tint)
+      : alpha(std::move(_alpha)), k_r(std::move(_k_r)), tint(std::move(_tint)) {}
+
+  inline BxDF bxdf(
+    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    return ConductorBRDF(
+      alpha->eval(geom.uv), k_r->eval(geom.uv), tint->eval(geom.uv), media.exterior->ior);
+  }
+};
 
 } // namespace eos
