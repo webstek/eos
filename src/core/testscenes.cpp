@@ -915,7 +915,7 @@ std::unique_ptr<Scene> materialTest() {
 
   Medium &glass = addMedium(std::make_unique<NonScatteringMedium>(1.5, 0, 0));
   for (int i = 0; i < N_SWEEP; ++i) { // row 2: Dielectric roughness sweep
-    const R1 alpha = std::max(sweep(i) * sweep(i), 0.001f);
+    const R1 alpha = std::max(0.7f * sweep(i) * sweep(i), 0.001f);
     addSphere(2, sweepX(i),
       addMaterial(std::make_unique<Dielectric>(constTex<R2>(R2(alpha, alpha)))), glass);
   }

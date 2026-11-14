@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.20
-/// @date 2026-11-07
+/// @version 0.21
+/// @date 2026-11-13
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
@@ -17,6 +17,7 @@ namespace eos {
 void Eos::run() {
   // init tables
   (void)energynormalization::conductorTable();
+  (void)energynormalization::dielectricTable();
 
   // load scene
   std::unique_ptr<Scene> scene;

@@ -127,6 +127,9 @@ class DielectricBSDF {
   /// @brief ior of the medium opposite to the one w points into
   inline R1 iorOpposite(const Vec3 &w) const { return w.z > 0 ? ior_int : ior_ext; }
 
+  /// @brief energy normalization factor
+  static inline R1 K(R1 E_ss) { return 1 / E_ss; }
+
 public:
   bool delta = false;
   R1   ior_i;
@@ -164,6 +167,10 @@ class ConductorBRDF {
   static inline Attenuation kFromParams(const Attenuation &r, const Attenuation &n) {
     return max(R3(0), ((r * (n + 1).sqr() - (n - 1).sqr()) / (1 - r)).val.rgb).sqrt();
   }
+  /// @brief energy normalization coefficient
+  static inline Attenuation K(R1 E_ss, const Attenuation &F_ms) {
+    return 1 + F_ms * (1 - E_ss) / E_ss;
+  }
 
 public:
   bool delta = false;
@@ -174,11 +181,6 @@ public:
     const Attenuation n = nFromParams(F0, _tint);
     eta                 = n / _ior_i;
     k                   = kFromParams(F0, n) / _ior_i;
-  }
-
-  /// @brief energy normalization coefficient
-  static inline Attenuation K(R1 E_ss, const Attenuation &F_ms) {
-    return 1 + F_ms * (1 - E_ss) / E_ss;
   }
 
   /// @section BxDF interface functions

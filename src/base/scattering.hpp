@@ -108,6 +108,9 @@ inline Attenuation conductorFr(R1 cosu, const Attenuation &eta, const Attenuatio
 struct TrowbridgeReitzGGX {
   R2 alpha;
 
+  /// @brief effective isotropic alpha
+  constexpr R1 isoAlpha() const { return sqrt(alpha.x * alpha.y); }
+
   /// @brief normal distribution function
   constexpr R1 D(const Nrm3 &n) const {
     return INV_PI /
