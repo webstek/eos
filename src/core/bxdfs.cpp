@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.cpp
-/// @version 0.5
-/// @date 2026-11-12
+/// @version 0.6
+/// @date 2026-11-13
 /// @author Kyle Webster
 /// @brief implementations of complicated BxDF functions
 // *****************************************************
@@ -155,7 +155,8 @@ Attenuation ConductorBRDF::f(const Vec3 &w_i, const Vec3 &w_o) const {
   const R1 cos_io = w_i.z * w_o.z;
   if (cos_io <= 0) { return 0; }
   const Nrm3 w_m = (w_i + w_o).normalized();
-  return conductorFr(abs(w_i % w_m), eta, k) * ggx.G2(w_o, w_i, w_m) * ggx.D(w_m) /
+  return K(conductorEss(abs(w_o % w_m), sqrt(ggx.alpha.x * ggx.alpha.y)), F0) *
+         conductorFr(abs(w_i % w_m), eta, k) * ggx.G2(w_o, w_i, w_m) * ggx.D(w_m) /
          (4 * cos_io);
 }
 
@@ -178,8 +179,10 @@ Option<BxDFSample> ConductorBRDF::sampleDir(
   const R1          pdf    = pdf_h / (4 * abs(w_dot_m));
   const R1          G2     = ggx.G2(w_samp, w, w_m);
   const Attenuation F      = conductorFr(abs(w_dot_m), eta, k);
-  const Attenuation f      = F * G2 * ggx.D(w_m) / (4 * w.z * w_samp.z);
-  const Attenuation weight = F * G2 / ggx.G1(w, w_m);
+  const Attenuation E_norm = // energy normalization factor
+    K(conductorEss(abs(w_samp % w_m), sqrt(ggx.alpha.x * ggx.alpha.y)), F0);
+  const Attenuation f      = E_norm * F * G2 * ggx.D(w_m) / (4 * w.z * w_samp.z);
+  const Attenuation weight = E_norm * F * G2 / ggx.G1(w, w_m);
   return {pdf, w_samp, f, weight, false};
 }
 

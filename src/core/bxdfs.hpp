@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.10
-/// @date 2026-09-18
+/// @version 0.11
+/// @date 2026-11-13
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -13,6 +13,7 @@
 #include "base/spatial.hpp"
 #include "base/transport.hpp"
 #include "base/utils.hpp"
+#include "data/energynormalization.hpp"
 
 #include <concepts>
 #include <variant>
@@ -145,6 +146,7 @@ static_assert(BxDFInterface<DielectricBSDF>, "interface not met");
 /// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet conductor
 class ConductorBRDF {
   TrowbridgeReitzGGX ggx;
+  Attenuation        F0;  /// reflectance at normal incidence
   Attenuation        eta; /// real ior
   Attenuation        k;   /// imaginary ior
 
@@ -168,13 +170,18 @@ public:
   R1   ior_i, ior_t; // only to satisfy interface
 
   ConductorBRDF(const R2 &alpha, const Attenuation &_k_r, const Attenuation &_tint, R1 _ior_i)
-      : ggx(alpha) {
-    const Attenuation r = clampR(_k_r);
-    const Attenuation n = nFromParams(r, _tint);
+      : ggx(alpha), F0(clampR(_k_r)) {
+    const Attenuation n = nFromParams(F0, _tint);
     eta                 = n / _ior_i;
-    k                   = kFromParams(r, n) / _ior_i;
+    k                   = kFromParams(F0, n) / _ior_i;
   }
 
+  /// @brief energy normalization coefficient
+  static inline Attenuation K(R1 E_ss, const Attenuation &F_ms) {
+    return 1 + F_ms * (1 - E_ss) / E_ss;
+  }
+
+  /// @section BxDF interface functions
   Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const;
   R1          pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const;
   Option<BxDFSample> sampleDir(

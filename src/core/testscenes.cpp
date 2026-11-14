@@ -921,7 +921,7 @@ std::unique_ptr<Scene> materialTest() {
   }
 
   for (int i = 0; i < N_SWEEP; ++i) { // row 3: Conductor anisotropy sweep
-    const R1 a = 0.875f * sweep(i);
+    const R1 a = 0.875f * (sweep(i) - 0.5);
     addSphere(3, sweepX(i),
       addMaterial(std::make_unique<Conductor>(constTex<R2>(R2(0.1f * (1 + a), 0.1f * (1 - a))),
         constTex(colors[3]), constTex(colors[3]))),

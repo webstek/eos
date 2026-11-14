@@ -38,7 +38,7 @@ template <typename T> struct Buffer2 {
   constexpr T       *operator[](u32 row) { return &data[row * w]; }
   constexpr const T *operator[](u32 row) const { return &data[row * w]; }
   constexpr T       &at(u64 i) { return data[i]; }
-  constexpr const T &at(u64 i) const { return *(data + i); }
+  constexpr const T &at(u64 i) const { return data[i]; }
   constexpr const T &at(u32 i, u32 j) const { return data[static_cast<u64>(j) * w + i]; }
 };
 
@@ -48,10 +48,13 @@ template <typename T> struct Buffer3 {
 
   Buffer3(u16 _w, u16 _h, u16 _d) : w(_w), h(_h), d(_d) { data.resize(n()); }
 
-  constexpr u64      n() const { return static_cast<u64>(w) * h * d; }
-  constexpr const T &at(u16 i, u16 j, u16 k) const {
-    return data[(static_cast<u64>(k) * h + j) * w + i];
+  constexpr u64 n() const { return static_cast<u64>(w) * h * d; }
+  constexpr u64 idx(u16 i, u16 j, u16 k) const {
+    return (static_cast<u64>(k) * h + j) * w + i; // i fastest, then j, then k
   }
+
+  constexpr T       &at(u16 i, u16 j, u16 k) { return data[idx(i, j, k)]; }
+  constexpr const T &at(u16 i, u16 j, u16 k) const { return data[idx(i, j, k)]; }
 };
 
 } // namespace eos

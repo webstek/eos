@@ -8,12 +8,16 @@
 
 #include "core/eos.hpp"
 #include "core/testscenes.hpp"
+#include "data/energynormalization.hpp"
 
 #include <filesystem>
 
 namespace eos {
 
 void Eos::run() {
+  // init tables
+  (void)energynormalization::conductorTable();
+
   // load scene
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
