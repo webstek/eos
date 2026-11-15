@@ -204,7 +204,7 @@ class HeterogeneousMedium : public Medium {
 public:
   HeterogeneousMedium(R1 _ior, std::unique_ptr<Tex3D<Attenuation>> _sigma_a,
     std::unique_ptr<Tex3D<Attenuation>> _sigma_s, PhaseFunction _pf,
-    const N3 &maj_grid_res = N3(2), R1 maj_grid_scale = 1.1, u32 maj_grid_steps = 16)
+    const N3 &maj_grid_res = N3(4), R1 maj_grid_scale = 1.1, u32 maj_grid_steps = 16)
       : sigma_a(std::move(_sigma_a)), sigma_s(std::move(_sigma_s)), pf(_pf) {
     ior      = _ior;
     scatters = true;

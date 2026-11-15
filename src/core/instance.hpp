@@ -30,7 +30,7 @@ public:
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
-    return {transform.forward(intr->geom), intr->media, intr->surf};
+    return {transform.forward(intr->geom), intr->media, intr->surf, &transform};
   }
   inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);

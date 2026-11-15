@@ -966,10 +966,11 @@ bool BPTIntegrator::randomWalk(
       bool        scattered = false;
       R1          t         = 0;
       const R1    t_max     = intr->geom.t;
+      const Ray   r_local   = intr->trans->inverse(r);
       NumSampler  maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
       maj_sampler.setSampleIdx(0);
       while (true) { // delta tracking loop
-        const MajorantSampleCtx ctx        = {r, t, t_max};
+        const MajorantSampleCtx ctx        = {r_local, t, t_max};
         const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
         Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
         if (maj_sample.exited) { // exited medium

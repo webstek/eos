@@ -827,11 +827,11 @@ std::unique_ptr<Scene> materialTest() {
   const R1      depth   = (N_ROWS - 2) * dy;
 
   // camera: steeply looking down on the grid, kept below the area light so it isn't occluded
-  const Pnt3 from         = {0, -2.5, 10};
+  const Pnt3 from         = {6.5, -6.5, 8};
   const Pnt3 to           = {0, 0.5f * depth, 0.5};
   const R1   film_w       = 0.036f;
   const R1   aspect_ratio = 16.f / 9;
-  const R1   focal_length = 0.026f;
+  const R1   focal_length = 0.030f;
   const R1   focus_dist   = (to - from).norm();
   const R2   film_dim     = {film_w, film_w / aspect_ratio};
   scene->camera =
@@ -870,7 +870,7 @@ std::unique_ptr<Scene> materialTest() {
   };
   R3 colors[N_ROWS];
   for (int i = 0; i < N_ROWS; ++i) { colors[i] = furnace ? R3(1) : base_colors[i]; }
-  const R3 edge_tint = furnace ? R3(1) : R3(0.0, 1.0, 0.502); // #00FF80
+  const R3 edge_tint = furnace ? R3(1) : R3(0.0, 1.0, 0.9);
 
   // sweep parameter in [0, 1]
   auto sweep = [](int i) { return R1(i) / (N_SWEEP - 1); };
@@ -908,7 +908,7 @@ std::unique_ptr<Scene> materialTest() {
   if (!furnace) { // ground only exists outside the furnace (it would reflect/absorb energy)
     scene->primitives.emplace_back(plane, MediumBoundary(vacuum, vacuum),
       Surface(addMaterial(std::make_unique<Lambertian>(
-                std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 40))),
+                std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 80))),
         nullptr)); // ground, 1 unit checks over the 40x40 plane
     ground_prim = scene->primitives.size() - 1;
   }
@@ -933,12 +933,12 @@ std::unique_ptr<Scene> materialTest() {
     };
     addMediumSphere(sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, tint(c), 0)));
     addMediumSphere(sweepX(4),
-      addMedium(std::make_unique<HomogenousMedium>(1, 0.5f * tint(c), 4, 0, IsotropicPF())));
-    addMediumSphere(
-      sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1,
-                   std::make_unique<Checker3D<Attenuation>>(tint(c), Attenuation(0), 8),
-                   std::make_unique<Checker3D<Attenuation>>(Attenuation(1), Attenuation(8), 8),
-                   IsotropicPF())));
+      addMedium(std::make_unique<HomogenousMedium>(1, tint(c), 10, 0, IsotropicPF())));
+    addMediumSphere(sweepX(5),
+      addMedium(
+        std::make_unique<HeterogeneousMedium>(1, std::make_unique<ConstTex<Attenuation>>(4),
+          std::make_unique<Checker3D<Attenuation>>(Attenuation(10), Attenuation(0), 4),
+          IsotropicPF())));
   }
 
   Material *delta_dielectric = addMaterial(std::make_unique<DeltaDielectric>());
@@ -981,7 +981,7 @@ std::unique_ptr<Scene> materialTest() {
   // instances
   if (!furnace) {
     scene->instances.emplace_back( // ground
-      scene->primitives[ground_prim], scale({20, 20, 1}));
+      scene->primitives[ground_prim], scale({40, 40, 1}));
     scene->instances.emplace_back( // area light, flipped to face -z
       scene->primitives[light_prim],
       translate(

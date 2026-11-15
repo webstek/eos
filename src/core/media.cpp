@@ -163,7 +163,7 @@ Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) c
   u8          i  = static_cast<u8>(3 * maj_sampler.R1());
   Attenuation Tr = 1;
   R1          t  = 0;
-  while (true) { // ratio tracking
+  while (Tr.nonzero()) { // ratio tracking
     const MajorantSampleCtx ctx = {ray, t, t_max};
     const auto              maj = sampleMajorant(ctx, i, maj_sampler.R1());
     Tr *= maj.T_maj / maj.pdf.avg();
@@ -171,10 +171,9 @@ Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) c
     t = maj.t;
     if (!maj.intr) { continue; }
 
-    // null-scattering required to continue, idk about average over channels oh well
+    // null-scattering required to continue
     const Attenuation sigma_n = max(R3(0.f), (maj.sigma_maj - maj.intr->sigma_t()).val.rgb);
-    const R1          p_n     = max(R3(0.f), (sigma_n / maj.sigma_maj).val.rgb).avg();
-    Tr *= sigma_n / p_n;
+    Tr *= sigma_n;
   }
   return Tr;
 }

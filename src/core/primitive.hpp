@@ -20,6 +20,7 @@ struct PrimitiveInteraction {
   GeometryIntersection       geom;  ///< geometry of interaction
   MediumBoundary             media; ///< interior and exterior media
   Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
+  const Transform           *trans; ///< transform to world space
 
   inline Ray continueRay(const Ray &ray) const { return {geom.p + TOL * geom.N(ray.u), ray.u}; }
   inline ReqPtr<Medium> medium() const {
