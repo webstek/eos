@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.27
-/// @date 2026-11-04
+/// @version 0.28
+/// @date 2026-11-14
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -968,21 +968,23 @@ bool BPTIntegrator::randomWalk(
       const R1    t_max     = intr->geom.t;
       NumSampler  maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
       maj_sampler.setSampleIdx(0);
-      while (true) {
+      while (true) { // delta tracking loop
         const MajorantSampleCtx ctx        = {r, t, t_max};
         const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
         Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
-        if (maj_sample.exited) {
+        if (maj_sample.exited) { // exited medium
           exited = true;
           alpha *= Tr;
           beta *= Tr;
           break; // go to surface scattering/medium continuation
         }
+        t = maj_sample.t;                   // update beginning of next majorant
+        if (!maj_sample.intr) { continue; } // no medium interaction for this segment
 
-        // in medium => absorption, scattering, or null-scattering
+        // medium interaction: one of absorption, scattering, or null-scattering
         exited            = false;
-        const R1   p_abs  = maj_sample.intr.sigma_a[i] / maj_sample.sigma_maj[i];
-        const R1   p_scat = maj_sample.intr.sigma_s[i] / maj_sample.sigma_maj[i];
+        const R1   p_abs  = maj_sample.intr->sigma_a[i] / maj_sample.sigma_maj[i];
+        const R1   p_scat = maj_sample.intr->sigma_s[i] / maj_sample.sigma_maj[i];
         const R1   p_null = max(0.f, 1.f - p_abs - p_scat);
         const R1   U_lobe = maj_sampler.R1();
         const Pnt3 p_intr = r(maj_sample.t);
@@ -991,24 +993,26 @@ bool BPTIntegrator::randomWalk(
           /// TODO: figure out how to include volume emission without adding a vertex for it
           // alpha *= Tr * maj_sample.intr.sigma_a / p_abs;
           break;                              // exit delta-tracking
-        } else if (U_lobe < p_abs + p_scat) { // scattering, add vertex, continue loop
+        } else if (U_lobe < p_abs + p_scat) { // scattering, add vertex, continue path
           scattered = true;
-          alpha *= Tr * maj_sample.intr.sigma_s / p_scat;
+          alpha *= Tr * maj_sample.intr->sigma_s / p_scat;
 
           if (++segs == max_segs) { // max length, add scattering endpoint
             absorbed = true;
-            subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
-            break;
+            subp.emplace_back(
+              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha);
+            break; // end path
           }
 
           // sample new direction, compute directional pdfs
-          const PhaseFunction pf        = maj_sample.intr.pf.val;
+          const PhaseFunction pf        = maj_sample.intr->pf.val;
           const Vec3          u_prev    = (r.o - p_intr).normalized();
           const auto          pf_sample = pf::sampleDir(pf, u_prev, sampler.R2());
           if (!pf_sample) { // no new direction, place endpoint vertex
             absorbed = true;
-            subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha);
-            break;
+            subp.emplace_back(
+              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha);
+            break; // end path
           }
 
           // place scattering vertex
@@ -1017,18 +1021,18 @@ bool BPTIntegrator::randomWalk(
           const R1   dPdSig_prev = pf::pdfDir(pf, u_prev, u_next);
           const R1   dPdSig_o    = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
           const R1   dPdSig_i    = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
-          subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr, alpha,
+          subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha,
             dPdSig_o, dPdSig_i);
 
           // update for next path segment
           alpha *= pf_sample->phi / dPdSig_next;
           r = {p_intr, u_next};
-          break; // exit delta-tracking
+          break; // exit delta-tracking, continue path
         } else { // null-scattering
-          const Attenuation sigma_n = max(R3(0),
-            (maj_sample.sigma_maj - maj_sample.intr.sigma_a - maj_sample.intr.sigma_s).val.rgb);
+          const Attenuation sigma_n = max(
+            R3(0), (maj_sample.sigma_maj - maj_sample.intr->sigma_a - maj_sample.intr->sigma_s)
+                     .val.rgb);
           Tr *= sigma_n / p_null;
-          t += maj_sample.t;
         }
       }
       if (absorbed) { break; }     // end path

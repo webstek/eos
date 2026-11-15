@@ -52,7 +52,7 @@ struct Radiance {
   inline Radiance sqrt() const { return val.rgb.sqrt(); }
   inline Radiance sqr() const { return val.rgb.sqr(); }
 };
-using Attenuation = Radiance; ///< values must between 0 and 1
+using Attenuation = Radiance;
 
 /// @subsection Radiance related free functions
 inline Radiance exp(const Radiance &L) { return exp(L.val.rgb); }

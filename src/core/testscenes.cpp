@@ -806,7 +806,8 @@ std::unique_ptr<Scene> indirectLighting() {
 // *********************************************************************************************
 /// @brief grid of unit-diameter spheres sweeping material parameters, one base color per row
 /// @details rows (front to back):
-///   0. Lambertian, DeltaReflection, tinted DeltaDielectric (no sweepable parameters)
+///   0. Lambertian, DeltaReflection, tinted DeltaDielectric (no sweepable parameters), then
+///      surfaceless NonScattering, Homogenous, and Heterogeneous (3D checker) media spheres
 ///   1. DeltaDielectric ior sweep (1.2 -> 2.95), tinted blue by absorption
 ///   2. Dielectric isotropic roughness sweep (alpha = t^2, t in [0,1]), ior 1.5
 ///   3. Conductor anisotropy sweep (alpha = 0.2 * (1 +- a), a in [0, 0.875]), green
@@ -924,6 +925,20 @@ std::unique_ptr<Scene> materialTest() {
       0, sweepX(1), addMaterial(std::make_unique<DeltaReflection>(constTex(c))), vacuum);
     addSphere(0, sweepX(2), addMaterial(std::make_unique<DeltaDielectric>()),
       addMedium(std::make_unique<NonScatteringMedium>(1.5, tint(c), 0)));
+
+    // participating media spheres without surfaces (ior 1 so the boundary is index-matched)
+    auto addMediumSphere = [&](R1 x, Medium &interior) {
+      scene->primitives.emplace_back(sphere, MediumBoundary(interior, vacuum));
+      spheres.push_back({scene->primitives.size() - 1, 0, x});
+    };
+    addMediumSphere(sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, tint(c), 0)));
+    addMediumSphere(sweepX(4),
+      addMedium(std::make_unique<HomogenousMedium>(1, 0.5f * tint(c), 4, 0, IsotropicPF())));
+    addMediumSphere(
+      sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1,
+                   std::make_unique<Checker3D<Attenuation>>(tint(c), Attenuation(0), 8),
+                   std::make_unique<Checker3D<Attenuation>>(Attenuation(1), Attenuation(8), 8),
+                   IsotropicPF())));
   }
 
   Material *delta_dielectric = addMaterial(std::make_unique<DeltaDielectric>());

@@ -193,6 +193,11 @@ template <typename T> struct Vector3 {
   inline u8      maxComp() const { return (x >= y && x >= z) ? 0 : (y >= z) ? 1 : 2; }
   inline Vector3 sqrt() const { return {std::sqrt(x), std::sqrt(y), std::sqrt(z)}; }
   inline Vector3 sqr() const { return {eos::sqr(x), eos::sqr(y), eos::sqr(z)}; }
+  inline Vector3 decimal() const {
+    T p;
+    return {
+      std::abs(std::modff(x, &p)), std::abs(std::modff(y, &p)), std::abs(std::modff(z, &p))};
+  }
 };
 /// @section Vector3 free functions
 template <typename T> constexpr Vector3<T> max(const Vector3<T> &u, const Vector3<T> &v) {
@@ -203,6 +208,9 @@ template <typename T> constexpr Vector3<T> min(const Vector3<T> &u, const Vector
 }
 template <typename T> constexpr Vector3<T> exp(const Vector3<T> &u) {
   return {std::exp(u.x), std::exp(u.y), std::exp(u.z)};
+}
+template <typename S, typename T> constexpr Vector3<S> retype(const Vector3<T> &u) {
+  return {static_cast<S>(u.x), static_cast<S>(u.y), static_cast<S>(u.z)};
 }
 
 using N3 = Vector3<u32>;

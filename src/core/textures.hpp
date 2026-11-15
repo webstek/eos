@@ -89,6 +89,8 @@ template <typename T, LUTMode mode = LUTMode::LERP> struct LUT2D : public Tex2D<
 public:
   LUT2D(u32 w, u32 h) : data(w, h) {}
 
+  inline N2 res() const { return {data.w, data.h}; }
+
   inline T eval(const R2 &uv) const override {
     if constexpr (mode == LUTMode::NEAREST) {
       return data.at(static_cast<u32>(uv.x * data.w), static_cast<u32>(uv.y * data.h));
@@ -106,6 +108,8 @@ template <typename T, LUTMode mode = LUTMode::LERP> struct LUT3D : public Tex3D<
 
 public:
   LUT3D(u16 w, u16 h, u16 d) : data(w, h, d) {}
+
+  inline N3 res() const { return {data.w, data.h, data.d}; }
 
   inline T eval(const R3 &uvw) const override {
     if constexpr (mode == LUTMode::NEAREST) {
@@ -148,6 +152,21 @@ template <typename T> struct Checker2D : public Tex2D<T> {
     const u32 i = static_cast<u32>(uv.x * freq);
     const u32 j = static_cast<u32>(uv.y * freq);
     return (i + j) % 2 == 0 ? v0 : v1;
+  }
+};
+
+template <typename T> struct Checker3D : public Tex3D<T> {
+  T  v0;
+  T  v1;
+  R1 freq; ///< checks per unit uvw
+
+  Checker3D(const T &_v0, const T &_v1, R1 _freq = 2) : v0(_v0), v1(_v1), freq(_freq) {}
+
+  inline T eval(const R3 &uvw) const override {
+    const i32 i = static_cast<i32>(std::floor(uvw.x * freq));
+    const i32 j = static_cast<i32>(std::floor(uvw.y * freq));
+    const i32 k = static_cast<i32>(std::floor(uvw.z * freq));
+    return ((i + j + k) & 1) == 0 ? v0 : v1;
   }
 };
 

@@ -1,16 +1,20 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.8
-/// @date 2026-08-16
+/// @version 0.9
+/// @date 2026-11-14
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
 #pragma once
 
 #include "base/sampling.hpp"
+#include "base/transform.hpp"
 #include "base/utils.hpp"
 #include "core/numsamplers.hpp"
 #include "core/phasefunctions.hpp"
+#include "core/textures.hpp"
+
+#include <memory>
 
 namespace eos {
 
@@ -22,6 +26,8 @@ struct MediumInteraction {
   Attenuation           sigma_a; ///< absorption coefficient
   Attenuation           sigma_s; ///< scattering coefficient
   Option<PhaseFunction> pf;      ///< phase function
+
+  inline Attenuation sigma_t() const { return sigma_a + sigma_s; }
 };
 
 enum TransferType { ABSORBED, SCATTERED, EXITED };
@@ -49,19 +55,23 @@ struct MajorantSampleCtx {
   R1         t_max; ///< total bounding maximum distance
 };
 
+/// @brief majorant info for some ray
+struct MajorantInfo {
+  R1          dist;      ///< length of the majorant
+  Attenuation sigma_maj; ///< majorant
+};
+
 /// @brief majorant sample information
 struct MajorantSample {
-  R3                pdf;       ///< per-channel pdf
-  R1                t;         ///< distance along context ray
-  Attenuation       T_maj;     ///< transmittance from t_min to t
-  Attenuation       sigma_maj; ///< majorant between t_min and t
-  MediumInteraction intr;      ///< medium interaction along majorant
-  bool              exited;    ///< true if sample exited the medium
+  R3                        pdf;       ///< per-channel pdf
+  R1                        t;         ///< distance along context ray
+  Attenuation               T_maj;     ///< transmittance from t_min to t
+  Attenuation               sigma_maj; ///< majorant between t_min and t
+  Option<MediumInteraction> intr;      ///< optional medium interaction along majorant
+  bool                      exited;    ///< true if sample exited the medium
 
   /// @brief vacuum constructor
-  static MajorantSample vacuum(R1 t_max) {
-    return {1, t_max, 1, 0, {0, 0, 0, {}}, true};
-  }
+  static MajorantSample vacuum(R1 t_max) { return {1, t_max, 1, 0, {}, true}; }
 };
 
 /// @brief equiangular distance sample geometry
@@ -84,16 +94,6 @@ struct EquiangularGeom {
   }
 };
 
-/// @brief medium properties
-struct MediumProperties {
-  Attenuation           sigma_a; ///< absorption coefficient
-  Attenuation           sigma_s; ///< scattering coefficient
-  Radiance              L_e;     ///< emission
-  Option<PhaseFunction> pf;      ///< phase-function
-
-  inline Attenuation sigma_t() const { return sigma_a + sigma_s; }
-};
-
 // *********************************************************************************************
 /// @section medium interface
 
@@ -105,10 +105,8 @@ public:
 
   virtual ~Medium() = default;
 
-  /// @brief get the medium properties at point p
-  virtual ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const = 0;
   /// @brief evaluate the transmittance along a ray segment
-  virtual Attenuation              transmittance(const Ray &ray, R1 t_max) const = 0;
+  virtual Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U = 0) const = 0;
   /// @brief sample the transfer of a ray through the medium
   virtual TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const = 0;
@@ -121,15 +119,13 @@ public:
 
 /// @brief vacuum medium
 class VacuumMedium : public Medium {
-  static inline MediumProperties properties{0, 0, 0, {}};
 
 public:
   VacuumMedium() { ior = 1.0; }
 
-  inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
-    return properties;
+  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
+    return 1;
   }
-  inline Attenuation    transmittance(const Ray &ray, R1 t_max) const override { return 1; }
   inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular, const Pnt3 &p) const override {
     return {TransferType::EXITED, 1, 1};
@@ -142,11 +138,8 @@ public:
 
 /// @brief non-scattering medium
 class NonScatteringMedium : public Medium {
-  Attenuation             sigma_a;
-  Radiance                L_e;
-  inline MediumProperties properties() const {
-    return {sigma_a, 0, L_e, {}};
-  }
+  Attenuation sigma_a;
+  Radiance    L_e;
 
 public:
   NonScatteringMedium(R1 _ior, const Attenuation _sigma_a, const Radiance _L_e)
@@ -154,10 +147,7 @@ public:
     ior = _ior;
   }
 
-  inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
-    return properties();
-  }
-  inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
+  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
     return exp(-sigma_a * t_max);
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
@@ -168,12 +158,11 @@ public:
 
 /// @brief spatially uniform medium
 class HomogenousMedium : public Medium {
-  Attenuation             sigma_a;
-  Attenuation             sigma_s;
-  Attenuation             sigma_t;
-  Radiance                L_e;
-  PhaseFunction           pf;
-  inline MediumProperties properties() const { return {sigma_a, sigma_s, L_e, pf}; }
+  Attenuation   sigma_a;
+  Attenuation   sigma_s;
+  Attenuation   sigma_t;
+  Radiance      L_e;
+  PhaseFunction pf;
 
 public:
   HomogenousMedium(R1 _ior, const Attenuation &_sigma_a, const Attenuation &_sigma_s,
@@ -183,16 +172,61 @@ public:
     scatters = true;
   }
 
-  inline ReqPtr<MediumProperties> sampleProperties(const Pnt3 &p) const override {
-    return properties();
-  }
-  inline Attenuation transmittance(const Ray &ray, R1 t_max) const override {
+  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
     return exp(-sigma_t * t_max);
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular, const Pnt3 &p) const override;
   MajorantSample sampleMajorant(
     const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const override;
+};
+
+/// @brief spatially varying medium
+class HeterogeneousMedium : public Medium {
+  std::unique_ptr<Tex3D<Attenuation>> sigma_a; ///< absorption coefficient volume texture
+  std::unique_ptr<Tex3D<Attenuation>> sigma_s; ///< scattering coefficient volume texture
+  PhaseFunction                       pf;      ///< homogenous scattering function
+
+  /// @brief transform from texture space [0,1]^3 to object space, default [-1,1]^3
+  Transform trans = translate(scale(R3(2)), R3(-1));
+
+  /// @brief transforms an object-space point to [0,1]^3
+  inline R3 pToUVW(const Pnt3 &p) const { return trans.inversePnt(p).decimal(); }
+
+  std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> maj_grid; ///< derived from sigma_a/s
+  std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> computeMajGrid(
+    const N3 &res, R1 scale, u32 sub_steps);
+
+  /// @brief returns the majorant info for a local-space ray
+  /// @param ray texture-space ray with normalized direction vector
+  MajorantInfo lookupMajorant(const Ray &ray) const;
+
+public:
+  HeterogeneousMedium(R1 _ior, std::unique_ptr<Tex3D<Attenuation>> _sigma_a,
+    std::unique_ptr<Tex3D<Attenuation>> _sigma_s, PhaseFunction _pf,
+    const N3 &maj_grid_res = N3(2), R1 maj_grid_scale = 1.1, u32 maj_grid_steps = 16)
+      : sigma_a(std::move(_sigma_a)), sigma_s(std::move(_sigma_s)), pf(_pf) {
+    ior      = _ior;
+    scatters = true;
+    maj_grid = computeMajGrid(maj_grid_res, maj_grid_scale, maj_grid_steps);
+  }
+
+  inline MediumInteraction sampleProperties(const Pnt3 &p) const {
+    const R3          uvw = pToUVW(p);
+    const Attenuation L_e = 0;
+    return {L_e, sigma_a->eval(uvw), sigma_s->eval(uvw), pf};
+  }
+
+  Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U) const override;
+  MajorantSample sampleMajorant(
+    const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const override;
+
+  /// @warning sampleTransfer should not be called from heterogeneous media
+  inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
+    R1 U_type, R1 U_eq, const Pnt3 &p) const override {
+    assert(false && "heterogeneous medium does not support radiative transfer sampling");
+    return {};
+  }
 };
 
 // *********************************************************************************************

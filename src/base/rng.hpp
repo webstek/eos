@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file rng.hpp
-/// @version 0.6
-/// @date 2026-08-12
+/// @version 0.7
+/// @date 2026-11-14
 /// @author Kyle Webster
 /// @brief Random number generation
 // ********************************
@@ -9,8 +9,8 @@
 
 #include "base/numeric.hpp"
 #include "base/simd.hpp"
-#include "base/sobolmatrices.hpp"
 #include "base/utils.hpp"
+#include "data/sobolmatrices.hpp"
 
 #include <array>
 
@@ -104,7 +104,7 @@ constexpr u32 sobol_SEQ(u32 idx, u32 dim) {
 /// @brief sobol sequence value using AVX2 instructions
 TARGET_AVX2 inline u32 sobol32_AVX2(u32 idx, u32 dim) {
   static const __m256i bit_pos =
-      _mm256_set_epi32(1 << 7, 1 << 6, 1 << 5, 1 << 4, 1 << 3, 1 << 2, 1 << 1, 1);
+    _mm256_set_epi32(1 << 7, 1 << 6, 1 << 5, 1 << 4, 1 << 3, 1 << 2, 1 << 1, 1);
   const u32 *dirs = sobol_dirs[dim];
 
   // chunk idx across four vector registers
