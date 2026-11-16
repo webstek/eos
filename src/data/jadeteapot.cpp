@@ -26,14 +26,15 @@ namespace {
 // global
 constexpr R1     EPS            = 0.01f; ///< gap between touching closed boundaries
 constexpr R1     DEG            = PI / 180;
-constexpr u64    SEED           = 20261116;
+constexpr u64    SEED           = 555555;
 constexpr size_t MAX_PRIMITIVES = 256; ///< instances hold raw pointers into scene->primitives
 
 // prop toggles
 constexpr bool ENABLE_DUST_MEDIUM    = true;
-constexpr bool ENABLE_DUST_PARTICLES = true;
+constexpr bool ENABLE_DUST_PARTICLES = false;
 constexpr bool ENABLE_WALL           = true;
 constexpr bool ENABLE_LAMP           = true;
+constexpr bool ENABLE_FILL           = true;
 constexpr bool ENABLE_DESK           = true;
 constexpr bool ENABLE_TEAPOT         = true;
 constexpr bool ENABLE_RIND           = true;
@@ -44,7 +45,7 @@ constexpr bool ENABLE_DISH           = true;
 constexpr bool ENABLE_CALIPERS       = true;  // priority 2
 constexpr bool ENABLE_TOOL_ROLL      = true;  // priority 2
 constexpr bool ENABLE_RAG            = true;  // priority 2
-constexpr bool ENABLE_DRILL_CORE     = true;  // priority 2
+constexpr bool ENABLE_DRILL_CORE     = false; // priority 2
 constexpr bool ENABLE_TEACUP         = true;  // priority 2
 constexpr bool ENABLE_POWDER         = false; // priority 2, off: GroupAggregate is O(instances)
 
@@ -53,15 +54,15 @@ constexpr const char *TEAPOT_OBJ        = "./assets/teapot_solid_res96.obj";
 constexpr R1          TEAPOT_OBJ_LENGTH = 6.43f; ///< handle to spout tip in obj units (z-up)
 
 // teapot / jade
-constexpr R3 TEAPOT_POS         = {6, 0, 0};
+constexpr R3 TEAPOT_POS         = {9, 0, 5};
 constexpr R1 TEAPOT_LENGTH      = 22;        ///< spout tip to handle, gives ~11 cm height
 constexpr R1 TEAPOT_YAW         = -20 * DEG; ///< spout toward +x and slightly toward camera
 constexpr R1 JADE_IOR           = 1.66f;
-constexpr R1 JADE_ALPHA         = 0.03f;
+constexpr R1 JADE_ALPHA         = 0.1f;
 constexpr R1 JADE_FROSTED_ALPHA = 0.35f;
 constexpr R3 JADE_SIGMA_A       = {0.45f, 0.14f, 0.55f};
 constexpr R1 JADE_SIGMA_S       = 1.0f;
-constexpr R1 JADE_G             = 0.3f;
+constexpr R1 JADE_G             = 0.6f;
 
 // rind (placeholder: flattened ellipsoid under the teapot + a block wrapping the back-left)
 constexpr R3 RIND_ALBEDO     = {0.30f, 0.27f, 0.22f};
@@ -77,20 +78,20 @@ constexpr R1 TEAPOT_BASE_Y   = RIND_BASE_H + 2 * EPS;
 // camera
 constexpr R3 CAM_FROM          = {20, 16, 72};
 constexpr R3 CAM_TO            = {4, 6, 0};
-constexpr R1 CAM_VFOV          = 28 * DEG;
+constexpr R1 CAM_VFOV          = 35 * DEG;
 constexpr R1 CAM_ASPECT        = 16.f / 9;
 constexpr R1 CAM_FILM_W        = 3.6f; ///< cm, only ratios matter except for the aperture
-constexpr R1 CAM_APERTURE_DIAM = 2.0f;
+constexpr R1 CAM_APERTURE_DIAM = 0.0f; ///< normally 2, set to 0 for no DoF
 constexpr R3 CAM_FOCUS_POINT   = TEAPOT_POS + R3(0, 7, 7); ///< front of the teapot
 
 // room dust (heterogeneous medium filling the room box)
-constexpr R3  DUST_LO      = {-100, -40, -45 + EPS};
-constexpr R3  DUST_HI      = {100, 100, 100};
+constexpr R3  DUST_LO      = {-100, -40, -45 + EPS}; ///< bounded by the back wall
+constexpr R3  DUST_HI      = {100, 130, 110};
 constexpr R1  DUST_SIGMA_T = 0.01f;
 constexpr R1  DUST_ALBEDO  = 0.9f;
 constexpr R1  DUST_G       = 0.6f;
-constexpr R1  DUST_MOD     = 0.7f;      ///< density in [1 - mod, 1 + mod]
-constexpr R1  DUST_FEATURE = 22.0f;     ///< noise feature size (cm)
+constexpr R1  DUST_MOD     = 0.9f;      ///< density in [1 - mod, 1 + mod]
+constexpr R1  DUST_FEATURE = 40.0f;     ///< noise feature size (cm)
 constexpr R3  DUST_OFFSET  = {0, 0, 0}; ///< noise lookup offset for later advection
 constexpr u32 DUST_MAJ_RES = 8;
 
@@ -109,32 +110,42 @@ constexpr R3  DUST_SCATTER_LO     = {-40, 14, -40};
 constexpr R3  DUST_SCATTER_HI     = {40, 45, 30};
 
 // back wall with window
-constexpr R1 WALL_Z        = -45;
-constexpr R1 WALL_T        = 5;
-constexpr R1 WALL_LO_X     = -300; ///< wide/tall so the sun can only enter through the window
-constexpr R1 WALL_HI_X     = 150;
-constexpr R1 WALL_LO_Y     = -60;
-constexpr R1 WALL_HI_Y     = 300;
-constexpr R3 WALL_ALBEDO   = {0.55f, 0.53f, 0.50f};
-constexpr R3 WINDOW_CENTER = {-25, 58, -45};
-constexpr R1 WINDOW_W      = 28;
-constexpr R1 WINDOW_H      = 36;
-constexpr R1 MULLION_W     = 1.5f;
-constexpr R1 MULLION_DEPTH = 4;
+constexpr R1 WALL_Z      = -45;
+constexpr R1 WALL_T      = 5;
+constexpr R1 WALL_LO_X   = -300; ///< wide/tall so the sun can only enter through the window
+constexpr R1 WALL_HI_X   = 150;
+constexpr R1 WALL_LO_Y   = -60;
+constexpr R1 WALL_HI_Y   = 300;
+constexpr R3 WALL_ALBEDO = {0.55f, 0.53f, 0.50f};
+
+// sun window: an open rectangular hole in the back wall (no glass, no mullion). Its center is
+// derived from the sun direction and SUN_PATCH_CENTER in layout()
+constexpr R1 WINDOW_W = 34; ///< along x
+constexpr R1 WINDOW_H = 42; ///< along y: patch length = H / tan(elevation) along azimuth
 
 // sun shaft
 constexpr R3 SUN_COLOR          = {0.85f, 0.93f, 1.0f};
 constexpr R1 SUN_RADIANCE       = 4000;
 constexpr R1 SUN_ANGULAR_RADIUS = 1 * DEG;
-constexpr R1 SUN_DIST           = 1000; ///< emitter distance behind the window
-constexpr R3 SUN_TARGET         = TEAPOT_POS + R3(0, 7, 0);
+constexpr R1 SUN_DIST           = 500; ///< emitter distance behind the window
+constexpr R1 SUN_ELEVATION      = 47 * DEG;
+constexpr R2 SUN_AZIMUTH        = {0.67f, 0.82f}; ///< xz travel direction: from back-left
+constexpr R3 SUN_PATCH_CENTER   = {15, 0, 8};     ///< desk point between teapot and pencil
+
+// fill light: large one-sided rectangle behind and above the camera (outside the dust box)
+constexpr R3 FILL_CENTER   = {25, 120, 70};
+constexpr R3 FILL_TARGET   = {0, 5, 40};
+constexpr R2 FILL_HALF     = {40, 40};
+constexpr R3 FILL_COLOR    = {1.0f, 0.77f, 0.42f};
+constexpr R1 FILL_RADIANCE = 1.2f;
 
 // desk lamp
 constexpr R3 LAMP_COLOR     = {1.0f, 0.62f, 0.30f};
-constexpr R1 LAMP_RADIANCE  = 300;
+constexpr R1 LAMP_RADIANCE  = 400;
 constexpr R1 LAMP_BULB_R    = 1.2f;
-constexpr R3 LAMP_HEAD      = {18, 30, -28};
-constexpr R3 LAMP_BASE      = {24, 0, -28};
+constexpr R3 LAMP_HEAD      = {12, 20, -28};
+constexpr R3 LAMP_BASE      = {18, 0, -28};
+constexpr R3 LAMP_AIM       = {-2, 4, 8}; ///< between cube and teapot, toward the camera
 constexpr R3 LAMP_BASE_SIZE = {8, 1, 8};
 constexpr R1 LAMP_POST_W    = 0.8f;
 constexpr R1 LAMP_POST_TOP  = 36.1f;
@@ -151,36 +162,41 @@ constexpr R3 DESK_SIZE   = {160, 5, 80};
 constexpr R3 DESK_ALBEDO = {0.07f, 0.045f, 0.03f};
 
 // paper stack
-constexpr R3  PAPER_CENTER      = {-26, 0, 6};
-constexpr u32 PAPER_COUNT       = 7;
-constexpr R1  PAPER_W           = 21;
-constexpr R1  PAPER_L           = 29.7f;
-constexpr R1  PAPER_T           = 0.1f;
-constexpr R1  PAPER_MAX_ROT     = 6 * DEG;
-constexpr R1  PAPER_MAX_OFFSET  = 1.5f;
-constexpr u32 PAPER_SLID_IDX    = 4;          ///< just under the two sketch sheets
-constexpr R3  PAPER_SLID_OFFSET = {-6, 0, 6}; ///< forward-left, along the lamp->cube direction
-constexpr R3  PAPER_ALBEDO      = {0.8f, 0.8f, 0.8f};
-constexpr R3  SKETCH_ALBEDO     = {0.82f, 0.83f, 0.80f};
+constexpr R3  PAPER_CENTER     = {-20, 0, 6};
+constexpr u32 PAPER_COUNT      = 7;
+constexpr R1  PAPER_W          = 21;
+constexpr R1  PAPER_L          = 29.7f;
+constexpr R1  PAPER_T          = 0.1f;
+constexpr R1  PAPER_MAX_ROT    = 6 * DEG;
+constexpr R1  PAPER_MAX_OFFSET = 1.5f;
+constexpr u32 PAPER_SLID_IDX   = 4; ///< just under the two sketch sheets
+constexpr R1  PAPER_SLID_DIST  = 5; ///< slide along the horizontal lamp->cube direction
+constexpr R3  PAPER_ALBEDO     = {0.8f, 0.8f, 0.8f};
+constexpr R3  SKETCH_ALBEDO    = {0.82f, 0.83f, 0.80f};
 
 // glass cube
-constexpr R3 CUBE_POS   = {-22, 0, 2}; ///< y is set from the stack height
+constexpr R3 CUBE_POS   = {-16, 0, 2}; ///< y is set from the stack height
 constexpr R1 CUBE_SIZE  = 5;
 constexpr R1 CUBE_YAW   = 12 * DEG;
 constexpr R1 CUBE_IOR   = 1.52f;
 constexpr R1 CUBE_ALPHA = 0.01f;
 
+// glass teapot paperweight (replaces the cube when TEAPOT_PAPERWEIGHT is set)
+constexpr bool TEAPOT_PAPERWEIGHT = false;
+constexpr R1   PAPERWEIGHT_LENGTH = 9; ///< spout tip to handle, ~4.5 cm tall
+constexpr R1   PAPERWEIGHT_YAW    = 30 * DEG;
+
 // pencil
-constexpr R3 PENCIL_POS   = {-6, 0, 20};
+constexpr R3 PENCIL_POS   = {-5, 0, 5};
 constexpr R1 PENCIL_LEN   = 14;
 constexpr R1 PENCIL_D     = 0.8f;
-constexpr R1 PENCIL_YAW   = 25 * DEG;
-constexpr R2 PENCIL_ALPHA = {0.08f, 0.3f};
+constexpr R1 PENCIL_YAW   = 75 * DEG;
+constexpr R2 PENCIL_ALPHA = {0.08f, 0.4f};
 constexpr R3 PENCIL_COLOR = {0.60f, 0.60f, 0.62f};
 
 // slurry dish
-constexpr R3 DISH_POS       = {25, 0, 16};
-constexpr R1 DISH_W         = 9;
+constexpr R3 DISH_POS       = {30, 0, 10};
+constexpr R1 DISH_W         = 17;
 constexpr R1 DISH_BOTTOM_T  = 0.4f;
 constexpr R1 DISH_WALL_T    = 0.3f;
 constexpr R1 DISH_WALL_H    = 2.0f;
@@ -192,16 +208,16 @@ constexpr R1 SLURRY_SIGMA_S = 6;
 constexpr R1 SLURRY_G       = 0.1f;
 
 // calipers
-constexpr R3 CALIPERS_POS   = {32, 0, -10};
-constexpr R1 CALIPERS_YAW   = 30 * DEG;
+constexpr R3 CALIPERS_POS   = {-9, 0, 30}; ///< front-left: left of the tool roll
+constexpr R1 CALIPERS_YAW   = 50 * DEG;
 constexpr R3 CALIPERS_BEAM  = {15, 0.3f, 1.2f};
 constexpr R3 CALIPERS_JAW   = {1, 0.3f, 4};
 constexpr R1 CALIPERS_ALPHA = 0.2f;
 
 // tool roll + files
-constexpr R3  TOOLROLL_POS    = {-48, 0, -26};
+constexpr R3  TOOLROLL_POS    = {16, 0, 31}; ///< front-center, left part in the sun patch
 constexpr R3  TOOLROLL_SIZE   = {30, 0.6f, 14};
-constexpr R1  TOOLROLL_YAW    = 8 * DEG;
+constexpr R1  TOOLROLL_YAW    = 0;
 constexpr R3  TOOLROLL_ALBEDO = {0.18f, 0.09f, 0.05f};
 constexpr u32 FILE_COUNT      = 5;
 constexpr R3  FILE_SIZE       = {18, 0.25f, 0.9f};
@@ -210,7 +226,7 @@ constexpr R1  FILE_ALPHA      = 0.3f;
 constexpr R3  STEEL_COLOR     = {0.56f, 0.57f, 0.58f};
 
 // rag
-constexpr R3 RAG_POS    = {22, 0, 32};
+constexpr R3 RAG_POS    = {32, 0, -10}; ///< just behind the lapping dish
 constexpr R3 RAG_HALF   = {9, 0.6f, 7};
 constexpr R1 RAG_YAW    = 15 * DEG;
 constexpr R3 RAG_ALBEDO = {0.42f, 0.50f, 0.38f};
@@ -350,18 +366,27 @@ public:
 
 /// @brief derived layout values shared by several props
 struct Layout {
-  Vec3 sun_dir;     ///< window -> teapot
-  R1   stack_top;   ///< top of the paper stack
-  Pnt3 cube_center; ///< glass cube center
-  Vec3 lamp_dir;    ///< lamp head -> cube
+  Vec3 sun_dir;       ///< direction of travel of sunlight
+  Pnt3 window_center; ///< sun window center on the left wall
+  R1   stack_top;     ///< top of the paper stack
+  Pnt3 cube_center;   ///< glass cube center
+  Vec3 lamp_dir;      ///< lamp head -> LAMP_AIM
+  R3   paper_slide;   ///< offset of the slid sheet
 };
 
 Layout layout() {
-  Layout l;
-  l.sun_dir     = (SUN_TARGET - WINDOW_CENTER).normalized();
+  Layout   l;
+  const R2 az = SUN_AZIMUTH / sqrt(SUN_AZIMUTH % SUN_AZIMUTH);
+  const R1 c = cos(SUN_ELEVATION), s = sin(SUN_ELEVATION);
+  l.sun_dir = {c * az.x, -s, c * az.y};
+  // trace back from the desk patch to the wall plane
+  l.window_center =
+    SUN_PATCH_CENTER + l.sun_dir * ((WALL_Z - SUN_PATCH_CENTER.z) / l.sun_dir.z);
   l.stack_top   = ENABLE_PAPER_STACK ? EPS + (PAPER_COUNT - 1) * (PAPER_T + EPS) + PAPER_T : 0;
   l.cube_center = CUBE_POS + R3(0, l.stack_top + EPS + 0.5f * CUBE_SIZE, 0);
-  l.lamp_dir    = (l.cube_center - LAMP_HEAD).normalized();
+  l.lamp_dir    = (LAMP_AIM - LAMP_HEAD).normalized();
+  const R3 lc   = {l.cube_center.x - LAMP_HEAD.x, 0, l.cube_center.z - LAMP_HEAD.z};
+  l.paper_slide = lc.normalized() * PAPER_SLID_DIST;
   return l;
 }
 
@@ -464,29 +489,36 @@ void addSun(Builder &b, const Layout &l) {
     std::make_unique<AreaLight>(Radiance(SUN_RADIANCE * SUN_COLOR), false));
   AreaLight *light = static_cast<AreaLight *>(b.scene.lights.back().get());
   const R1   half  = SUN_DIST * std::tan(SUN_ANGULAR_RADIUS);
-  const Pnt3 pos   = WINDOW_CENTER - l.sun_dir * SUN_DIST;
+  const Pnt3 pos   = l.window_center - l.sun_dir * SUN_DIST;
   // plane emits toward local +z, so aim local -z away from the scene
   b.scene.instances.emplace_back(b.primitive(b.plane, b.lambertian(R3(0)), light),
     translate(aim(scale({half, half, 1}), -l.sun_dir), pos), *b.vacuum, *b.vacuum,
     Transform::I());
 }
 
-/// @brief back wall slab (outside the dust box) with an open window and cross mullion
-void addWindowWall(Builder &b) {
+/// @brief back wall (outside the dust box) with an open rectangular window hole
+void addWindowWall(Builder &b, const Layout &l) {
   Material *plaster = b.lambertian(WALL_ALBEDO);
   const R1  z0 = WALL_Z - WALL_T, z1 = WALL_Z;
-  const R1  wx0 = WINDOW_CENTER.x - 0.5f * WINDOW_W, wx1 = WINDOW_CENTER.x + 0.5f * WINDOW_W;
-  const R1  wy0 = WINDOW_CENTER.y - 0.5f * WINDOW_H, wy1 = WINDOW_CENTER.y + 0.5f * WINDOW_H;
+  const R3  wc  = l.window_center;
+  const R1  wx0 = wc.x - 0.5f * WINDOW_W, wx1 = wc.x + 0.5f * WINDOW_W;
+  const R1  wy0 = wc.y - 0.5f * WINDOW_H, wy1 = wc.y + 0.5f * WINDOW_H;
   b.boxOutside(plaster, {WALL_LO_X, WALL_LO_Y, z0}, {wx0 - EPS, WALL_HI_Y, z1}); // left
   b.boxOutside(plaster, {wx1 + EPS, WALL_LO_Y, z0}, {WALL_HI_X, WALL_HI_Y, z1}); // right
   b.boxOutside(plaster, {wx0, WALL_LO_Y, z0}, {wx1, wy0 - EPS, z1});             // below
   b.boxOutside(plaster, {wx0, wy1 + EPS, z0}, {wx1, WALL_HI_Y, z1});             // above
+}
 
-  const R1 mz0 = WALL_Z - 0.5f * (WALL_T + MULLION_DEPTH), mz1 = mz0 + MULLION_DEPTH;
-  const R1 mw = 0.5f * MULLION_W, cx = WINDOW_CENTER.x, cy = WINDOW_CENTER.y;
-  b.boxOutside(plaster, {cx - mw, wy0 + EPS, mz0}, {cx + mw, wy1 - EPS, mz1});
-  b.boxOutside(plaster, {wx0 + EPS, cy - mw, mz0}, {cx - mw - EPS, cy + mw, mz1});
-  b.boxOutside(plaster, {cx + mw + EPS, cy - mw, mz0}, {wx1 - EPS, cy + mw, mz1});
+/// @brief soft fill: one-sided rectangle behind/above the camera facing FILL_TARGET
+void addFill(Builder &b) {
+  b.scene.lights.emplace_back(
+    std::make_unique<AreaLight>(Radiance(FILL_RADIANCE * FILL_COLOR), false));
+  AreaLight *light = static_cast<AreaLight *>(b.scene.lights.back().get());
+  const Vec3 d     = (FILL_TARGET - FILL_CENTER).normalized();
+  // plane emits toward local +z, so aim local -z away from the target
+  b.scene.instances.emplace_back(b.primitive(b.plane, b.lambertian(R3(0)), light),
+    translate(aim(scale({FILL_HALF.x, FILL_HALF.y, 1}), -d), FILL_CENTER), *b.vacuum, *b.vacuum,
+    Transform::I());
 }
 
 /// @brief warm sphere bulb in a brass shade aimed at the cube, on a post and arm
@@ -532,17 +564,26 @@ void addDesk(Builder &b) {
 // *********************************************************************************************
 /// @section hero
 
+/// @brief repo teapot mesh, loaded once and shared by the jade teapot and glass paperweight
+Geometry *teapotGeometry(Builder &b) {
+  static Geometry *g     = nullptr;
+  static Scene    *owner = nullptr;
+  if (!g || owner != &b.scene) {
+    g     = b.geometry(std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(TEAPOT_OBJ)));
+    owner = &b.scene;
+  }
+  return g;
+}
+
 /// @brief repo Utah teapot (newell, z-up, spout +x) as the jade teapot placeholder
 /// TODO: separate body/lid meshes; TODO: roughness texture (frosted 0.35 -> polished 0.03 over
 /// 1.5 cm from the rind edge), uniform JADE_ALPHA for now
 void addTeapot(Builder &b, Material *jade, const Medium &jade_med) {
-  Geometry *g =
-    b.geometry(std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(TEAPOT_OBJ)));
   const Transform T =
     translate(rotate(rotate(scale(R3(TEAPOT_LENGTH / TEAPOT_OBJ_LENGTH)), {1, 0, 0}, -PI_2),
                 {0, 1, 0}, TEAPOT_YAW),
       TEAPOT_POS + R3(0, TEAPOT_BASE_Y, 0));
-  b.place(b.primitive(g, jade), T, jade_med);
+  b.place(b.primitive(teapotGeometry(b), jade), T, jade_med);
 }
 
 /// @brief placeholder rind: flattened ellipsoid under the teapot + block hugging the back-left
@@ -562,7 +603,7 @@ void addRind(Builder &b) {
 /// @section priority 1 props
 
 /// TODO: graph-paper sketch texture on the top two sheets (constant albedo for now)
-void addPaperStack(Builder &b) {
+void addPaperStack(Builder &b, const Layout &l) {
   PCG32     rng(SEED + 1);
   Material *paper  = b.lambertian(PAPER_ALBEDO);
   Material *sketch = b.lambertian(SKETCH_ALBEDO);
@@ -570,7 +611,7 @@ void addPaperStack(Builder &b) {
     const R1 yaw = (2 * rng.flt() - 1) * PAPER_MAX_ROT;
     R3       off = {
       (2 * rng.flt() - 1) * PAPER_MAX_OFFSET, 0, (2 * rng.flt() - 1) * PAPER_MAX_OFFSET};
-    if (i == PAPER_SLID_IDX) { off += PAPER_SLID_OFFSET; }
+    if (i == PAPER_SLID_IDX) { off += l.paper_slide; }
     const R1 y = EPS + i * (PAPER_T + EPS) + 0.5f * PAPER_T; // EPS-separated layers
     b.box(i + 2 >= PAPER_COUNT ? sketch : paper, PAPER_CENTER + off + R3(0, y, 0),
       {PAPER_W, PAPER_T, PAPER_L}, yaw);
@@ -581,6 +622,14 @@ void addPaperStack(Builder &b) {
 void addGlassCube(Builder &b, const Layout &l) {
   const Medium &glass = b.medium(std::make_unique<NonScatteringMedium>(CUBE_IOR, 0, 0));
   Material     *mat   = b.material(std::make_unique<Dielectric>(constTex<R2>(R2(CUBE_ALPHA))));
+  if (TEAPOT_PAPERWEIGHT) { // solid glass teapot resting on the stack in place of the cube
+    const Transform T = translate(
+      rotate(rotate(scale(R3(PAPERWEIGHT_LENGTH / TEAPOT_OBJ_LENGTH)), {1, 0, 0}, -PI_2),
+        {0, 1, 0}, PAPERWEIGHT_YAW),
+      R3(l.cube_center.x, l.stack_top + EPS, l.cube_center.z));
+    b.place(b.primitive(teapotGeometry(b), mat), T, glass);
+    return;
+  }
   b.box(mat, l.cube_center, R3(CUBE_SIZE), CUBE_YAW, &glass);
 }
 
@@ -689,9 +738,13 @@ void addDustParticles(Builder &b, const Layout &l) {
   const Basis shaft = orthoBasis(l.sun_dir);
 
   auto valid = [](const Pnt3 &p) {
-    if (p.y < DUST_PARTICLE_MIN_Y || p.z < DUST_LO.z + 1) { return false; }
-    if ((p - LAMP_HEAD).norm() < 9) { return false; }                     // lamp head
-    if (p.x > 15 && p.x < 27 && p.z > -31 && p.z < -25) { return false; } // post + arm
+    if (p.y < DUST_PARTICLE_MIN_Y || p.z < DUST_LO.z + 1 || p.x < DUST_LO.x + 1) {
+      return false;
+    }
+    if ((p - LAMP_HEAD).norm() < 9) { return false; } // lamp head
+    if (p.x > LAMP_HEAD.x - 3 && p.x < LAMP_BASE.x + 3 && abs(p.z - LAMP_BASE.z) < 3) {
+      return false; // post + arm
+    }
     return true;
   };
   auto sample = [&](Pnt3 &p) {
@@ -700,8 +753,8 @@ void addDustParticles(Builder &b, const Layout &l) {
         const R1 t   = 0.1f + 0.75f * rng.flt();
         const R1 r   = DUST_SHAFT_RADIUS * rng.flt(); // linear in r: denser near the axis
         const R1 phi = TWO_PI * rng.flt();
-        p = WINDOW_CENTER + t * (SUN_TARGET - WINDOW_CENTER) + shaft.e0 * (r * cos(phi)) +
-            shaft.e1 * (r * sin(phi));
+        p            = l.window_center + t * (SUN_PATCH_CENTER - l.window_center) +
+                       shaft.e0 * (r * cos(phi)) + shaft.e1 * (r * sin(phi));
       } else {
         p = DUST_SCATTER_LO +
             R3(rng.flt(), rng.flt(), rng.flt()) * (DUST_SCATTER_HI - DUST_SCATTER_LO);
@@ -746,6 +799,7 @@ std::unique_ptr<Scene> jadeTeapot() {
   addCamera(b);
   addDust(b); // sets the exterior medium of every prop
   addSun(b, l);
+  if (ENABLE_FILL) { addFill(b); }
 
   // shared jade
   const Medium &jade_med = b.medium(std::make_unique<HomogenousMedium>(JADE_IOR,
@@ -754,12 +808,12 @@ std::unique_ptr<Scene> jadeTeapot() {
   Material     *jade_frosted =
     b.material(std::make_unique<Dielectric>(constTex<R2>(R2(JADE_FROSTED_ALPHA))));
 
-  if (ENABLE_WALL) { addWindowWall(b); }
+  if (ENABLE_WALL) { addWindowWall(b, l); }
   if (ENABLE_LAMP) { addLamp(b, l); }
   if (ENABLE_DESK) { addDesk(b); }
   if (ENABLE_TEAPOT) { addTeapot(b, jade, jade_med); }
   if (ENABLE_RIND) { addRind(b); }
-  if (ENABLE_PAPER_STACK) { addPaperStack(b); }
+  if (ENABLE_PAPER_STACK) { addPaperStack(b, l); }
   if (ENABLE_GLASS_CUBE) { addGlassCube(b, l); }
   if (ENABLE_PENCIL) { addPencil(b); }
   if (ENABLE_DISH) { addDish(b); }

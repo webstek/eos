@@ -39,8 +39,14 @@ struct Transform {
   inline Vec3   forwardVec(const Vec3 &vec) const { return x * vec.x + y * vec.y + z * vec.z; }
   inline Nrm3   forwardNrm(const Nrm3 &nrm) const { return u * nrm.x + v * nrm.y + w * nrm.z; }
   inline Ray    forward(const Ray &ray) const { return {forwardPnt(ray.o), forwardVec(ray.u)}; }
+  /// @brief axis-aligned bounds enclosing all 8 transformed corners
   inline Bounds forward(const Bounds &bnd) const {
-    return {forwardPnt(bnd.lb), forwardPnt(bnd.ub)};
+    Bounds out;
+    for (u8 i = 0; i < 8; ++i) {
+      out += forwardPnt({i & 1 ? bnd.ub.x : bnd.lb.x, i & 2 ? bnd.ub.y : bnd.lb.y,
+        i & 4 ? bnd.ub.z : bnd.lb.z});
+    }
+    return out;
   }
   inline Basis forward(const Basis &basis) const {
     return Basis(forwardVec(basis.e0).normalized(), forwardVec(basis.e1).normalized(),
@@ -52,8 +58,14 @@ struct Transform {
   inline Vec3   inverseVec(const Vec3 &vec) const { return {u % vec, v % vec, w % vec}; }
   inline Nrm3   inverseNrm(const Nrm3 &nrm) const { return {x % nrm, y % nrm, z % nrm}; }
   inline Ray    inverse(const Ray &ray) const { return {inversePnt(ray.o), inverseVec(ray.u)}; }
+  /// @brief axis-aligned bounds enclosing all 8 inverse-transformed corners
   inline Bounds inverse(const Bounds &bnd) const {
-    return {inversePnt(bnd.lb), inversePnt(bnd.ub)};
+    Bounds out;
+    for (u8 i = 0; i < 8; ++i) {
+      out += inversePnt({i & 1 ? bnd.ub.x : bnd.lb.x, i & 2 ? bnd.ub.y : bnd.lb.y,
+        i & 4 ? bnd.ub.z : bnd.lb.z});
+    }
+    return out;
   }
   inline Basis inverse(const Basis &basis) const {
     return Basis(inverseVec(basis.e0), inverseVec(basis.e1), inverseNrm(basis.e2));
