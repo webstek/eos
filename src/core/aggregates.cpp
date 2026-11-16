@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file aggregates.cpp
-/// @version 0.3
-/// @date 2026-11-06
+/// @version 0.4
+/// @date 2026-11-15
 /// @author Kyle Webster
 /// @brief Aggregate implementations
 // *********************************
@@ -22,22 +22,22 @@ bool GroupAggregate::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   return false;
 }
 
-Option<PrimitiveInteraction> GroupAggregate::intersect(
+Option<InstanceInteraction> GroupAggregate::intersect(
   const Ray &ray, R1 t_min, R1 t_max) const {
   if (t_max < t_min) { return {}; }
   R1       t_hit = t_max; // tracks closest hit
   const R3 inv_u = R1(1) / ray.u;
 
-  Option<PrimitiveInteraction> p_intr = {};
+  Option<InstanceInteraction> intr = {};
   for (auto inst : instances) {
     if (!inst->bounds().intersect(ray, inv_u, t_min, t_max)) { continue; }
     const auto inst_intr = inst->intersect(ray, t_min, t_hit);
     if (!inst_intr) continue;                 // misses instance
     if (inst_intr->geom.t >= t_hit) continue; // another instance is closer
-    p_intr = inst_intr;                       // set new instance hit
-    t_hit  = inst_intr->geom.t;               // update closest hit
+    intr  = inst_intr;                        // set new instance hit
+    t_hit = inst_intr->geom.t;                // update closest hit
   }
-  return p_intr;
+  return intr;
 }
 
 } // namespace eos

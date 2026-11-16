@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file scene.hpp
-/// @version 0.3
-/// @date 2026-07-25
+/// @version 0.4
+/// @date 2026-11-15
 /// @author Kyle Webster
 /// @brief Scene definition
 // ************************
@@ -9,6 +9,12 @@
 
 #include "core/aggregates.hpp"
 #include "core/cameras.hpp"
+#include "core/geometry.hpp"
+#include "core/instance.hpp"
+#include "core/lights.hpp"
+#include "core/materials.hpp"
+#include "core/media.hpp"
+#include "core/primitive.hpp"
 
 #include <vector>
 
@@ -27,12 +33,12 @@ struct SceneConfig {
 struct Scene {
   std::unique_ptr<Camera>                 camera;     ///< camera model
   std::vector<std::unique_ptr<Aggregate>> aggregates; ///< collections of instances
-  std::vector<Instance>                   instances;  ///< transformed primitive
-  std::vector<Primitive>                  primitives; ///< geometry+medium boundary+[surface]
-  std::vector<std::unique_ptr<Geometry>>  geometry;   ///< shapes | meshes
-  std::vector<std::unique_ptr<Medium>>    media;      ///< medium properties
-  std::vector<std::unique_ptr<Material>>  materials;  ///< surface properties
-  std::vector<std::unique_ptr<Light>>     lights;     ///< light sources
+  std::vector<Instance>                  instances; ///< transformed primitive + medium boundary
+  std::vector<Primitive>                 primitives; ///< geometry + [surface]
+  std::vector<std::unique_ptr<Geometry>> geometry;   ///< shapes | meshes
+  std::vector<std::unique_ptr<Medium>>   media;      ///< medium properties
+  std::vector<std::unique_ptr<Material>> materials;  ///< surface properties
+  std::vector<std::unique_ptr<Light>>    lights;     ///< light sources
 
   ReqPtr<Camera> getCamera() const { return camera.get(); }
 };

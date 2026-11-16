@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file aggregates.hpp
-/// @version 0.6
-/// @date 2026-08-04
+/// @version 0.7
+/// @date 2026-11-15
 /// @author Kyle Webster
 /// @brief Aggregate definitions
 // *****************************
@@ -18,7 +18,7 @@
 namespace eos {
 
 /// @brief Aggregate: a collection of instances
-class Aggregate : public Intersectable<PrimitiveInteraction> {
+class Aggregate : public Intersectable<InstanceInteraction> {
 protected:
   std::vector<ReqPtr<Instance>> instances; ///< list of instances in the aggregate
   Bounds                        bound;     ///< bounds of all instances inside
@@ -47,8 +47,8 @@ public:
     }
   }
 
-  bool                         intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
-  Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+  bool                        intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
+  Option<InstanceInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
 };
 
 /// @brief spatial tree of instances

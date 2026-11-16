@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.7
-/// @date 2026-08-20
+/// @version 0.8
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
@@ -122,16 +122,6 @@ MajorantSample HomogenousMedium::sampleMajorant(
 // *********************************************************************************************
 /// @section HeterogeneousMedium implementation
 
-MajorantInfo HeterogeneousMedium::lookupMajorant(const Ray &ray) const {
-  const R3   res = retype<R1>(maj_grid->res());
-  const R3   p   = max(R3(0), min((ray.o + ray.u * TOL) * res, res - 1));
-  const N3   idx = retype<u32>(p);
-  const Vec3 t0  = (retype<R1>(idx) / res - ray.o) / ray.u;
-  const Vec3 t1  = (retype<R1>(idx + 1) / res - ray.o) / ray.u;
-  const Vec3 tf  = max(t0, t1);
-  return {min(tf.x, tf.y, tf.z), maj_grid->data.at(idx.x, idx.y, idx.z)};
-}
-
 std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> HeterogeneousMedium::computeMajGrid(
   const N3 &res, R1 scale, u32 steps) {
   auto grid = std::make_unique<LUT3D<Attenuation, LUTMode::NEAREST>>(res.x, res.y, res.z);
@@ -155,6 +145,17 @@ std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> HeterogeneousMedium::compu
     }
   }
   return grid;
+}
+
+MajorantInfo HeterogeneousMedium::lookupMajorant(const Ray &ray) const {
+  const R3   res   = retype<R1>(maj_grid->res());
+  const R3   p     = max(R3(0), min((ray.o + ray.u * TOL) * res, res - 1));
+  const N3   idx   = retype<u32>(p);
+  const R3   inv_u = 1 / ray.u;
+  const Vec3 t0    = (retype<R1>(idx) / res - ray.o) * inv_u;
+  const Vec3 t1    = (retype<R1>(idx + 1) / res - ray.o) * inv_u;
+  const Vec3 tf    = max(t0, t1);
+  return {min(tf.x, tf.y, tf.z), maj_grid->data.at(idx.x, idx.y, idx.z)};
 }
 
 Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) const {
@@ -193,7 +194,7 @@ MajorantSample HeterogeneousMedium::sampleMajorant(
   if (d >= d_maj) { // exits majorant segment
     const Attenuation T_exit = exp(-sigma_maj * d_maj);
     const R3          pdf    = T_exit;
-    const bool        exit   = maj.dist + ctx.t_min >= ctx.t_max;
+    const bool        exit   = t_maj == ctx.t_max;
     return {pdf, ctx.t_min + d_maj, T_exit, sigma_maj, {}, exit};
   }
 

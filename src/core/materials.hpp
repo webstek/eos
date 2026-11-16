@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.8
-/// @date 2026-11-13
+/// @version 0.9
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
@@ -65,8 +65,8 @@ class DeltaDielectric : public Material {
 public:
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    R1 ior_i = geom.exiting ? media.interior->ior : media.exterior->ior;
-    R1 ior_t = geom.exiting ? media.exterior->ior : media.interior->ior;
+    R1 ior_i = geom.exiting ? media.interior.medium->ior : media.exterior.medium->ior;
+    R1 ior_t = geom.exiting ? media.exterior.medium->ior : media.interior.medium->ior;
     return DeltaDielectricBSDF(ior_i, ior_t);
   }
 };
@@ -80,8 +80,8 @@ public:
 
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    return DielectricBSDF(
-      alpha->eval(geom.uv), media.exterior->ior, media.interior->ior, geom.exiting);
+    return DielectricBSDF(alpha->eval(geom.uv), media.exterior.medium->ior,
+      media.interior.medium->ior, geom.exiting);
   }
 };
 
@@ -98,8 +98,8 @@ public:
 
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    return ConductorBRDF(
-      alpha->eval(geom.uv), k_r->eval(geom.uv), tint->eval(geom.uv), media.exterior->ior);
+    return ConductorBRDF(alpha->eval(geom.uv), k_r->eval(geom.uv), tint->eval(geom.uv),
+      media.exterior.medium->ior);
   }
 };
 

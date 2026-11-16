@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.28
-/// @date 2026-11-14
+/// @version 0.29
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -97,7 +97,7 @@ Radiance SurfaceScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
     }
 
     // get medium ray is traveling through for transmittance from last hit
-    ReqPtr<Medium> medium_i = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
+    ReqPtr<Medium> medium_i = intr->medium().medium;
     if (!medium_i->scatters) {
       const Attenuation Tr = medium_i->transmittance(r, intr->geom.t);
       if (!Tr.nonzero()) { break; } // zero transmittance
@@ -203,7 +203,7 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
     }
 
     // get medium for current ray
-    ReqPtr<Medium> medium = intr->geom.exiting ? intr->media.interior : intr->media.exterior;
+    ReqPtr<Medium> medium = intr->medium().medium;
     const R1       t_max  = intr->geom.t;
 
     // sample free-path distance
@@ -225,7 +225,7 @@ Radiance VolumeScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler)
 
       // sample direct lighting at scattering point
       const LightSampleCtx l_ctx(p);
-      L += beta * sampleLd(l_ctx, u_o, pf, intr->medium(), sampler);
+      L += beta * sampleLd(l_ctx, u_o, pf, intr->medium().medium, sampler);
 
       // update MIS temps for next loop
       prev_l_ctx = l_ctx;
@@ -277,7 +277,7 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
     Tr *= medium->transmittance(ray, intr->geom.t);
     ray = intr->continueRay(ray);
     d -= intr->geom.t + TOL;
-    medium = intr->transmittedMedium();
+    medium = intr->transmittedMedium().medium;
   }
   // last segment contribution
   Tr *= medium->transmittance(ray, d);
@@ -338,7 +338,7 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
     // sample medium ray is passing through
     const Vec3     u_o         = -r.u;
     bool           vol_scatter = false;
-    ReqPtr<Medium> medium      = intr->medium();
+    ReqPtr<Medium> medium      = intr->medium().medium;
     TransferSample trs;
     if (!medium->scatters) {  // no scattering, don't get equiangular ctx
       R1 U_eq = sampler.R1(); // always draw equiangular random number
@@ -430,8 +430,8 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
 
     const LightSampleCtx l_ctx(intr->geom);
     if (!delta_scatter) { // direct lighting at non-delta surface scattering
-      const Radiance L_d = sampleLd(
-        l_ctx, w_o, bxdf, intr->medium(), intr->transmittedMedium().ptr, sampler, beta, r_s, i);
+      const Radiance L_d = sampleLd(l_ctx, w_o, bxdf, intr->medium().medium,
+        intr->transmittedMedium().medium.ptr, sampler, beta, r_s, i);
       debugMagnitudeCheck(L_d, FIREFLY_THRESH, FF_FMT, "surf_Ld", segs, L_d.supNorm(),
         beta.supNorm(), r_s.avg(), r_l.avg());
       L += L_d;
@@ -506,7 +506,7 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
     r_l /= Tr_seg[i];
     r = intr->continueRay(r);
     d -= intr->geom.t + TOL;
-    medium = intr->transmittedMedium();
+    medium = intr->transmittedMedium().medium;
   }
   // final segment update
   const Attenuation Tr_seg = medium->transmittance(r, d);
@@ -629,8 +629,8 @@ bool SurfBPTIntegrator::randomWalk(PathVertices &verts, const Ray &ray, NumSampl
   return true;
 }
 
-Radiance SurfBPTIntegrator::sampleLd(LightSampleCtx &prev_l_ctx,
-  const PrimitiveInteraction intr, const Vec3 &u, R1 U_light, const R2 &U_Li) const {
+Radiance SurfBPTIntegrator::sampleLd(LightSampleCtx &prev_l_ctx, const InstanceInteraction intr,
+  const Vec3 &u, R1 U_light, const R2 &U_Li) const {
   // get light sample ctx
   const LightSampleCtx light_ctx = {intr.geom.p};
   prev_l_ctx                     = light_ctx;
@@ -862,7 +862,7 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const R1          d2  = l.normSquared();
     const R1          d   = sqrt(d2);
     const Vec3        u   = l / d;
-    const Attenuation Tr  = transmittance({z_t.p, u}, TOL, d - TOL);
+    const Attenuation Tr  = transmittance({z_t.p, u}, d - TOL, sampler);
     if (!Tr.nonzero()) { return 0; } // connection obstructed
     const Vec3  w_iz = z_t.basis.toBasis(u);
     const Vec3  w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
@@ -881,7 +881,7 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const CameraWeSampleCtx We_ctx    = {y_s.p, U_lens};
     const auto              We_sample = camera->sampleWe(We_ctx);
     if (!We_sample) { return 0; } // ray misses sensor
-    const Attenuation Tr = transmittance({y_s.p, We_sample->u}, TOL, We_sample->d - TOL);
+    const Attenuation Tr = transmittance({y_s.p, We_sample->u}, We_sample->d - TOL, sampler);
     if (!Tr.nonzero()) { return 0; }
     const N2          px  = film->pxOf(We_sample->uv_film);
     const Vec3        w_i = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
@@ -903,7 +903,7 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const R1          d2 = l.normSquared();
     const R1          d  = sqrt(d2);
     const Vec3        u  = l / d;
-    const Attenuation Tr = transmittance({z_t.p, u}, TOL, d - TOL);
+    const Attenuation Tr = transmittance({z_t.p, u}, d - TOL, sampler);
     if (!Tr.nonzero()) { return 0; } // occluded connection
     const Vec3        w_iy = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
     const Vec3        w_oy = y_s.basis.toBasis(-u);
@@ -957,21 +957,20 @@ bool BPTIntegrator::randomWalk(
     }
 
     // account for participating media
-    ReqPtr<Medium> medium = intr->medium();
+    MediumInstance medium = intr->medium();
     bool           exited = false;
-    if (medium->scatters) {
+    if (medium.scatters()) {
       // delta tracking
       Attenuation Tr        = 1;
       bool        absorbed  = false;
       bool        scattered = false;
       R1          t         = 0;
       const R1    t_max     = intr->geom.t;
-      const Ray   r_local   = intr->trans->inverse(r);
       NumSampler  maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
       maj_sampler.setSampleIdx(0);
       while (true) { // delta tracking loop
-        const MajorantSampleCtx ctx        = {r_local, t, t_max};
-        const auto              maj_sample = medium->sampleMajorant(ctx, i, maj_sampler.R1());
+        const MajorantSampleCtx ctx        = {r, t, t_max};
+        const auto              maj_sample = medium.sampleMajorant(ctx, i, maj_sampler.R1());
         Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
         if (maj_sample.exited) { // exited medium
           exited = true;
@@ -996,7 +995,11 @@ bool BPTIntegrator::randomWalk(
           break;                              // exit delta-tracking
         } else if (U_lobe < p_abs + p_scat) { // scattering, add vertex, continue path
           scattered = true;
-          alpha *= Tr * maj_sample.intr->sigma_s / p_scat;
+
+          // update throughput tracking
+          const Attenuation throughput = Tr * maj_sample.intr->sigma_s / p_scat;
+          alpha *= throughput;
+          beta *= throughput;
 
           if (++segs == max_segs) { // max length, add scattering endpoint
             absorbed = true;
@@ -1026,7 +1029,8 @@ bool BPTIntegrator::randomWalk(
             dPdSig_o, dPdSig_i);
 
           // update for next path segment
-          alpha *= pf_sample->phi / dPdSig_next;
+          alpha *= pf_sample->weight;
+          beta *= pf_sample->weight;
           r = {p_intr, u_next};
           break; // exit delta-tracking, continue path
         } else { // null-scattering
@@ -1040,7 +1044,7 @@ bool BPTIntegrator::randomWalk(
       if (scattered) { continue; } // skip surface scattering
     } else {
       exited               = true;
-      const Attenuation Tr = medium->transmittance(r, intr->geom.t);
+      const Attenuation Tr = medium.transmittance(r, intr->geom.t, sampler.R1());
       alpha *= Tr;
       beta *= Tr;
     }
@@ -1102,21 +1106,21 @@ bool BPTIntegrator::randomWalk(
   return true;
 }
 
-Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 t_min, R1 t_max) const {
+Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const {
   Ray         r = ray;
   Attenuation T = 1;
-  R1          d = t_max;
+  R1          d = d_max;
 
   while (true) {
     const auto intr = aggregate->intersect(r, TOL);
     if (!intr) { return T; }       // escaped scene
     if (intr->geom.t >= d - TOL) { // last segment
-      return T * intr->medium()->transmittance(r, d);
+      return T * intr->medium().transmittance(r, d, sampler.R1());
     }
     if (intr->surf) { return 0; } // obstructed
 
     // changes medium
-    T *= intr->medium()->transmittance(r, intr->geom.t);
+    T *= intr->medium().transmittance(r, intr->geom.t, sampler.R1());
     d -= intr->geom.t + TOL;
     r = intr->continueRay(r);
   }

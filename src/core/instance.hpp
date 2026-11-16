@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.5
-/// @date 2026-08-18
+/// @version 0.6
+/// @date 2026-11-15
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -15,22 +15,42 @@
 
 namespace eos {
 
+/// @brief information at instance interaction
+struct InstanceInteraction {
+  GeometryIntersection       geom;  ///< geometry of the interaction
+  MediumBoundary             media; ///< media at the surface interaction
+  Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
+
+  inline Ray continueRay(const Ray &ray) const { return {geom.p + TOL * geom.N(ray.u), ray.u}; }
+  inline MediumInstance medium() const {
+    return geom.exiting ? media.interior : media.exterior;
+  }
+  inline MediumInstance transmittedMedium() const {
+    return geom.exiting ? media.exterior : media.interior;
+  }
+};
+
 /// @brief Instance of a scene primitive
-class Instance : public Intersectable<PrimitiveInteraction> {
+class Instance : public Intersectable<InstanceInteraction> {
 public:
   ReqPtr<Primitive> prim;      ///< pointer to primitive
   Transform         transform; ///< primitive-to-render space transform
+  MediumBoundary    media;     ///< interior and exterior media instance pointers
 
-  Instance(Primitive &p, const Transform &T) : prim(p), transform(T) {
+  Instance(Primitive &p, const Transform &T, ReqPtr<Medium> interior, ReqPtr<Medium> exterior,
+    const Transform &T_exterior_medium)
+      : prim(p), transform(T), media(interior, T, exterior, T_exterior_medium) {
     if (p.surf && p.surf->emission) { p.surf->emission->setGeometry(p.geom.ptr, transform); }
   }
 
   inline Bounds bounds() const { return transform.forward(prim->bounds()); }
-  inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline Option<InstanceInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
-    return {transform.forward(intr->geom), intr->media, intr->surf, &transform};
+    const Option<SurfaceInteraction> s_intr =
+      intr->surf ? intr->surf->interaction(intr->geom, media) : Option<SurfaceInteraction>{};
+    return {transform.forward(intr->geom), media, s_intr};
   }
   inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);

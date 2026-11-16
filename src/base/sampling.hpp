@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.10
-/// @date 2026-08-15
+/// @version 0.11
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -97,14 +97,21 @@ inline R3 sampleUnitHemisphereCosine(const R2 &U) {
   const R1 sinu = sqrt(U.y);
   return {cosp * sinu, sinp * sinu, cosu};
 }
-inline R1 pdfUnitHemisphereCosine(R1 cosu) { return cosu > 0 ? cosu * INV_PI : 0; }
+constexpr R1 pdfUnitHemisphereCosine(R1 cosu) { return cosu > 0 ? cosu * INV_PI : 0; }
+
+/// @brief Henyey-Greenstein phase-function cosine sample
+/// @details
+/// from https://www.pbr-book.org/4ed/Volume_Scattering/Phase_Functions
+constexpr R1 sampleHenyeyGreensteinCos(R1 g, R1 U) {
+  return -0.5 * (1 + sqr(g) - sqr((1 - sqr(g)) / (1 + g - 2 * g * U))) / g;
+}
 
 // *********************************************************************************************
 /// @section multiple importance sampling utilities
 
 /// @brief MIS weight w_f for combining estimators f and g
 /// @warning both pdf_f and pdf_g CANNOT be 0, neither should be though
-inline R1 powerHeuristic(u32 nf, R1 pdf_f, u32 ng, R1 pdf_g) {
+constexpr R1 powerHeuristic(u32 nf, R1 pdf_f, u32 ng, R1 pdf_g) {
   const R1 sqr_f = static_cast<R1>(nf * nf) * pdf_f * pdf_f;
   const R1 sqr_g = static_cast<R1>(ng * ng) * pdf_g * pdf_g;
   return sqr_f / (sqr_f + sqr_g);

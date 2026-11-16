@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.27
-/// @date 2026-11-04
+/// @version 0.29
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -412,7 +412,7 @@ class SurfBPTIntegrator : public PathIntegrator {
   bool randomWalk(PathVertices &verts, const Ray &ray, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
-  Radiance sampleLd(LightSampleCtx &prev_light_ctx, const PrimitiveInteraction intr,
+  Radiance sampleLd(LightSampleCtx &prev_light_ctx, const InstanceInteraction intr,
     const Vec3 &u, R1 U_light, const R2 &U_Li) const;
   Radiance contributeNoDoubleDiffuseScatterNorCDSLPaths(
     const CameraRaySample &c_sample, NumSampler &sampler) const;
@@ -609,8 +609,8 @@ class BPTIntegrator : public PathIntegrator {
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
     const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const;
 
-  /// @brief transmittance between t_min and t_max along a ray starting in init_medium
-  Attenuation transmittance(const Ray &ray, R1 t_min, R1 t_max) const;
+  /// @brief transmittance for a distance d_max along a ray
+  Attenuation transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const;
 
 public:
   BPTIntegrator(ReqPtr<Scene> scene, u32 N) : PathIntegrator(scene), max_segs(N) {}

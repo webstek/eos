@@ -1,13 +1,12 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.9
-/// @date 2026-11-14
+/// @version 0.10
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
 #pragma once
 
-#include "base/sampling.hpp"
 #include "base/transform.hpp"
 #include "base/utils.hpp"
 #include "core/numsamplers.hpp"
@@ -95,7 +94,7 @@ struct EquiangularGeom {
 };
 
 // *********************************************************************************************
-/// @section medium interface
+/// @section medium interface and instance definition
 
 /// @brief medium interface
 class Medium {
@@ -112,6 +111,26 @@ public:
     R1 U_type, R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const = 0;
   virtual MajorantSample sampleMajorant(
     const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const = 0;
+};
+
+struct MediumInstance {
+  ReqPtr<Medium> medium;                 ///< pointer to medium properties
+  Transform      trans = Transform::I(); ///< medium to world-space transform
+
+  R1          ior() const { return medium->ior; }
+  bool        scatters() const { return medium->scatters; }
+  Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const {
+    const Ray &r = trans.inverse(ray);
+    return medium->transmittance(r, t_max, U);
+  }
+  TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
+    R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const {
+    return medium->sampleTransfer(ray, t_max, channel, U_dist, U_type, U_equiangular, p);
+  }
+  MajorantSample sampleMajorant(const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const {
+    MajorantSampleCtx local_ctx = {trans.inverse(ctx.ray), ctx.t_min, ctx.t_max};
+    return medium->sampleMajorant(local_ctx, channel, U_t);
+  }
 };
 
 // *********************************************************************************************
@@ -190,8 +209,8 @@ class HeterogeneousMedium : public Medium {
   /// @brief transform from texture space [0,1]^3 to object space, default [-1,1]^3
   Transform trans = translate(scale(R3(2)), R3(-1));
 
-  /// @brief transforms an object-space point to [0,1]^3
-  inline R3 pToUVW(const Pnt3 &p) const { return trans.inversePnt(p).decimal(); }
+  /// @brief transforms an object-space point to [0,1]^3, clamping at boundaries
+  inline R3 pToUVW(const Pnt3 &p) const { return max(R3(0), min(trans.inversePnt(p), R3(1))); }
 
   std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> maj_grid; ///< derived from sigma_a/s
   std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> computeMajGrid(
@@ -234,11 +253,12 @@ public:
 
 /// @brief boundary between media
 struct MediumBoundary {
-  ReqPtr<Medium> interior; ///< medium inside the boundary
-  ReqPtr<Medium> exterior; ///< medium outside the boundary
+  MediumInstance interior; ///< medium inside the boundary
+  MediumInstance exterior; ///< medium outside the boundary
 
-  MediumBoundary(const Medium &_interior, const Medium &_exterior)
-      : interior(_interior), exterior(_exterior) {}
+  MediumBoundary(ReqPtr<Medium> _interior, const Transform &T_i, ReqPtr<Medium> _exterior,
+    const Transform &T_e)
+      : interior(_interior, T_i), exterior(_exterior, T_e) {}
 };
 
 /// @brief tracks which medium a ray should transition into/from at medium boundaries

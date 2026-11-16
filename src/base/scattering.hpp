@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file scattering.hpp
-/// @version 0.3
-/// @date 2026-11-12
+/// @version 0.4
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Scattering routines
 // ***************************
@@ -161,5 +161,13 @@ struct TrowbridgeReitzGGX {
     return Ne;
   }
 };
+
+// *********************************************************************************************
+/// @section phase functions
+
+constexpr R1 henyeyGreenstein(R1 cosu, R1 g) {
+  const R1 denom = 1 + sqr(g) + 2 * g * cosu;
+  return INV_4PI * (1 - sqr(g)) / (denom * sqrt(max(0, denom)));
+}
 
 } // namespace eos

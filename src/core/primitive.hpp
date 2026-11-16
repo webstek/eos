@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file primitive.hpp
-/// @version 0.8
-/// @date 2026-08-18
+/// @version 0.9
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Primitive definitions
 // *****************************
@@ -9,7 +9,6 @@
 
 #include "base/utils.hpp"
 #include "core/geometry.hpp"
-#include "core/media.hpp"
 #include "core/surface.hpp"
 #include "interface/intersectable.h"
 
@@ -17,30 +16,17 @@ namespace eos {
 
 /// @brief information at primitive intersection
 struct PrimitiveInteraction {
-  GeometryIntersection       geom;  ///< geometry of interaction
-  MediumBoundary             media; ///< interior and exterior media
-  Option<SurfaceInteraction> surf;  ///< possible surface properties at interaction
-  const Transform           *trans; ///< transform to world space
-
-  inline Ray continueRay(const Ray &ray) const { return {geom.p + TOL * geom.N(ray.u), ray.u}; }
-  inline ReqPtr<Medium> medium() const {
-    return geom.exiting ? media.interior : media.exterior;
-  }
-  inline ReqPtr<Medium> transmittedMedium() const {
-    return geom.exiting ? media.exterior : media.interior;
-  }
+  GeometryIntersection geom; ///< geometry of interaction
+  Option<Surface>      surf; ///< possible surface properties at interaction
 };
 
 /// @brief primitive object: geometry + surface + medium
 class Primitive : public Intersectable<PrimitiveInteraction> {
 public:
-  ReqPtr<Geometry> geom;  ///< geometric properties
-  MediumBoundary   media; ///< interior and exterior media
-  Option<Surface>  surf;  ///< surface properties
-  Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media)
-      : geom(_geom), media(_media), surf({}) {}
-  Primitive(ReqPtr<Geometry> _geom, const MediumBoundary &_media, const Surface &_surf)
-      : geom(_geom), media(_media), surf(_surf) {}
+  ReqPtr<Geometry> geom; ///< geometric properties
+  Option<Surface>  surf; ///< surface properties
+  Primitive(ReqPtr<Geometry> _geom) : geom(_geom), surf({}) {}
+  Primitive(ReqPtr<Geometry> _geom, const Surface &_surf) : geom(_geom), surf(_surf) {}
 
   /// @brief gets the primitive's bounds
   inline Bounds                       bounds() const { return geom->bounds(); }
@@ -48,8 +34,8 @@ public:
   inline Option<PrimitiveInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     auto gintr = geom->intersect(ray, t_min, t_max);
     if (!gintr) return {};
-    if (!surf) return {gintr.val, media, Option<SurfaceInteraction>{}};
-    return {gintr.val, media, surf->interaction(gintr.val, media)};
+    if (!surf) return {gintr.val, Option<Surface>{}};
+    return {gintr.val, surf};
   }
   /// @brief returns true if the ray intersects the primitive at all
   inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {

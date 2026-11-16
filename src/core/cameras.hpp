@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file cameras.hpp
-/// @version 0.10
-/// @date 2026-09-28
+/// @version 0.11
+/// @date 2026-11-15
 /// @author Kyle Webster
 /// @brief Camera definitions
 // **************************
@@ -74,6 +74,9 @@ public:
   inline virtual R1 W_e1(R1 cos_theta) const { return dPdProjSig(cos_theta); }
 };
 
+// *********************************************************************************************
+/// @section camera implementations
+
 /// @brief perspective camera
 class PerspectiveCamera : public Camera {
   R2 dim;          ///< film world-space dimensions
@@ -136,5 +139,7 @@ public:
     return image_dist * image_dist / (dim.x * dim.y * pow(cos_theta, 4));
   }
 };
+
+/// TODO: orthographic camera
 
 } // namespace eos
