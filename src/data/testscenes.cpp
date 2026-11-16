@@ -6,7 +6,7 @@
 /// @brief Procedural test scene definitions
 // *****************************************
 
-#include "core/testscenes.hpp"
+#include "data/testscenes.hpp"
 
 #include "core/aggregates.hpp"
 #include "core/cameras.hpp"

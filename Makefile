@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.9
-# date: 2026-08-15
+# version: 0.10
+# date: 2026-11-16
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -11,6 +11,7 @@ BIN := ./bin
 CMD := ./src/cmd
 BASE := $(wildcard ./src/base/*.cpp)
 CORE := $(wildcard ./src/core/*.cpp)
+DATA := $(wildcard ./src/data/*.cpp)
 LIB := $(wildcard ./lib/*.cpp)
 INCLUDE := -I./src -I./lib
 OPTFLAGS := -O3 -DNDEBUG
@@ -60,7 +61,7 @@ nolowdiscrepancy:
 	@:
 
 # ** Build targets *****************************************************************************
-EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(LIB)
+EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(DATA) $(LIB)
 EOS_OBJ = \
 	$(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
 eos: bin $(EOS_OBJ)

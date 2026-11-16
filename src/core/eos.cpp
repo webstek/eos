@@ -1,14 +1,14 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.21
-/// @date 2026-11-13
+/// @version 0.22
+/// @date 2026-11-16
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
 
 #include "core/eos.hpp"
-#include "core/testscenes.hpp"
 #include "data/energynormalization.hpp"
+#include "data/testscenes.hpp"
 
 #include <filesystem>
 
@@ -23,7 +23,7 @@ void Eos::run() {
   std::unique_ptr<Scene> scene;
   switch (config.scene.mode) {
   case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(materialTest);
+    scene = scene_loader.loadScene(jadeTeapot);
     break;
   case SceneLoadMode::FILE:
     scene = scene_loader.loadScene(config.scene.path);
