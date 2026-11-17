@@ -23,7 +23,7 @@ struct EosConfig {
   FilmConfig           film;            ///< image/film options
   SceneConfig          scene;           ///< scene loading options
   PathIntegratorConfig integrator;      ///< integrator options
-  bool                 report_progress; ///< print progress bar and ETA
+  bool                 report_progress; ///< print stage messages, progress bar, and ETA
   u32                  spw;             ///< samples rendered per progress wave
   u32                  spc;             ///< write a preview image every n waves (0 = off)
 };

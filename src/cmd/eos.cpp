@@ -71,7 +71,8 @@ int main(int argc, char *argv[]) {
   app.add_option("-b,--max-segments", max_segments, "Maximum number of path segments")
     ->capture_default_str();
 
-  app.add_flag("!--noreport-progress", report_progress, "Disable progress bar and ETA");
+  app.add_flag(
+    "!--noreport-progress", report_progress, "Disable stage messages, progress bar, and ETA");
 
   app.add_option("-W,--spw", spw, "Samples per wave")->capture_default_str();
 

@@ -358,8 +358,8 @@ std::unique_ptr<Scene> materialTest() {
       spheres.push_back({scene->primitives.size() - 1, 0, x, &interior});
     };
     addMediumSphere(sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, tint(c), 0)));
-    addMediumSphere(sweepX(4),
-      addMedium(std::make_unique<HomogenousMedium>(1, tint(c), 10, 0, IsotropicPF())));
+    addMediumSphere(sweepX(4), addMedium(std::make_unique<HomogenousMedium>(
+                                 1, tint(c), 10, 0, HenyeyGreensteinPF(-0.5))));
     addMediumSphere(
       sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1,
                    std::make_unique<ConstTex<Attenuation>>(tint(c)),
@@ -426,6 +426,72 @@ std::unique_ptr<Scene> materialTest() {
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
 
+  return scene;
+}
+
+// *********************************************************************************************
+std::unique_ptr<Scene> teapotMaterialTest() {
+  auto scene = std::make_unique<Scene>();
+
+  // Teapot material: swap the boundary BSDF or the interior volume textures here.
+  auto teapot_surface = std::make_unique<DeltaDielectric>();
+  auto teapot_interior = std::make_unique<HeterogeneousMedium>(1.45f,
+    std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
+    std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
+    IsotropicPF(), N3(1)); // A single majorant cell covers both checker densities.
+  const auto *teapot_mat = teapot_surface.get();
+  const auto &interior   = *teapot_interior;
+  scene->materials.emplace_back(std::move(teapot_surface));
+  scene->media.emplace_back(std::move(teapot_interior));
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  const auto &vacuum = *scene->media.back();
+
+  const Pnt3 from     = {3.5, -12, 6.5};
+  const Pnt3 to       = {0, 0, 1.75};
+  const R2   film_dim = {0.036f, 0.036f * 9 / 16};
+  scene->camera = std::make_unique<PerspectiveCamera>(
+    look(from, to), film_dim, 0.049f, (to - from).norm());
+
+  scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/teapot_solid_res96.obj")));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+
+  scene->materials.emplace_back(std::make_unique<Conductor>(
+    constTex<R2>(R2(0.28f)), constTex(R3(0.62f)), constTex(R3(0.9f))));
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f))));
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
+  auto overhead_light = std::make_unique<AreaLight>(Radiance(10), false);
+  auto *light         = overhead_light.get();
+  scene->lights.emplace_back(std::move(overhead_light));
+
+  scene->primitives.emplace_back(scene->geometry[0].get(), Surface(teapot_mat, nullptr));
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
+  scene->primitives.emplace_back(
+    scene->geometry[2].get(), Surface(scene->materials[2].get(), nullptr));
+  scene->primitives.emplace_back(
+    scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
+
+  const R3     pedestal_half = {3.5f, 2.35f, 0.4f};
+  const Bounds teapot_bounds = scene->geometry[0]->bounds();
+  const Pnt3   center        = teapot_bounds.centroid();
+  const Vec3   teapot_offset = {-center.x, -center.y,
+    2 * pedestal_half.z - teapot_bounds.lb.z + 0.002f}; // Keep the boundaries distinct.
+  auto &teapot = scene->instances.emplace_back(
+    scene->primitives[0], translate(teapot_offset), interior, vacuum, Transform::I());
+  // Fit the medium's local [-1,1]^3 texture domain around the z-up mesh.
+  teapot.media.interior.trans =
+    translate(scale((teapot_bounds.ub - teapot_bounds.lb) * 0.5f), center + teapot_offset);
+  scene->instances.emplace_back(scene->primitives[1],
+    translate(scale(pedestal_half), {0, 0, pedestal_half.z}), vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back(
+    scene->primitives[2], scale({60, 60, 1}), vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[3],
+    translate(scale({4.5f, 3.8f, 0.22f}), {-1, -2, 7}), vacuum, vacuum, Transform::I());
+
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
   return scene;
 }
 

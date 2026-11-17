@@ -102,8 +102,11 @@ TriMesh::TriMesh(std::filesystem::path obj) {
   prim_bounds.reserve(faces.size());
   for (u32 i = 0; i < faces.size(); i++) { prim_bounds.push_back(tri(i).bounds()); }
 
-  const auto       order = bvh.build(prim_bounds, 4); // build using bounds
-  std::vector<Tri> ordered_faces(faces.size());       // reorder faces for bvh-order access
+  const auto order = bvh.build(prim_bounds, 4); // build using bounds
+
+  // reorder faces for bvh-order access
+  std::vector<Tri> ordered_faces;
+  ordered_faces.reserve(faces.size());
   for (u32 k = 0; k < faces.size(); k++) { ordered_faces[k] = faces[order[k]]; }
   faces = std::move(ordered_faces);
 }

@@ -23,6 +23,11 @@ std::unique_ptr<Scene> sphereTrio();
 /// light
 std::unique_ptr<Scene> materialTest();
 
+/// @brief solid dielectric teapot with a heterogeneous interior under an overhead area light
+std::unique_ptr<Scene> teapotMaterialTest();
+
+std::unique_ptr<Scene> bunnyTest();
+
 /// @brief jade carver's bench: carved jade teapot, dusty sun shaft, lamp-lit glass cube caustic
 std::unique_ptr<Scene> jadeTeapot();
 
