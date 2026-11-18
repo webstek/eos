@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file utils.hpp
-/// @version 0.10
-/// @date 2026-08-20
+/// @version 0.11
+/// @date 2026-11-17
 /// @author Kyle Webster
 /// @brief Utilities
 // *****************
@@ -50,6 +50,10 @@ public:
 
   /// @brief pointer to stored value
   inline const T *operator->() const {
+    if (!exists) assert(false && "-> called on NullType");
+    return &val;
+  }
+  inline T *operator->() {
     if (!exists) assert(false && "-> called on NullType");
     return &val;
   }

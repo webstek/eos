@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file numeric.hpp
-/// @version 0.20
-/// @date 2026-08-16
+/// @version 0.21
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Numeric structs
 // ***********************
@@ -64,6 +64,9 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
 [[nodiscard]] constexpr R1 sign(R1 x) noexcept { return x >= 0 ? 1 : -1; }
 [[nodiscard]] constexpr R1 clamp(R1 lb, R1 x, R1 ub) noexcept { return min(ub, max(x, lb)); }
 [[nodiscard]] constexpr R1 safeInv(R1 x) noexcept { return clamp(-INV_MAX, 1 / x, INV_MAX); }
+[[nodiscard]] constexpr R1 decimal(R1 x) noexcept {
+  return x - static_cast<R1>(static_cast<u64>(x));
+}
 
 // *********************************************************************************************
 /// @section 2-dimensional numbers

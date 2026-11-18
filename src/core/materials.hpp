@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.9
-/// @date 2026-11-16
+/// @version 0.10
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
@@ -16,6 +16,8 @@
 #include "core/textures.hpp"
 
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 
 namespace eos {
 
@@ -100,6 +102,42 @@ public:
     const GeometryIntersection &geom, const MediumBoundary &media) const override {
     return ConductorBRDF(alpha->eval(geom.uv), k_r->eval(geom.uv), tint->eval(geom.uv),
       media.exterior.medium->ior);
+  }
+};
+
+/// @brief mixture material
+class MixtureMaterial : public Material {
+  static constexpr u8 MAX_MATS = MixtureBxDF::MAX_BXDFS;
+  OptPtr<Material>    materials[MAX_MATS];
+  u8                  count;
+
+public:
+  MixtureMaterial(std::initializer_list<OptPtr<Material>> _materials) {
+    u8 i = 0;
+    for (auto &m : _materials) {
+      if (i >= MAX_MATS) { assert(false && "too many materials to form a mixture"); }
+      materials[i++] = m;
+    }
+    count = i;
+  }
+
+  inline BxDF bxdf(
+    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    std::array<SingleBxDF, MAX_MATS> bxdfs{};
+    for (u8 i = 0; i < count; i++) {
+      bxdfs[i] = std::visit(
+        [](const auto &b) -> SingleBxDF {
+          if constexpr (std::is_same_v<std::decay_t<decltype(b)>, MixtureBxDF>) {
+            throw std::invalid_argument("nested mixture materials are not supported");
+          } else {
+            return b;
+          }
+        },
+        materials[i]->bxdf(geom, media));
+    }
+    const R1 ior_i = geom.exiting ? media.interior.ior() : media.exterior.ior();
+    const R1 ior_t = geom.exiting ? media.exterior.ior() : media.interior.ior();
+    return MixtureBxDF(std::move(bxdfs), count, ior_i, ior_t);
   }
 };
 

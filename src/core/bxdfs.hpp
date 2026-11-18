@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file bxdfs.hpp
-/// @version 0.11
-/// @date 2026-11-13
+/// @version 0.12
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief BxDF interface and definitions
 // **************************************
@@ -15,7 +15,9 @@
 #include "base/utils.hpp"
 #include "data/energynormalization.hpp"
 
+#include <array>
 #include <concepts>
+#include <stdexcept>
 #include <variant>
 
 namespace eos {
@@ -58,6 +60,7 @@ public:
   bool delta = false;
   R1   ior_i, ior_t; /// to satisfy interface
 
+  LambertianBRDF() = default;
   LambertianBRDF(const Attenuation &k_d) : k_d(k_d) {}
 
   inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
@@ -73,7 +76,7 @@ public:
     return {pdf, w_f, INV_PI * k_d, k_d, false};
   };
 };
-static_assert(BxDFInterface<LambertianBRDF>, "interface not met");
+static_assert(BxDFInterface<LambertianBRDF>, "BxDF interface not met");
 
 /// @brief delta reflection
 class DeltaBRDF {
@@ -83,6 +86,7 @@ public:
   bool delta = true;
   R1   ior_i, ior_t; // only to satisfy interface
 
+  DeltaBRDF() = default;
   DeltaBRDF(const Attenuation &k) : k_s(k) {}
 
   inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
@@ -96,7 +100,7 @@ public:
     return {pdf, w_f, k_s / w.z, k_s, false};
   }
 };
-static_assert(BxDFInterface<DeltaBRDF>, "interface not met");
+static_assert(BxDFInterface<DeltaBRDF>, "BxDF interface not met");
 
 /// @brief delta dielectric bsdf
 class DeltaDielectricBSDF {
@@ -105,6 +109,7 @@ public:
   R1   ior_i;
   R1   ior_t;
 
+  DeltaDielectricBSDF() = default;
   DeltaDielectricBSDF(R1 _ior_i, R1 _ior_t) : ior_i(_ior_i), ior_t(_ior_t) {}
 
   inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const { return 0; }
@@ -114,7 +119,7 @@ public:
   Option<BxDFSample> sampleDir(
     const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
 };
-static_assert(BxDFInterface<DeltaDielectricBSDF>, "interface not met");
+static_assert(BxDFInterface<DeltaDielectricBSDF>, "BxDF interface not met");
 
 /// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet dielectric
 class DielectricBSDF {
@@ -132,9 +137,9 @@ class DielectricBSDF {
 
 public:
   bool delta = false;
-  R1   ior_i;
-  R1   ior_t;
+  R1   ior_i, ior_t;
 
+  DielectricBSDF() = default;
   DielectricBSDF(const R2 &_alpha, R1 _ior_ext, R1 _ior_int, bool exiting)
       : ggx(_alpha), ior_ext(_ior_ext), ior_int(_ior_int), ior_i(exiting ? _ior_int : _ior_ext),
         ior_t(exiting ? _ior_ext : _ior_int) {}
@@ -144,7 +149,7 @@ public:
   Option<BxDFSample> sampleDir(
     const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
 };
-static_assert(BxDFInterface<DielectricBSDF>, "interface not met");
+static_assert(BxDFInterface<DielectricBSDF>, "BxDF interface not met");
 
 /// @brief Smith shadowing/masking Trowbridge-Reitz/GGX NDF microfacet conductor
 class ConductorBRDF {
@@ -176,6 +181,7 @@ public:
   bool delta = false;
   R1   ior_i, ior_t; // only to satisfy interface
 
+  ConductorBRDF() = default;
   ConductorBRDF(const R2 &alpha, const Attenuation &_k_r, const Attenuation &_tint, R1 _ior_i)
       : ggx(alpha), F0(clampR(_k_r)) {
     const Attenuation n = nFromParams(F0, _tint);
@@ -189,47 +195,108 @@ public:
   Option<BxDFSample> sampleDir(
     const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const;
 };
-static_assert(BxDFInterface<ConductorBRDF>, "interface not met");
-
-// *********************************************************************************************
-/// @section BxDF interface implementation
+static_assert(BxDFInterface<ConductorBRDF>, "BxDF interface not met");
 
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
-/// @brief variant including all implemented BxDFs
-using BxDF =
+/// @brief variant of individual, non-mixture BxDFs
+using SingleBxDF =
   BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF, ConductorBRDF>;
+
 namespace bxdf {
 
 /// @brief bxdf delta distribution query
-inline bool isDelta(const BxDF &bxdf) {
-  return std::visit([](const auto b) { return b.delta; }, bxdf);
+template <BxDFInterface... Ts> inline bool isDelta(const BxDFVariant<Ts...> &bxdf) {
+  return std::visit([](const auto &b) { return b.delta; }, bxdf);
 }
 
 /// @brief ratio of eta_t/eta_i
 /// @warning only use on transmission bxdfs
-inline R1 invEta(const BxDF &bxdf) {
-  return std::visit([](const auto b) { return b.ior_t / b.ior_i; }, bxdf);
+template <BxDFInterface... Ts> inline R1 invEta(const BxDFVariant<Ts...> &bxdf) {
+  return std::visit([](const auto &b) { return b.ior_t / b.ior_i; }, bxdf);
 }
 
 /// @brief bxdf evaluation
-inline Attenuation f(const BxDF &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
-  return std::visit([&](const auto b) { return b.f(w_i, w_o); }, bxdf);
+template <BxDFInterface... Ts>
+inline Attenuation f(const BxDFVariant<Ts...> &bxdf, const Vec3 &w_i, const Vec3 &w_o) {
+  return std::visit([&](const auto &b) { return b.f(w_i, w_o); }, bxdf);
 }
 
 /// @brief bxdf direction sampling
-inline Option<BxDFSample> sampleDir(const BxDF &bxdf, const Vec3 &w, R1 U_lobe, const R2 &U_dir,
-  TransportType transport = TransportType::RADIANCE) {
+template <BxDFInterface... Ts>
+inline Option<BxDFSample> sampleDir(const BxDFVariant<Ts...> &bxdf, const Vec3 &w, R1 U_lobe,
+  const R2 &U_dir, TransportType transport = TransportType::RADIANCE) {
   return std::visit(
-    [&](const auto b) { return b.sampleDir(w, U_lobe, U_dir, transport); }, bxdf);
+    [&](const auto &b) { return b.sampleDir(w, U_lobe, U_dir, transport); }, bxdf);
 }
 
 /// @brief bxdf direction sampling solid-angle pdf
-inline R1 pdfDir(const BxDF &bxdf, const Vec3 &w_samp, const Vec3 &w_cond,
+template <BxDFInterface... Ts>
+inline R1 pdfDir(const BxDFVariant<Ts...> &bxdf, const Vec3 &w_samp, const Vec3 &w_cond,
   TransportType transport = TransportType::RADIANCE) {
-  return std::visit([&](const auto b) { return b.pdfDir(w_samp, w_cond, transport); }, bxdf);
+  return std::visit([&](const auto &b) { return b.pdfDir(w_samp, w_cond, transport); }, bxdf);
 }
 
 } // namespace bxdf
+
+/// @brief Mixture BxDF
+class MixtureBxDF {
+public:
+  static constexpr u8 MAX_BXDFS = 8;
+
+private:
+  std::array<SingleBxDF, MAX_BXDFS> bxdfs;
+  u8                                count;
+  R1                                inv_count;
+
+public:
+  bool delta = true;
+  R1   ior_i, ior_t;
+
+  MixtureBxDF(std::array<SingleBxDF, MAX_BXDFS> _bxdfs, u8 _count, R1 _ior_i, R1 _ior_t)
+      : bxdfs(std::move(_bxdfs)), count(_count), ior_i(_ior_i), ior_t(_ior_t) {
+    if (count == 0 || count > MAX_BXDFS) {
+      throw std::invalid_argument("mixture must contain between 1 and MAX_BXDFS");
+    }
+    inv_count = 1 / static_cast<R1>(count);
+    for (u8 i = 0; i < count; i++) { delta &= bxdf::isDelta(bxdfs[i]); }
+  }
+
+  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+    Attenuation f_tot = 0;
+    for (u8 i = 0; i < count; i++) { f_tot += bxdf::f(bxdfs[i], w_i, w_o); }
+    return f_tot * inv_count;
+  }
+  inline R1 pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
+    R1 pdf_tot = 0;
+    for (u8 i = 0; i < count; i++) { // equal weighting sum of pdfs
+      pdf_tot += bxdf::pdfDir(bxdfs[i], w_samp, w_cond, transport);
+    }
+    return pdf_tot * inv_count;
+  }
+  inline Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_mat, const R2 &U_dir, TransportType transport) const {
+    u8                i      = min(U_mat * count, count - 1);
+    R1                U_lobe = decimal(U_mat * static_cast<R1>(count));
+    const SingleBxDF &bxdf   = bxdfs[i];
+    auto              sample = bxdf::sampleDir(bxdf, w, U_lobe, U_dir, transport);
+    if (!bxdf::isDelta(bxdf) && sample) { // non-delta sampled, evaluate full mixture
+      const Vec3 w_i = transport == TransportType::RADIANCE ? sample->w : w;
+      const Vec3 w_o = transport == TransportType::RADIANCE ? w : sample->w;
+      sample->pdf    = pdfDir(sample->w, w, transport);
+      sample->f      = f(w_i, w_o);
+      sample->weight = sample->f * abs(w_i.z) / sample->pdf;
+    }
+    return sample;
+  }
+};
+static_assert(BxDFInterface<MixtureBxDF>, "BxDF interface not met");
+
+// *********************************************************************************************
+/// @section BxDF interface implementation
+
+/// @brief variant including all implemented BxDFs
+using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF,
+  ConductorBRDF, MixtureBxDF>;
 
 } // namespace eos
