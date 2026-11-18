@@ -29,11 +29,11 @@ class PathIntegrator; // forward declaration
 
 /// @brief integrator type enum for runtime instantiation
 enum PathIntegratorType {
-  DIRECT_ILLUM,
-  SURF_SCATTERING,
-  VOL_SCATTERING,
-  SURF_VOL_SCATTERING,
-  BIDIRECTIONAL_SURF_SCATTERING,
+  DIRECT,
+  SPT,
+  VPT,
+  SVPT,
+  SBPT,
   BPT
 };
 

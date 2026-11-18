@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.17
-/// @date 2026-10-09
+/// @version 0.18
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -10,6 +10,7 @@
 #include "CLI11.hpp"
 
 #include <fenv.h>
+#include <iostream>
 
 int main(int argc, char *argv[]) {
 
@@ -32,7 +33,7 @@ int main(int argc, char *argv[]) {
   std::string        in_path    = "";
 
   // integrator options
-  eos::PathIntegratorType integrator_type = eos::PathIntegratorType::SURF_VOL_SCATTERING;
+  eos::PathIntegratorType integrator_type = eos::PathIntegratorType::BPT;
   eos::u32                max_segments    = 1;
 
   // progress options
@@ -59,13 +60,9 @@ int main(int argc, char *argv[]) {
   app.add_option("-f,--scene", in_path, "Scene file path")->check(CLI::ExistingFile);
 
   std::map<std::string, eos::PathIntegratorType> integrator_map{
-    {"direct lighting", eos::PathIntegratorType::DIRECT_ILLUM},
-    {"surface scattering", eos::PathIntegratorType::SURF_SCATTERING},
-    {"volume scattering", eos::PathIntegratorType::VOL_SCATTERING},
-    {"surface & volume scattering", eos::PathIntegratorType::SURF_VOL_SCATTERING},
-    {"bidirectional surface scattering",
-      eos::PathIntegratorType::BIDIRECTIONAL_SURF_SCATTERING},
-    {"bidirectional path tracing", eos::PathIntegratorType::BPT}};
+    {"direct", eos::PathIntegratorType::DIRECT}, {"spt", eos::PathIntegratorType::SPT},
+    {"vpt", eos::PathIntegratorType::VPT}, {"svpt", eos::PathIntegratorType::SVPT},
+    {"sbpt", eos::PathIntegratorType::SBPT}, {"bpt", eos::PathIntegratorType::BPT}};
   app.add_option("--integrator", integrator_type, "PathIntegrator type")
     ->transform(CLI::CheckedTransformer(integrator_map, CLI::ignore_case));
 
@@ -86,6 +83,9 @@ int main(int argc, char *argv[]) {
     "Write each checkpoint to its own numbered file");
 
   CLI11_PARSE(app, argc, argv);
+  if (integrator_type == eos::PathIntegratorType::SBPT) {
+    std::cerr << "Warning: SBPT is deprecated and may produce incorrect results.\n";
+  }
   if (!in_path.empty()) { scene_mode = eos::SceneLoadMode::FILE; }
 
   eos::EosConfig config;

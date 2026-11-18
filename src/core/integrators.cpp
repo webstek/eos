@@ -12,15 +12,15 @@ namespace eos {
 
 std::unique_ptr<PathIntegrator> PathIntegratorConfig::instantiate(ReqPtr<Scene> scene) const {
   switch (type) {
-  case DIRECT_ILLUM:
+  case DIRECT:
     return std::make_unique<DIPathIntegrator>(scene);
-  case SURF_SCATTERING:
+  case SPT:
     return std::make_unique<SurfaceScatteringPathIntegrator>(scene, max_segments);
-  case VOL_SCATTERING:
+  case VPT:
     return std::make_unique<VolumeScatteringPathIntegrator>(scene, max_segments);
-  case SURF_VOL_SCATTERING:
+  case SVPT:
     return std::make_unique<SurfVolScatteringPathIntegrator>(scene, max_segments);
-  case BIDIRECTIONAL_SURF_SCATTERING:
+  case SBPT:
     return std::make_unique<SurfBPTIntegrator>(scene, max_segments, max_segments);
   case BPT:
     return std::make_unique<BPTIntegrator>(scene, max_segments);
