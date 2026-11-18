@@ -60,10 +60,10 @@ void Eos::run() {
   // post-process and write
   reportStage(config.report_progress, "post-processing and writing images...");
   const auto p = config.film.path;
-  measure(timing, writing, [&] { film.write(p); });
-  measure(timing, post_process, [&] { film.postProcess(); });
   measure(
-    timing, writing, [&] { film.write(p.parent_path() / (p.stem().string() + "-post.png")); });
+    timing, writing, [&] { film.write(p.parent_path() / (p.stem().string() + "-no-pp.png")); });
+  measure(timing, post_process, [&] { film.postProcess(); });
+  measure(timing, writing, [&] { film.write(p); });
 
   if (timing) {
     const auto            total     = Clock::now() - start;
