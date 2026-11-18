@@ -430,21 +430,21 @@ std::unique_ptr<Scene> materialTest() {
 }
 
 // *********************************************************************************************
-std::unique_ptr<Scene> teapotMaterialTest() {
+std::unique_ptr<Scene> objMaterialTest() {
   auto scene = std::make_unique<Scene>();
 
-  // Teapot material: swap the boundary BSDF or the interior volume textures here.
-  auto delta_dielectric = std::make_unique<DeltaDielectric>();
-  auto teapot_surface   = std::make_unique<MixtureMaterial>(
-    std::initializer_list<OptPtr<Material>>{delta_dielectric.get()});
-  auto        teapot_interior = std::make_unique<HeterogeneousMedium>(1.45f,
+  const auto  obj_path     = "./assets/teapot_solid_res96.obj";
+  bool        surfaced     = true;
+  bool        rotate_y_up  = false;
+  auto        obj_surface  = std::make_unique<DeltaDielectric>();
+  auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f,
     std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
     std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
     IsotropicPF(), N3(1)); // A single majorant cell covers both checker densities.
-  const auto *teapot_mat      = teapot_surface.get();
-  const auto &interior        = *teapot_interior;
-  scene->materials.emplace_back(std::move(teapot_surface));
-  scene->media.emplace_back(std::move(teapot_interior));
+  const auto *obj_mat      = obj_surface.get();
+  const auto &interior     = *obj_interior;
+  scene->materials.emplace_back(std::move(obj_surface));
+  scene->media.emplace_back(std::move(obj_interior));
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   const auto &vacuum = *scene->media.back();
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0));
@@ -456,8 +456,8 @@ std::unique_ptr<Scene> teapotMaterialTest() {
   scene->camera =
     std::make_unique<PerspectiveCamera>(look(from, to), film_dim, 0.049f, (to - from).norm());
 
-  scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
-    std::make_unique<TriMesh>("./assets/teapot_solid_res96.obj")));
+  scene->geometry.emplace_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(obj_path)));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
@@ -470,14 +470,17 @@ std::unique_ptr<Scene> teapotMaterialTest() {
     std::initializer_list<OptPtr<Material>>{pedestal_1.get(), pedestal_2.get()}));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f))));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
-  scene->materials.emplace_back(std::move(delta_dielectric));
   scene->materials.emplace_back(std::move(pedestal_1));
   scene->materials.emplace_back(std::move(pedestal_2));
   auto  overhead_light = std::make_unique<AreaLight>(Radiance(10), false);
   auto *light          = overhead_light.get();
   scene->lights.emplace_back(std::move(overhead_light));
 
-  scene->primitives.emplace_back(scene->geometry[0].get(), Surface(teapot_mat, nullptr));
+  if (surfaced) {
+    scene->primitives.emplace_back(scene->geometry[0].get(), Surface(obj_mat, nullptr));
+  } else {
+    scene->primitives.emplace_back(scene->geometry[0].get());
+  }
   scene->primitives.emplace_back(
     scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
   scene->primitives.emplace_back(
@@ -485,16 +488,25 @@ std::unique_ptr<Scene> teapotMaterialTest() {
   scene->primitives.emplace_back(
     scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
 
-  const R3     pedestal_half = {3.5f, 2.35f, 0.4f};
-  const Bounds teapot_bounds = scene->geometry[0]->bounds();
-  const Pnt3   center        = teapot_bounds.centroid();
-  const Vec3   teapot_offset = {-center.x, -center.y,
-    2 * pedestal_half.z - teapot_bounds.lb.z + 0.002f}; // Keep the boundaries distinct.
-  auto        &teapot        = scene->instances.emplace_back(
-    scene->primitives[0], translate(teapot_offset), interior, vacuum, Transform::I());
-  // Fit the medium's local [-1,1]^3 texture domain around the z-up mesh.
-  teapot.media.interior.trans =
-    translate(scale((teapot_bounds.ub - teapot_bounds.lb) * 0.5f), center + teapot_offset);
+  const R3        pedestal_half      = {3.5f, 2.35f, 0.4f};
+  const Bounds    obj_bounds         = scene->geometry[0]->bounds();
+  const R1        obj_rotation       = rotate_y_up ? PI_2 : 0;
+  const Transform obj_orientation    = rotate(Transform::I(), {1, 0, 0}, obj_rotation);
+  const Bounds    oriented_bounds    = obj_orientation.forward(obj_bounds);
+  const R3        oriented_size      = oriented_bounds.ub - oriented_bounds.lb;
+  const R1        obj_scale          = 0.85 * std::min(2 * pedestal_half.x / oriented_size.x,
+                                                2 * pedestal_half.y / oriented_size.y);
+  const Transform obj_transform      = rotate(scale(obj_scale), {1, 0, 0}, obj_rotation);
+  const Bounds    transformed_bounds = obj_transform.forward(obj_bounds);
+  const Vec3 obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
+    2 * pedestal_half.z - transformed_bounds.lb.z + 0.002f}; // Keep the boundaries distinct.
+  const Transform obj_to_world = translate(obj_transform, obj_offset);
+  auto           &obj          = scene->instances.emplace_back(
+    scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
+  // Fit the medium's local [-1,1]^3 texture domain around the transformed mesh.
+  const Bounds world_bounds = obj_to_world.forward(obj_bounds);
+  obj.media.interior.trans =
+    translate(scale((world_bounds.ub - world_bounds.lb) * 0.5f), world_bounds.centroid());
   scene->instances.emplace_back(scene->primitives[1],
     translate(scale(pedestal_half), {0, 0, pedestal_half.z}), pedestal_interior, vacuum,
     Transform::I());

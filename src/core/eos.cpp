@@ -37,7 +37,7 @@ void Eos::run() {
   measure(timing, loading, [&] {
     switch (config.scene.mode) {
     case SceneLoadMode::FUNCTION:
-      scene = scene_loader.loadScene(teapotMaterialTest);
+      scene = scene_loader.loadScene(objMaterialTest);
       break;
     case SceneLoadMode::FILE:
       scene = scene_loader.loadScene(config.scene.path);

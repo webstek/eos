@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.hpp
-/// @version 0.4
-/// @date 2026-11-16
+/// @version 0.5
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Test scene declarations
 // *******************************
@@ -24,9 +24,7 @@ std::unique_ptr<Scene> sphereTrio();
 std::unique_ptr<Scene> materialTest();
 
 /// @brief solid dielectric teapot with a heterogeneous interior under an overhead area light
-std::unique_ptr<Scene> teapotMaterialTest();
-
-std::unique_ptr<Scene> bunnyTest();
+std::unique_ptr<Scene> objMaterialTest();
 
 /// @brief jade carver's bench: carved jade teapot, dusty sun shaft, lamp-lit glass cube caustic
 std::unique_ptr<Scene> jadeTeapot();
