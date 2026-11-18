@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.10
-# date: 2026-11-16
+# version: 0.11
+# date: 2026-11-18
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -29,6 +29,7 @@ CFLAGS = $(BASEFLAGS) \
 	$(if $(filter 1,$(OMP)),$(OMPFLAGS)) \
 	$(if $(filter 1,$(SIMD)),$(SIMDFLAGS)) \
 	$(if $(filter 1,$(LOWDISCREPANCY)),$(LDFLAGS))
+DEPFLAGS := -MMD -MP
 
 # ** Phony targets *****************************************************************************
 all: bin eos
@@ -69,8 +70,10 @@ eos: bin $(EOS_OBJ)
 
 $(BUILD)/%.o: ./src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(CFLAGS) $(MATHFLAGS) $(INCLUDE) -c $< -o $@
+	$(CXX) $(STD) $(CFLAGS) $(MATHFLAGS) $(INCLUDE) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/lib/%.o: ./lib/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) -c $< -o $@
+	$(CXX) $(STD) $(CFLAGS) $(INCLUDE) $(DEPFLAGS) -c $< -o $@
+
+-include $(EOS_OBJ:.o=.d)
