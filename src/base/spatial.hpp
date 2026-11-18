@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.7
-/// @date 2026-09-22
+/// @version 0.8
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
@@ -44,7 +44,13 @@ struct Bounds {
   /// @brief bounding box center
   inline Pnt3 centroid() const { return (lb + ub) * R1(0.5); }
 
-  /// @brief intersection test
+  /// @brief bounding box surface area
+  constexpr R1 SA() const {
+    const R3 d = ub - lb;
+    return 2 * (d.x * d.y + d.y * d.z + d.z * d.x);
+  }
+
+  /// @brief closest possible intersection distance of whatever is inside the bounds
   inline Option<R1> intersect(const Ray &ray, const R3 &inv_u, R1 t_min, R1 t_max) const {
     const Vec3 t0     = (lb - ray.o) * inv_u;
     const Vec3 t1     = (ub - ray.o) * inv_u;
@@ -53,7 +59,7 @@ struct Bounds {
     const R1   t_near = max(t_min, tn.x, tn.y, tn.z);
     const R1   t_far  = min(t_max, tf.x, tf.y, tf.z);
     if (t_near > t_far) return {};
-    return t_near == t_min ? t_far : t_near;
+    return t_near;
   }
 };
 

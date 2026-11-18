@@ -52,7 +52,7 @@ Option<InstanceInteraction> BVHAggregate::intersect(const Ray &ray, R1 t_min, R1
   if (t_max < t_min) { return {}; }
   Option<InstanceInteraction> intr = {};
   bvh.traverse(ray, t_min, t_max, false, [&](u32 i, R1 &t_closest) {
-    const auto inst_intr = instances[i]->intersect(ray, t_min, t_max);
+    const auto inst_intr = instances[i]->intersect(ray, t_min, t_closest);
     if (!inst_intr) { return false; }
     intr      = inst_intr;
     t_closest = inst_intr->geom.t;

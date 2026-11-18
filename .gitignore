@@ -5,3 +5,6 @@
 bin
 build
 img
+
+# ignore profiling files
+*perf*
