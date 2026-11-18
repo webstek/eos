@@ -22,7 +22,7 @@ void BinaryBVH::buildNode(u32 idx, const std::vector<Bounds> &pb, std::vector<u3
   nodes[idx].bnd = bnd;
 
   // SAH splitting - look for lowest splitting cost
-  static u8 SLICES = 32;
+  static u8 SLICES = 64;
   R1        sah    = R1_SUP;
   u8        split_axis;
   R1        split;
@@ -59,7 +59,7 @@ void BinaryBVH::buildNode(u32 idx, const std::vector<Bounds> &pb, std::vector<u3
   }
 
   // evaluate if SAH should split or place leaf node
-  const R1  split_eff_N = 1 + sah / bnd.SA(); // approximates bnd and prim cost as the same
+  const R1  split_eff_N = 0.5 + sah / bnd.SA(); // approximates bnd and prim cost as the same
   const u32 N           = end - begin;
   if (split_eff_N >= static_cast<R1>(N) && N <= max_prims_per_leaf) { // make leaf node
     nodes[idx].offset = begin;
@@ -67,10 +67,19 @@ void BinaryBVH::buildNode(u32 idx, const std::vector<Bounds> &pb, std::vector<u3
     return;
   }
 
-  // split according to SAH-determined axis and position
-  auto it  = std::partition(order.begin() + begin, order.begin() + end,
-    [&](u32 i) { return pb[i].centroid()[split_axis] < split; });
-  u32  mid = u32(it - order.begin());
+  u32 mid;
+  if (sah == R1_SUP) { // no valid SAH split, fallback equal number split
+    split_axis = (cbnd.ub - cbnd.lb).maxComp();
+    mid        = (begin + end) / 2;
+    std::nth_element(
+      order.begin() + begin, order.begin() + mid, order.begin() + end, [&](u32 a, u32 b) {
+        return pb[a].centroid()[split_axis] < pb[b].centroid()[split_axis];
+      });
+  } else { // split according to SAH-determined axis and position
+    auto it = std::partition(order.begin() + begin, order.begin() + end,
+      [&](u32 i) { return pb[i].centroid()[split_axis] < split; });
+    mid     = u32(it - order.begin());
+  }
 
   // reserve space for children side-by-side in memroy
   const u32 left  = nodes.size();
@@ -92,7 +101,7 @@ std::vector<u32> BinaryBVH::build(
   std::iota(order.begin(), order.end(), 0u);
   if (prim_bounds.empty()) return order;
 
-  nodes.reserve(2 * prim_bounds.size() - 1);
+  nodes.reserve(2 * prim_bounds.size());
   nodes.push_back({}); // add empty node for cache alignment
   nodes.push_back({}); // add root node (empty for now)
   buildNode(root(), prim_bounds, order, 0, prim_bounds.size(), max_prims_per_leaf);

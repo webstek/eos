@@ -30,7 +30,7 @@ class BinaryBVH {
     u32 idx;    ///< index of node in nodes
     R1  t_near; ///< nearest possible intersection in node
   };
-  static constexpr u8 STACK_SIZE = 32;
+  static constexpr u8 STACK_SIZE = 32; ///< traversal stack size, may need higher...
 
   constexpr u32 root() const { return 1; } ///< index of the root node
 

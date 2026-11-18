@@ -106,7 +106,7 @@ TriMesh::TriMesh(std::filesystem::path obj) {
 
   // reorder faces for bvh-order access
   std::vector<Tri> ordered_faces;
-  ordered_faces.reserve(faces.size());
+  ordered_faces.resize(faces.size());
   for (u32 k = 0; k < faces.size(); k++) { ordered_faces[k] = faces[order[k]]; }
   faces = std::move(ordered_faces);
 }
