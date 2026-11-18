@@ -450,7 +450,7 @@ std::unique_ptr<Scene> teapotMaterialTest() {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
 
-  const Pnt3 from     = {4.5, -15, 8.5};
+  const Pnt3 from     = {6.5, -15, 8.5};
   const Pnt3 to       = {0, 0, 1.5};
   const R2   film_dim = {0.036f, 0.036f * 9 / 16};
   scene->camera =
@@ -494,7 +494,7 @@ std::unique_ptr<Scene> teapotMaterialTest() {
     scene->primitives[0], translate(teapot_offset), interior, vacuum, Transform::I());
   // Fit the medium's local [-1,1]^3 texture domain around the z-up mesh.
   teapot.media.interior.trans =
-    translate(scale((teapot_bounds.ub - teapot_bounds.lb) * 0.5f), R3(0, 0, teapot_offset.z));
+    translate(scale((teapot_bounds.ub - teapot_bounds.lb) * 0.5f), center + teapot_offset);
   scene->instances.emplace_back(scene->primitives[1],
     translate(scale(pedestal_half), {0, 0, pedestal_half.z}), pedestal_interior, vacuum,
     Transform::I());
