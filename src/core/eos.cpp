@@ -1,60 +1,83 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.22
-/// @date 2026-11-16
+/// @version 0.23
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Eos class implementation
 // ********************************
 
 #include "core/eos.hpp"
+#include "base/utils.hpp"
 #include "data/energynormalization.hpp"
 #include "data/testscenes.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 
 namespace eos {
 
 void Eos::run() {
-  const auto report_stage = [this](const char *message) {
-    if (config.report_progress) {
-      std::puts(message);
-      std::fflush(stdout);
-    }
-  };
+  using Clock       = std::chrono::steady_clock;
+  const bool timing = config.report_timing;
+  const auto start  = timing ? Clock::now() : Clock::time_point{};
+
+  Clock::duration precompute{}, loading{}, rendering{}, post_process{}, writing{};
 
   // init tables
-  report_stage("Precomputing tables...");
-  (void)energynormalization::conductorTable();
-  (void)energynormalization::dielectricTable();
+  reportStage(config.report_progress, "precomputing tables...");
+  measure(timing, precompute, [] {
+    (void)energynormalization::conductorTable();
+    (void)energynormalization::dielectricTable();
+  });
 
   // load scene
-  report_stage("Loading scene...");
+  reportStage(config.report_progress, "loading scene...");
   std::unique_ptr<Scene> scene;
-  switch (config.scene.mode) {
-  case SceneLoadMode::FUNCTION:
-    scene = scene_loader.loadScene(teapotMaterialTest);
-    break;
-  case SceneLoadMode::FILE:
-    scene = scene_loader.loadScene(config.scene.path);
-    break;
-  }
+  measure(timing, loading, [&] {
+    switch (config.scene.mode) {
+    case SceneLoadMode::FUNCTION:
+      scene = scene_loader.loadScene(teapotMaterialTest);
+      break;
+    case SceneLoadMode::FILE:
+      scene = scene_loader.loadScene(config.scene.path);
+      break;
+    }
+  });
 
   // render!
-  report_stage("Rendering...");
-  const auto integrator    = config.integrator.instantiate(scene.get());
-  Renderer   renderer      = {&film, integrator.get()};
-  renderer.report_progress = config.report_progress;
-  renderer.spw             = config.spw;
-  renderer.spc             = config.spc;
-  renderer.render();
+  reportStage(config.report_progress, "rendering...");
+  measure(timing, rendering, [&] {
+    const auto integrator    = config.integrator.instantiate(scene.get());
+    Renderer   renderer      = {&film, integrator.get()};
+    renderer.report_progress = config.report_progress;
+    renderer.spw             = config.spw;
+    renderer.spc             = config.spc;
+    renderer.render(timing ? &writing : nullptr);
+  });
+  rendering -= writing;
 
   // post-process and write
-  report_stage("Post-processing and writing images...");
+  reportStage(config.report_progress, "post-processing and writing images...");
   const auto p = config.film.path;
-  film.write(p);
-  film.postProcess();
-  film.write(p.parent_path() / (p.stem().string() + "-post.png"));
+  measure(timing, writing, [&] { film.write(p); });
+  measure(timing, post_process, [&] { film.postProcess(); });
+  measure(
+    timing, writing, [&] { film.write(p.parent_path() / (p.stem().string() + "-post.png")); });
+
+  if (timing) {
+    const auto            total     = Clock::now() - start;
+    constexpr const char *separator = "--------------------------------";
+    std::printf("\n%-20s  %s\n", "stage", "time");
+    std::puts(separator);
+    printTimingRow("precomputation", precompute);
+    printTimingRow("scene loading", loading);
+    printTimingRow("rendering", rendering);
+    printTimingRow("post-processing", post_process);
+    printTimingRow("image writing", writing);
+    std::puts(separator);
+    printTimingRow("total", total);
+  }
 }
 
 } // namespace eos

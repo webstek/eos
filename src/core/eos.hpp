@@ -26,6 +26,7 @@ struct EosConfig {
   bool                 report_progress; ///< print stage messages, progress bar, and ETA
   u32                  spw;             ///< samples rendered per progress wave
   u32                  spc;             ///< write a preview image every n waves (0 = off)
+  bool                 report_timing = true; ///< print the final stage timing table
 };
 
 /// @brief class that manages resources while rendering

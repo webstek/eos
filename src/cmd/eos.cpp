@@ -37,6 +37,7 @@ int main(int argc, char *argv[]) {
 
   // progress options
   bool     report_progress = true;
+  bool     report_timing   = true;
   eos::u32 spw             = 16; // samples per wave
 
   // checkpoint options
@@ -73,6 +74,7 @@ int main(int argc, char *argv[]) {
 
   app.add_flag(
     "!--noreport-progress", report_progress, "Disable stage messages, progress bar, and ETA");
+  app.add_flag("!--no-timing", report_timing, "Disable the final stage timing table");
 
   app.add_option("-W,--spw", spw, "Samples per wave")->capture_default_str();
 
@@ -91,6 +93,7 @@ int main(int argc, char *argv[]) {
   config.scene           = {scene_mode, in_path};
   config.integrator      = {integrator_type, max_segments};
   config.report_progress = report_progress;
+  config.report_timing   = report_timing;
   config.spw             = spw;
   config.spc             = spc;
   eos::Eos eos           = eos::Eos(config);

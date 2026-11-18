@@ -7,9 +7,12 @@
 // *****************
 #pragma once
 
+#include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -112,6 +115,31 @@ force_inline void debugMagnitudeCheck(
 template <typename Q, typename Thresh, typename... Args>
 force_inline void debugMagnitudeCheck(const Q &, Thresh, const char *, Args...) {}
 #endif
+
+inline void reportStage(bool enabled, const char *message) {
+  if (enabled) {
+    std::puts(message);
+    std::fflush(stdout);
+  }
+}
+
+template <typename Stage>
+void measure(bool enabled, std::chrono::steady_clock::duration &elapsed, Stage &&run_stage) {
+  using Clock = std::chrono::steady_clock;
+  const auto start = enabled ? Clock::now() : Clock::time_point{};
+  std::forward<Stage>(run_stage)();
+  if (enabled) { elapsed += Clock::now() - start; }
+}
+
+inline void printTimingRow(const char *stage, std::chrono::steady_clock::duration elapsed) {
+  constexpr const char *units[]  = {"ns", "us", "ms", "s", "min", "h"};
+  constexpr double      scales[] = {1000, 1000, 1000, 60, 60};
+  double                value    = std::chrono::duration<double, std::nano>(elapsed).count();
+  unsigned              unit     = 0;
+  // Promote values that would round to 1000.00 in the current unit.
+  for (; unit < std::size(scales) && value >= 999.995; ++unit) { value /= scales[unit]; }
+  std::printf("%-20s  %.2f %s\n", stage, value, units[unit]);
+}
 
 /// @brief format seconds as HH:MM:SS
 inline std::string formatDuration(double seconds) {

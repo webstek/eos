@@ -10,8 +10,9 @@
 
 namespace eos {
 
-void Renderer::renderMonolithic() const {
-  const auto start = std::chrono::steady_clock::now();
+void Renderer::renderMonolithic(std::chrono::steady_clock::duration *checkpoint_time) const {
+  using Clock = std::chrono::steady_clock;
+  const auto start = report_progress ? Clock::now() : Clock::time_point{};
   for (u32 wave = 0; wave < film->max_spp; wave += spw) { // wave of samples
 #if defined(EOS_OMP)
 #pragma omp parallel for collapse(2) schedule(dynamic)
@@ -26,10 +27,13 @@ void Renderer::renderMonolithic() const {
       }
     }
 
-    if (spc > 0 && (wave % spc == 0)) { film->checkpoint(wave / spc); }
+    if (spc > 0 && (wave % spc == 0)) {
+      const auto checkpoint_start = checkpoint_time ? Clock::now() : Clock::time_point{};
+      film->checkpoint(wave / spc);
+      if (checkpoint_time) { *checkpoint_time += Clock::now() - checkpoint_start; }
+    }
     if (report_progress) {
-      const f64 elapsed =
-        std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+      const f64 elapsed = std::chrono::duration<f64>(Clock::now() - start).count();
       printRenderProgress(wave, spw, film->max_spp, elapsed);
     }
   }

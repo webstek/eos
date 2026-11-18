@@ -35,17 +35,18 @@ public:
       : film(film), integrator(integrator) {}
 
   /// @brief rendering dispatch to single machine or using mpi
-  inline void render() const {
+  /// @param checkpoint_time optional accumulator for checkpoint image writing
+  inline void render(std::chrono::steady_clock::duration *checkpoint_time = nullptr) const {
 #ifndef EOS_MPI
-    renderMonolithic();
+    renderMonolithic(checkpoint_time);
 #else
     renderMPI();
 #endif
   }
 
 private:
-  void renderMonolithic() const; ///< render on a single machine
-  void renderMPI() const;        ///< render using mpi
+  void renderMonolithic(std::chrono::steady_clock::duration *checkpoint_time) const;
+  void renderMPI() const; ///< render using mpi
   void renderTile(
     FilmTile *tile, const N2 &px, const N2 &dim) const; ///< renders a tile of the image
 };
