@@ -102,7 +102,7 @@ TriMesh::TriMesh(std::filesystem::path obj) {
   prim_bounds.reserve(faces.size());
   for (u32 i = 0; i < faces.size(); i++) { prim_bounds.push_back(tri(i).bounds()); }
 
-  const auto order = bvh.build(prim_bounds, 4); // build using bounds
+  const auto order = bvh.build(prim_bounds, 32); // build using bounds
 
   // reorder faces for bvh-order access
   std::vector<Tri> ordered_faces;
