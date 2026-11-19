@@ -434,14 +434,14 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 std::unique_ptr<Scene> objMaterialTest(R1 time) {
   auto scene = std::make_unique<Scene>();
 
-  const auto  obj_path     = "./assets/teapot_solid_res96.obj";
+  const auto  obj_path     = "./assets/teapot_solid_res48.obj";
   bool        surfaced     = true;
   bool        rotate_y_up  = false;
   auto        obj_surface  = std::make_unique<DeltaDielectric>();
   auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f,
     std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
     std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
-    IsotropicPF(), N3(1)); // A single majorant cell covers both checker densities.
+    IsotropicPF(), N3(16));
   const auto *obj_mat      = obj_surface.get();
   const auto &interior     = *obj_interior;
   scene->materials.emplace_back(std::move(obj_surface));
@@ -451,7 +451,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
 
-  const Pnt3 start = {6.5, -15, 8.5};
+  const Pnt3 start = {8.5, -17, 8.5};
   const Pnt3 to    = {0, 0, 1.5};
   const R1   turn  = std::fmod(time, 1.0f);
   const Pnt3 from =
@@ -466,17 +466,11 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
 
-  auto pedestal_1 = std::make_unique<Conductor>(
-    constTex<R2>(R2(0.1f)), constTex(R3(0.62f)), constTex(R3(0.9f)));
-  auto pedestal_2 = std::make_unique<Conductor>(
-    constTex<R2>(R2(0.3f)), constTex(R3(0.8, 0.7, 0.3)), constTex(R3(0.1, 0.1, 0.8)));
-  scene->materials.emplace_back(std::make_unique<MixtureMaterial>(
-    std::initializer_list<OptPtr<Material>>{pedestal_1.get(), pedestal_2.get()}));
+  scene->materials.emplace_back(std::make_unique<Conductor>(
+    constTex<R2>(R2(0.1f)), constTex(R3(0.55, 0.35, 0.16)), constTex(R3(0.80, 0.58, 0.34))));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f))));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
-  scene->materials.emplace_back(std::move(pedestal_1));
-  scene->materials.emplace_back(std::move(pedestal_2));
-  auto  overhead_light = std::make_unique<AreaLight>(Radiance(10), false);
+  auto  overhead_light = std::make_unique<AreaLight>(Radiance(15), false);
   auto *light          = overhead_light.get();
   scene->lights.emplace_back(std::move(overhead_light));
 
@@ -492,7 +486,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   scene->primitives.emplace_back(
     scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
 
-  const R3        pedestal_half      = {3.5f, 2.35f, 0.4f};
+  const R3        pedestal_half      = {3.5f, 3.5f, 0.4f};
   const Bounds    obj_bounds         = scene->geometry[0]->bounds();
   const R1        obj_rotation       = rotate_y_up ? PI_2 : 0;
   const Transform obj_orientation    = rotate(Transform::I(), {1, 0, 0}, obj_rotation);
@@ -517,7 +511,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   scene->instances.emplace_back(
     scene->primitives[2], scale({60, 60, 1}), vacuum, vacuum, Transform::I());
   scene->instances.emplace_back(scene->primitives[3],
-    translate(scale({4.5f, 3.8f, 0.22f}), {-1, -2, 7}), vacuum, vacuum, Transform::I());
+    translate(scale({3.f, 3.f, 0.22f}), {0, 0, 7}), vacuum, vacuum, Transform::I());
 
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
   return scene;
