@@ -9,8 +9,11 @@
 #include "core/eos.hpp"
 #include "CLI11.hpp"
 
+#include <cmath>
 #include <fenv.h>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 
 int main(int argc, char *argv[]) {
 
@@ -31,6 +34,10 @@ int main(int argc, char *argv[]) {
   // scene options
   eos::SceneLoadMode scene_mode = eos::SceneLoadMode::FUNCTION;
   std::string        in_path    = "";
+  eos::R1            time       = 0;
+
+  // animation options
+  eos::AnimationConfig animation;
 
   // integrator options
   eos::PathIntegratorType integrator_type = eos::PathIntegratorType::BPT;
@@ -58,6 +65,27 @@ int main(int argc, char *argv[]) {
   app.add_option("-o,--out_path", out_path, "Output image path")->capture_default_str();
 
   app.add_option("-f,--scene", in_path, "Scene file path")->check(CLI::ExistingFile);
+  auto *single_time = app.add_option("-t", time, "Scene animation time")
+                        ->type_name("time")
+                        ->capture_default_str();
+
+  auto *animate = app.add_flag("--animate", animation.enabled,
+    "Request animation rendering (frame loop not implemented yet)");
+  animate->excludes(single_time);
+  app.add_option("--time-start", animation.time_start, "Initial scene animation parameter")
+    ->needs(animate)
+    ->capture_default_str();
+  app.add_option("--time-end", animation.time_end, "Exclusive final scene animation parameter")
+    ->needs(animate)
+    ->capture_default_str();
+  app.add_option("--duration", animation.duration, "Animation playback duration in seconds")
+    ->check(CLI::PositiveNumber)
+    ->needs(animate)
+    ->capture_default_str();
+  app.add_option("--fps", animation.fps, "Animation playback frames per second")
+    ->check(CLI::PositiveNumber)
+    ->needs(animate)
+    ->capture_default_str();
 
   std::map<std::string, eos::PathIntegratorType> integrator_map{
     {"direct", eos::PathIntegratorType::DIRECT}, {"spt", eos::PathIntegratorType::SPT},
@@ -88,16 +116,47 @@ int main(int argc, char *argv[]) {
   }
   if (!in_path.empty()) { scene_mode = eos::SceneLoadMode::FILE; }
 
+  // set config from CLI args
   eos::EosConfig config;
   config.film            = {spp, width, height, tiling, out_path, separate_checkpoints};
-  config.scene           = {scene_mode, in_path};
+  config.scene           = {scene_mode, in_path, time};
   config.integrator      = {integrator_type, max_segments};
   config.report_progress = report_progress;
   config.report_timing   = report_timing;
   config.spw             = spw;
   config.spc             = spc;
-  eos::Eos eos           = eos::Eos(config);
-  eos.run();
 
+  // run the program!
+  if (animation.enabled) { // render an animation sequence
+    // one-time computations for starting frame
+    const auto img_path   = config.film.path;
+    eos::R1    t_interval = animation.time_end - animation.time_start;
+    eos::R1    t_start    = animation.time_start;
+    config.scene.time     = t_start;
+    eos::Eos eos          = eos::Eos(config);
+    eos.precomputation(); // precompute tables/LUTs
+    eos.loadScene();      // load initial scene, builds BVHs, etc.
+
+    eos::u32 n_frames = static_cast<eos::u32>(std::ceil(animation.duration * animation.fps));
+    for (eos::u32 i = 0; i < n_frames; ++i) { // for each frame
+      eos::R1 t = t_start + t_interval * (i / static_cast<eos::R1>(n_frames));
+
+      // update per-frame config
+      eos.setSceneTime(t);
+      std::ostringstream frame_number;
+      frame_number << std::setfill('0') << std::setw(6) << i;
+      eos.setOutputPath(
+        img_path.parent_path() /
+        (img_path.stem().string() + "-" + frame_number.str() + img_path.extension().string()));
+
+      // reload scene, render, write image
+      eos.reloadScene();
+      eos.render();
+      eos.finalize();
+    }
+  } else { // render a single frame
+    eos::Eos eos = eos::Eos(config);
+    eos.run();
+  }
   return 0;
 }

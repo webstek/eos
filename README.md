@@ -1,6 +1,6 @@
 # Eos
 
-Eos is a C++ rendering research testbed for exploring physically based light transport. Its highly modular design separates scene components—geometry, materials, lights, cameras, and media—from interchangeable integrators, making it a flexible place to prototype rendering algorithms and effects. The most advanced rendering mode features a delta-tracking bidirectional path-tracing integrator (BPT) to compute difficult light transport effects from surface scattering and participating media, including heterogeneous volumes, with reasonable convergence.
+Eos is a C++ rendering research testbed for exploring physically based light transport focusing on modularity and full design control. Currently, the most advanced rendering mode features a delta-tracking bidirectional path-tracing integrator to compute difficult light transport effects from surface scattering and participating media, including heterogeneous volumes, with reasonable convergence.
 
 ## Features
 
@@ -16,42 +16,27 @@ Eos is a C++ rendering research testbed for exploring physically based light tra
 
 Planned and in-progress areas include:
 
-- **Scene Authoring and Animation:** scene loading, DCC integration, time-parameterized scene functions, scripts for generating animation
+- **Scene Authoring and Animation:** scene-file loading, DCC integration
 - **Materials and Spectral Effects:** procedural textures such as fBm, Perlin noise, Worley noise, spectral IoR, spectral basis function transport
 - **Image Synthesis** image reconstruction kernels, density-based outlier rejection, orthographic camera, analog film simulation
 - **Performance:** distributed rendering, wide BVH with SIMD box intersection
 
-Scene-file loading is not implemented yet, so the `--scene` option is not currently usable. Run Eos from the repository root to use the built-in test scene.
-
 ## Requirements
 
-- A C++20 compiler; the Makefile defaults to `clang++-20`
-- OpenMP support (enabled by default)
-- An AVX2-capable processor (SIMD is enabled by default)
+- Clang++20
+- OpenMP support
 
-The default build also uses `-march=native`, so the executable is optimized for the machine on which it is built.
+Note that AVX2 is used for SIMD acceleration by default.
 
-## Build
+## Build & Usage
 
-From the repository root, run:
+To build the binary run the following from the project root:
 
 ```sh
 make -j<nprocs>
 ```
 
-The executable is written to `bin/eos`. Run `make clean` to remove build products.
-
-## Usage
-
-Run Eos from the repository root so the built-in scene can find its assets:
-
-```sh
-./bin/eos
-```
-
-This renders the built-in scene at 1600 × 900 pixels and 16 samples per pixel, writing the final image to `img/image.png`. Eos also writes an un-post-processed image alongside it as `img/image-no-pp.png`.
-
-For example, render a smaller image with more samples and select an integrator:
+For built-in test scenes, run Eos from the repository root for asset paths to be consistent. A CLI description is available by passing the `-h` option.
 
 ```sh
 ./bin/eos --width 800 --height 450 --spp 64 \
@@ -59,17 +44,20 @@ For example, render a smaller image with more samples and select an integrator:
   --out_path img/bpt.png
 ```
 
+
 > Note that the volume scattering and surface and volume scattering integrators (`VPT` and `SVPT`) do not support heterogeneous media. The surface-only bidirectional integrator (`SBPT`) is deprecated and may produce incorrect results.
 
-### Common options
+### Options
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `-h, --help` | — | Show command-line help |
 | `-s, --spp` | `16` | Samples per pixel |
 | `-x, --width` | `1600` | Image width |
 | `-y, --height` | `900` | Image height |
 | `-T, --tile` | `8` | Image tile size |
 | `-o, --out_path` | `./img/image.png` | Output image path |
+| `-f, --scene` | none | Scene file path (not implemented) |
 | `--integrator` | `BPT` | Integrator to use: `direct`, `SPT`, `VPT`, `SVPT`, `SBPT`, or `BPT` |
 | `-b, --max-segments` | `1` | Maximum path segments |
 | `-W, --spw` | `16` | Samples per render wave |
@@ -77,8 +65,41 @@ For example, render a smaller image with more samples and select an integrator:
 | `--separate-checkpoints` | off | Write each checkpoint to a separate numbered file |
 | `--noreport-progress` | off | Disable stage messages, progress bar, and ETA |
 | `--no-timing` | off | Disable the final timing table |
+| `-t` | `0` | Floating-point animation time passed to the scene function |
+| `--animate` | off | Render an image sequence; excludes `-t` |
+| `--time-start` | `0` | Initial scene time; requires `--animate` |
+| `--time-end` | `1` | Exclusive final scene time; requires `--animate` |
+| `--duration` | `4` | Positive playback duration in seconds; requires `--animate` |
+| `--fps` | `24` | Positive playback frame rate; requires `--animate` |
 
-Integrator names are case-insensitive. `SBPT` remains available for compatibility but is deprecated; selecting it prints a warning. Use `./bin/eos --help` for the complete command-line help.
+Integrator names are case-insensitive. `SBPT` remains available for compatibility but is deprecated.
+
+### Animation Example
+
+For a four second animation at 24 fps using the default test scene - parameterized over [0,1) - run the following from the project root:
+
+```sh
+./bin/eos --animate --time-start 0 --time-end 1 --duration 4 --fps 24 \
+  --out_path img/frame.png
+```
+
+This generates a sequence of images `img/frame-000000.png` to `img/frame-000095.png`. Then, to generate the animation encode the frames with [FFmpeg](https://ffmpeg.org/), matching `-framerate` to `--fps`.
+
+**MP4:**
+
+```sh
+ffmpeg -framerate 24 -start_number 0 -i 'img/frame-%06d.png' \
+  -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' \
+  -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart img/animation.mp4
+```
+
+**GIF:**
+
+```sh
+ffmpeg -framerate 24 -start_number 0 -i 'img/frame-%06d.png' \
+  -vf 'split[a][b];[a]palettegen[p];[b][p]paletteuse' \
+  -loop 0 img/animation.gif
+```
 
 ## License
 

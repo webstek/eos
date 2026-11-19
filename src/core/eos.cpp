@@ -26,24 +26,11 @@ void Eos::run() {
 
   // init tables
   reportStage(config.report_progress, "precomputing tables...");
-  measure(timing, precompute, [] {
-    (void)energynormalization::conductorTable();
-    (void)energynormalization::dielectricTable();
-  });
+  measure(timing, precompute, [this]() { return precomputation(); });
 
   // load scene
   reportStage(config.report_progress, "loading scene...");
-  std::unique_ptr<Scene> scene;
-  measure(timing, loading, [&] {
-    switch (config.scene.mode) {
-    case SceneLoadMode::FUNCTION:
-      scene = scene_loader.loadScene(objMaterialTest);
-      break;
-    case SceneLoadMode::FILE:
-      scene = scene_loader.loadScene(config.scene.path);
-      break;
-    }
-  });
+  measure(timing, loading, [this]() { return loadScene(); });
 
   // render!
   reportStage(config.report_progress, "rendering...");

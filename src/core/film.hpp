@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file film.hpp
-/// @version 0.6
-/// @date 2026-08-28
+/// @version 0.7
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Image film definition
 // *****************************
@@ -43,6 +43,14 @@ public:
     px.zero();
     spp.zero();
     image_samples.zero();
+  }
+
+  /// @brief clears the buffers
+  constexpr void clear() {
+    px.zero();
+    spp.zero();
+    image_samples.zero();
+    spi = 0;
   }
 
   /// @brief splats v into the film
@@ -97,10 +105,11 @@ public:
 
 /// @brief manages image buffer and post-processing
 class Film : public FilmBase {
-  std::filesystem::path out_path;             ///< base output image path
-  bool                  separate_checkpoints; ///< keep each checkpoint as its own file
+  bool separate_checkpoints; ///< keep each checkpoint as its own file
 
 public:
+  std::filesystem::path out_path; ///< base output image path
+
   Film(const FilmConfig &fc)
       : FilmBase(fc), out_path(fc.path), separate_checkpoints(fc.separate_checkpoints) {}
 

@@ -785,7 +785,7 @@ void addDustParticles(Builder &b, const Layout &l) {
 // *********************************************************************************************
 /// @brief jade carver's bench: partially carved jade teapot lit by a dusty sun shaft and a warm
 /// desk lamp that throws a glass-cube caustic onto graph paper (block-out with shapes)
-std::unique_ptr<Scene> jadeTeapot() {
+std::unique_ptr<Scene> jadeTeapot(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
   scene->primitives.reserve(MAX_PRIMITIVES); // instances point into this vector
 

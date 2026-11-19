@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.9
+/// @version 0.10
 /// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
@@ -15,6 +15,7 @@
 #include "core/media.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <type_traits>
 #include <vector>
 
@@ -31,7 +32,7 @@ static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
 // *********************************************************************************************
 /// @brief volumetric caustic: a dielectric sphere focuses a tiny bright light into a fog-filled
 /// cornell box, adapted from
-std::unique_ptr<Scene> volumeCaustic() {
+std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   // camera: at (0,1,7) looking toward the box center (0,1,0), 19 deg horizontal fov
@@ -124,7 +125,7 @@ std::unique_ptr<Scene> volumeCaustic() {
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 /// @details ported from an xml scene description; blinn materials are approximated with
 /// Lambertian/DeltaReflection/DeltaDielectric since no blinn material is implemented
-std::unique_ptr<Scene> sphereTrio() {
+std::unique_ptr<Scene> sphereTrio(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   // camera: straight-on view down +y, 30 degree vertical fov
@@ -239,7 +240,7 @@ std::unique_ptr<Scene> sphereTrio() {
 ///   3. Conductor anisotropy sweep (alpha = 0.2 * (1 +- a), a in [0, 0.875]), green
 ///   4. Conductor edge-tint sweep (tint lerps from k_r = #99B3E6 to #00FF80), alpha 0.1
 ///   5. Conductor isotropic roughness sweep (alpha = t^2, t in [0,1]), gold
-std::unique_ptr<Scene> materialTest() {
+std::unique_ptr<Scene> materialTest(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
   bool furnace = false;
@@ -430,7 +431,7 @@ std::unique_ptr<Scene> materialTest() {
 }
 
 // *********************************************************************************************
-std::unique_ptr<Scene> objMaterialTest() {
+std::unique_ptr<Scene> objMaterialTest(R1 time) {
   auto scene = std::make_unique<Scene>();
 
   const auto  obj_path     = "./assets/teapot_solid_res96.obj";
@@ -450,9 +451,12 @@ std::unique_ptr<Scene> objMaterialTest() {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
 
-  const Pnt3 from     = {6.5, -15, 8.5};
-  const Pnt3 to       = {0, 0, 1.5};
-  const R2   film_dim = {0.036f, 0.036f * 9 / 16};
+  const Pnt3 start = {6.5, -15, 8.5};
+  const Pnt3 to    = {0, 0, 1.5};
+  const R1   turn  = std::fmod(time, 1.0f);
+  const Pnt3 from =
+    turn == 0 ? start : to + rotate({0, 0, 1}, TWO_PI * turn).forwardVec(start - to);
+  const R2 film_dim = {0.036f, 0.036f * 9 / 16};
   scene->camera =
     std::make_unique<PerspectiveCamera>(look(from, to), film_dim, 0.049f, (to - from).norm());
 

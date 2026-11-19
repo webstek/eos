@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file renderer.hpp
-/// @version 0.10
-/// @date 2026-09-14
+/// @version 0.11
+/// @date 2026-11-18
 /// @author Kyle Webster
 /// @brief Renderer definition
 // ***************************
@@ -20,7 +20,7 @@
 
 namespace eos {
 
-/// @brief controls sampling across
+/// @brief controls sampling and integration over path space
 class Renderer {
   Film                  *film;       ///< film to splat samples to
   ReqPtr<PathIntegrator> integrator; ///< integrator for rendering
