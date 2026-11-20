@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.11
-/// @date 2026-11-19
+/// @version 0.12
+/// @date 2026-11-20
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -443,16 +443,17 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 std::unique_ptr<Scene> objMaterialTest(R1 time) {
   auto scene = std::make_unique<Scene>();
 
-  const auto  obj_path     = "./assets/teapot_solid_res48.obj";
+  const auto  obj_path     = "./assets/teapot_solid_res3.obj";
   bool        surfaced     = true;
   bool        rotate_y_up  = false;
   auto        obj_surface  = std::make_unique<DeltaDielectric>();
-  auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f, 0,
-    std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
-    std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
-    IsotropicPF(), N3(16));
-  const auto *obj_mat      = obj_surface.get();
-  const auto &interior     = *obj_interior;
+  auto        obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.32e4f, 0, 0);
+  // auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f, 0,
+  //   std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
+  //   std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
+  //   IsotropicPF(), N3(32), 1.0, 32);
+  const auto *obj_mat  = obj_surface.get();
+  const auto &interior = *obj_interior;
   scene->materials.emplace_back(std::move(obj_surface));
   scene->media.emplace_back(std::move(obj_interior));
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
@@ -632,10 +633,9 @@ std::unique_ptr<Scene> darkmoon(R1 /*time*/) {
       {-0.5f * tube_l - 0.001f, 0, 0})),
     fog, fog, Transform::I());
 
-  scene->instances
-    .emplace_back( // fog volume surrounding the prism and beam
-      scene->primitives[2], translate(scale({8, 7.5, 1.5}), {1, -1, 1.49}), fog, vacuum,
-      Transform::I());
+  scene->instances.emplace_back( // fog volume surrounding the prism and beam
+    scene->primitives[2], translate(scale({8, 7.5, 1.5}), {1, -1, 1.49}), fog, vacuum,
+    Transform::I());
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));

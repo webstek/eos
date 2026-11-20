@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.30
-/// @date 2026-11-19
+/// @version 0.31
+/// @date 2026-11-20
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -806,7 +806,7 @@ R1 BPTIntegrator::misWeight(
       delta             = y[i - 1].delta() || y[i - 2].delta();
     }
     p_i *= dPdA_i / dPdA_o;
-    const R1 r_i = i == 1 ? p_i / static_cast<R1>(lsubp_per_csubp) : p_i;
+    R1 r_i = i == 1 ? p_i * CSUBPATHS / static_cast<R1>(CSUBPATHS + LSUBPATHS - 1) : p_i;
     if (!delta) { inv_w += r_i * r_i; }
   }
 
@@ -842,7 +842,8 @@ R1 BPTIntegrator::misWeight(
     const R1 dPdSig_i = j == 2 ? z[0].c_info.dPdSig_i : z[j - 2].v_info.dPdSig_i;
     const R1 dPdA_i   = z[j - 2].delta() ? 1 : dPdSig_i * G(z[j - 1], z[j - 2]);
     p_j *= dPdA_o / dPdA_i;
-    const R1 r_j = s == 0 ? p_j * lsubp_per_csubp : p_j;
+    const R1 r_j =
+      s == 0 ? p_j * (CSUBPATHS + LSUBPATHS - 1) / static_cast<R1>(CSUBPATHS) : p_j;
     if (!z[j - 1].delta() && !z[j - 2].delta()) { inv_w += r_j * r_j; }
   }
   // don't do t==0 weight since I don't do those paths
@@ -901,9 +902,13 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (y_s.onSurface()) { G *= abs(w_o.z); }
     if (!f_s.nonzero()) { return 0; }
     Radiance L = lambda_weight * misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr *
-                 f_s * G * We_sample->We / static_cast<R1>(lsubp_per_csubp);
+                 f_s * G * We_sample->We;
+
+    // clamp to max contribution
     const R1 m = L.supNorm();
-    film->splatImageSample(px.x, px.y, m > MAX_CONTRIB ? (L * MAX_CONTRIB / m).val : L.val);
+    if (m > MAX_CONTRIB) { L *= MAX_CONTRIB / m; }
+    L *= 1 / static_cast<R1>(CSUBPATHS + LSUBPATHS - 1); // rescale based on total subpaths
+    film->splatImageSample(px.x, px.y, L.val);           // splat into film
     return 0;
 
   } else if (s > 1 && t > 1) { // connect subpaths
@@ -1134,7 +1139,90 @@ Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 d_max, NumSampler &s
     d -= intr->geom.t + TOL;
     r = intr->continueRay(r);
   }
-  return T;
+}
+
+void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) const {
+  // ***********************************************************
+  /// @subsection channel and wavelength selection
+
+  // choose primary channel for volume sampling
+  const u8 channel = min(static_cast<u8>(3 * sampler.R1()), 2);
+
+  // choose wavelength for dispersion
+#if defined(EOS_SPECTRAL)
+  const R1          lmda   = cmf.sample(sampler.R1());
+  const Attenuation w_lmda = cie1931NormalizedCMF(lmda) / cmf.pdf(lmda);
+#else
+  const R1          lmda   = 0;
+  const Attenuation w_lmda = 1;
+#endif
+
+  // ***********************************************************
+  /// @subsection generate subpaths
+
+  LightSampleCtx                 ls_ctx;
+  std::array<Subpath, CSUBPATHS> csubps;
+  for (u32 c = 0; c < CSUBPATHS; c++) { // generate camera subpaths
+
+    // generate camera sample
+    const R4 xi      = sampler.R4();
+    const R2 uv_film = {(px.x + xi.x) / film->px.w, (film->px.h - px.y - xi.y) / film->px.h};
+    const R2 U_lens  = {xi.z, xi.w};
+    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
+    const auto            cam_sample = camera->sampleRay(cs_ctx);
+    if (c == 0) { ls_ctx = camera->getLightSampleCtx(cam_sample.p_lens); }
+
+    sampleCameraSubpath(csubps[c], cam_sample, channel, lmda, sampler);
+  }
+
+  std::array<Subpath, LSUBPATHS> lsubps;
+  for (u32 l = 0; l < LSUBPATHS; l++) { // for light subpaths per camera subpath
+
+    // generate light sample
+    const auto light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
+    const R4   U_Le         = sampler.R4();
+    if (!light_sample) { continue; } // no light
+    auto Le_sample = light_sample->light->sampleLe(U_Le);
+    Le_sample.dPdA *= light_sample->pmf;
+
+    sampleLightSubpath(lsubps[l], light_sample->light, Le_sample, channel, lmda, sampler);
+  }
+
+  // *********************************************************
+  /// @subsection connect subpaths
+
+  // CSUBPATH samples of s=0 connections
+  Radiance L_s0 = 0;
+  for (u32 c = 0; c < CSUBPATHS; c++) {
+    for (u32 t = 2; t <= csubps[c].size(); t++) {
+      if (t - 1 <= max_segs) {
+        L_s0 +=
+          connectSubpathPrefix(film, px, 0, lsubps[0], ls_ctx, t, csubps[c], w_lmda, sampler);
+      }
+    }
+  }
+  L_s0 *= 1 / static_cast<R1>(CSUBPATHS);
+
+  // LSUBPATHS + CSUBPATHS - 1 samples of s,t >= 1 connections
+  Radiance L_s1       = 0;
+  auto     connection = [&](u32 c, u32 l) {
+    for (u32 s = 1; s <= lsubps[l].size(); s++) {
+      for (u32 t = 1; t <= csubps[c].size(); t++) {
+        if (s + t - 1 <= max_segs) {
+          L_s1 +=
+            connectSubpathPrefix(film, px, s, lsubps[l], ls_ctx, t, csubps[c], w_lmda, sampler);
+        }
+      }
+    }
+  };
+  for (u32 c = 0; c < CSUBPATHS; c++) { connection(c, 0); }
+  for (u32 l = 1; l < LSUBPATHS; l++) { connection(0, l); }
+  L_s1 *= 1 / static_cast<R1>(CSUBPATHS + LSUBPATHS - 1);
+
+  const Radiance L = w_lmda * (L_s0 + L_s1);
+  const R1       m = L.supNorm();
+  film->splat(px.x, px.y, m > MAX_CONTRIB ? (L * MAX_CONTRIB / m).val : L.val);
+  film->imageSampled();
 }
 
 } // namespace eos

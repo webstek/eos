@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.30
-/// @date 2026-11-19
+/// @version 0.31
+/// @date 2026-11-20
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -586,10 +586,12 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
 
 /// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
 class BPTIntegrator : public PathIntegrator {
-  static constexpr R1 MAX_CONTRIB = 1e2; ///< maximum individual contribution
+  static constexpr R1  MAX_CONTRIB = 1e2; ///< maximum individual contribution
+  static constexpr u32 LSUBPATHS   = 1;   ///< light subpaths per camera subpath
+  static constexpr u32 CSUBPATHS   = 3;   ///< camera subpaths per light subpath
+  /// @note one of the two above member variables must be 1
 
-  u32 max_segs;            ///< maximum path segments
-  u32 lsubp_per_csubp = 3; ///< light subpaths per camera subpath
+  u32 max_segs; ///< maximum path segments
 
   /// @section private member functions
 
@@ -616,73 +618,7 @@ public:
   /// @warning BPTIntegrator does not use Li(ray, sampler) method
   inline Radiance Li(const Ray &ray, NumSampler &sampler) const override { return 0; }
 
-  inline void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
-    // choose primary channel for volume sampling
-    const u8 channel = min(static_cast<u8>(3 * sampler.R1()), 2);
-
-    // choose wavelength for dispersion
-#if defined(EOS_SPECTRAL)
-    const R1          lmda   = cmf.sample(sampler.R1());
-    const Attenuation w_lmda = cie1931NormalizedCMF(lmda) / cmf.pdf(lmda);
-#else
-    const R1          lmda   = 0;
-    const Attenuation w_lmda = 1;
-#endif
-
-    // generate camera sample
-    const R4 xi      = sampler.R4();
-    const R2 uv_film = {(px.x + xi.x) / film->px.w, (film->px.h - px.y - xi.y) / film->px.h};
-    const R2 U_lens  = {xi.z, xi.w};
-    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
-    const auto            cam_sample = camera->sampleRay(cs_ctx);
-    const LightSampleCtx  ls_ctx     = camera->getLightSampleCtx(cam_sample.p_lens);
-
-    Radiance L = 0;
-
-    // generate camera subpath
-    Subpath c_subp;
-    sampleCameraSubpath(c_subp, cam_sample, channel, lmda, sampler);
-
-    // no light subpath contributions (s=0)
-    const Subpath no_subp;
-    for (u32 t = 1; t <= c_subp.size(); t++) {
-      if (t - 1 <= max_segs) {
-        L += connectSubpathPrefix(film, px, 0, no_subp, ls_ctx, t, c_subp, w_lmda, sampler);
-      }
-    }
-
-    Radiance L_connection = 0;
-    for (u32 l = 0; l < lsubp_per_csubp; l++) { // for light subpaths per camera subpath
-      // generate light sample
-      const auto light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
-      const R4   U_Le         = sampler.R4();
-      if (!light_sample) { // spp++, exit
-        film->stratumSampled(px.x, px.y);
-        return;
-      }
-      auto Le_sample = light_sample->light->sampleLe(U_Le);
-      Le_sample.dPdA *= light_sample->pmf;
-
-      // generate light subpath
-      Subpath l_subp;
-      sampleLightSubpath(l_subp, light_sample->light, Le_sample, channel, lmda, sampler);
-
-      // connect all combinations of subpath prefixes
-      for (u32 s = 1; s <= l_subp.size(); s++) {
-        for (u32 t = 1; t <= c_subp.size(); t++) {
-          if (s + t - 1 <= max_segs) {
-            L_connection +=
-              connectSubpathPrefix(film, px, s, l_subp, ls_ctx, t, c_subp, w_lmda, sampler);
-          }
-        }
-      }
-    }
-    L += L_connection / static_cast<R1>(lsubp_per_csubp);
-    L *= w_lmda;
-    const R1 m = L.supNorm();
-    film->splat(px.x, px.y, m > MAX_CONTRIB ? (L * MAX_CONTRIB / m).val : L.val);
-    film->imageSampled();
-  }
+  void integrate(Film *film, const N2 &px, NumSampler &sampler) const override;
 };
 
 } // namespace eos

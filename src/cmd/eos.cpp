@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.cpp
-/// @version 0.18
-/// @date 2026-11-18
+/// @version 0.19
+/// @date 2026-11-20
 /// @author Kyle Webster
 /// @brief entry point for eos renderer
 // ************************************
@@ -41,7 +41,7 @@ int main(int argc, char *argv[]) {
 
   // integrator options
   eos::PathIntegratorType integrator_type = eos::PathIntegratorType::BPT;
-  eos::u32                max_segments    = 1;
+  eos::u32                max_segments    = 64;
 
   // progress options
   bool     report_progress = true;

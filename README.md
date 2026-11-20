@@ -1,5 +1,7 @@
 # Eos
 
+![A rendering from Eos showing a crystal teapot on a pedestal](crystal-teapot.png)
+
 Eos is a C++ rendering research testbed for exploring physically based light transport focusing on modularity and full design control. Currently, the most advanced rendering mode features a delta-tracking bidirectional path-tracing integrator to compute difficult light transport effects from surface scattering and participating media, including heterogeneous volumes, with reasonable convergence.
 
 ## Features
