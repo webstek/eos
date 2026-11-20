@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file media.hpp
-/// @version 0.10
-/// @date 2026-11-16
+/// @version 0.11
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Medium interface and definitions
 // ****************************************
@@ -99,11 +99,16 @@ struct EquiangularGeom {
 /// @brief medium interface
 class Medium {
 public:
-  R1   ior;              ///< index of refraction of medium
+  R1   cauchy_A;         ///< index of refraction of medium at reference wavelength
+  R1   cauchy_B = 0;     ///< Cauchy B coefficient for wavelength-dependent IOR
   bool scatters = false; ///< flag for medium causing scattering
 
   virtual ~Medium() = default;
 
+  /// @brief Cauchy model of wavelength dependent IoR
+  constexpr R1 ior(R1 lambda) const {
+    return lambda > 0 ? cauchy_A + cauchy_B / (lambda * lambda) : cauchy_A;
+  }
   /// @brief evaluate the transmittance along a ray segment
   virtual Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U = 0) const = 0;
   /// @brief sample the transfer of a ray through the medium
@@ -117,7 +122,7 @@ struct MediumInstance {
   ReqPtr<Medium> medium;                 ///< pointer to medium properties
   Transform      trans = Transform::I(); ///< medium to world-space transform
 
-  R1          ior() const { return medium->ior; }
+  R1          ior(R1 lambda) const { return medium->ior(lambda); }
   bool        scatters() const { return medium->scatters; }
   Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const {
     const Ray &r = trans.inverse(ray);
@@ -140,7 +145,7 @@ struct MediumInstance {
 class VacuumMedium : public Medium {
 
 public:
-  VacuumMedium() { ior = 1.0; }
+  VacuumMedium() { cauchy_A = 1.0; }
 
   inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
     return 1;
@@ -161,9 +166,10 @@ class NonScatteringMedium : public Medium {
   Radiance    L_e;
 
 public:
-  NonScatteringMedium(R1 _ior, const Attenuation _sigma_a, const Radiance _L_e)
+  NonScatteringMedium(R1 _ior, R1 B, const Attenuation _sigma_a, const Radiance _L_e)
       : sigma_a(_sigma_a), L_e(_L_e) {
-    ior = _ior;
+    cauchy_A = _ior;
+    cauchy_B = B;
   }
 
   inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
@@ -184,10 +190,11 @@ class HomogenousMedium : public Medium {
   PhaseFunction pf;
 
 public:
-  HomogenousMedium(R1 _ior, const Attenuation &_sigma_a, const Attenuation &_sigma_s,
+  HomogenousMedium(R1 _ior, R1 B, const Attenuation &_sigma_a, const Attenuation &_sigma_s,
     const Radiance &_L_e, PhaseFunction _pf)
       : sigma_a(_sigma_a), sigma_s(_sigma_s), sigma_t(_sigma_a + _sigma_s), L_e(_L_e), pf(_pf) {
-    ior      = _ior;
+    cauchy_A = _ior;
+    cauchy_B = B;
     scatters = true;
   }
 
@@ -221,11 +228,12 @@ class HeterogeneousMedium : public Medium {
   MajorantInfo lookupMajorant(const Ray &ray) const;
 
 public:
-  HeterogeneousMedium(R1 _ior, std::unique_ptr<Tex3D<Attenuation>> _sigma_a,
+  HeterogeneousMedium(R1 _ior, R1 B, std::unique_ptr<Tex3D<Attenuation>> _sigma_a,
     std::unique_ptr<Tex3D<Attenuation>> _sigma_s, PhaseFunction _pf,
     const N3 &maj_grid_res = N3(4), R1 maj_grid_scale = 1.1, u32 maj_grid_steps = 16)
       : sigma_a(std::move(_sigma_a)), sigma_s(std::move(_sigma_s)), pf(_pf) {
-    ior      = _ior;
+    cauchy_A = _ior;
+    cauchy_B = B;
     scatters = true;
     maj_grid = computeMajGrid(maj_grid_res, maj_grid_scale, maj_grid_steps);
   }

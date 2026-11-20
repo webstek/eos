@@ -1,12 +1,13 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.29
-/// @date 2026-11-16
+/// @version 0.30
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
 #pragma once
 
+#include "base/spectra.hpp"
 #include "base/transport.hpp"
 #include "base/utils.hpp"
 #include "core/aggregates.hpp"
@@ -28,14 +29,7 @@ class PathIntegrator; // forward declaration
 /// @section integrator structs and enums
 
 /// @brief integrator type enum for runtime instantiation
-enum PathIntegratorType {
-  DIRECT,
-  SPT,
-  VPT,
-  SVPT,
-  SBPT,
-  BPT
-};
+enum PathIntegratorType { DIRECT, SPT, VPT, SVPT, SBPT, BPT };
 
 /// @brief integrator config
 struct PathIntegratorConfig {
@@ -592,22 +586,24 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
 
 /// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
 class BPTIntegrator : public PathIntegrator {
-  u32 max_segs;
+  static constexpr R1 MAX_CONTRIB = 1e2;
+  u32                 max_segs;
 
   /// @section private member functions
 
   bool sampleCameraSubpath(Subpath &cam_subpath, const CameraRaySample &cam_sample, u8 channel,
-    NumSampler &sampler) const;
+    R1 lambda, NumSampler &sampler) const;
   bool sampleLightSubpath(Subpath &light_subpath, ReqPtr<Light> light,
-    const LightLeSample &Le_sample, u8 channel, NumSampler &sampler) const;
-  bool randomWalk(Subpath &verts, const Ray &ray, u8 channel, NumSampler &sampler,
+    const LightLeSample &Le_sample, u8 channel, R1 lambda, NumSampler &sampler) const;
+  bool randomWalk(Subpath &verts, const Ray &ray, u8 channel, R1 lambda, NumSampler &sampler,
     TransportType transport_sample_type) const;
 
   R1 misWeight(
     u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-    const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const;
+    const LightSampleCtx &l_ctx, u32 t, const Subpath &z, const Attenuation &lambda_weight,
+    NumSampler &sampler) const;
 
   /// @brief transmittance for a distance d_max along a ray
   Attenuation transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const;
@@ -621,6 +617,15 @@ public:
   inline void integrate(Film *film, const N2 &px, NumSampler &sampler) const override {
     // choose primary channel for volume sampling
     const u8 channel = samplePMF<3>({1.f / 3, 1.f / 3, 1.f / 3}, sampler.R1());
+
+    // choose wavelength for dispersion
+#if defined(EOS_SPECTRAL)
+    const R1          lmda   = cmf.sample(sampler.R1());
+    const Attenuation w_lmda = cie1931NormalizedCMF(lmda) / cmf.pdf(lmda);
+#else
+    const R1          lmda   = 0;
+    const Attenuation w_lmda = 1;
+#endif
 
     // generate camera sample
     const R4 xi      = sampler.R4();
@@ -642,14 +647,14 @@ public:
 
     // generate camera subpath
     Subpath c_subp;
-    if (!sampleCameraSubpath(c_subp, cam_sample, channel, sampler)) {
+    if (!sampleCameraSubpath(c_subp, cam_sample, channel, lmda, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
     }
 
     // generate light subpath
     Subpath l_subp;
-    if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, channel, sampler)) {
+    if (!sampleLightSubpath(l_subp, light_sample->light, Le_sample, channel, lmda, sampler)) {
       film->stratumSampled(px.x, px.y);
       return;
     }
@@ -659,12 +664,12 @@ public:
     for (u32 s = 0; s <= l_subp.size(); s++) {
       for (u32 t = 1; t <= c_subp.size(); t++) {
         if (s + t - 1 <= max_segs) {
-          L += connectSubpathPrefix(film, px, s, l_subp, ls_ctx, t, c_subp, sampler);
+          L += connectSubpathPrefix(film, px, s, l_subp, ls_ctx, t, c_subp, w_lmda, sampler);
         }
       }
     }
     const R1 m = L.supNorm();
-    film->splat(px.x, px.y, m > 100 ? (L * 100 / m).val : L.val);
+    film->splat(px.x, px.y, m > MAX_CONTRIB ? (L * MAX_CONTRIB / m).val : L.val);
     film->imageSampled();
   }
 };

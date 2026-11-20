@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.11
-# date: 2026-11-18
+# version: 0.12
+# date: 2026-11-19
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -34,7 +34,7 @@ DEPFLAGS := -MMD -MP
 # ** Phony targets *****************************************************************************
 all: bin eos
 
-.PHONY: all dbg clean bin debug noomp nosimd nolowdiscrepancy
+.PHONY: all dbg clean bin debug noomp nosimd nolowdiscrepancy spectral
 
 dbg: bin debug eos
 
@@ -59,6 +59,10 @@ nosimd:
 
 nolowdiscrepancy:
 	@$(eval LOWDISCREPANCY := 0)
+	@:
+
+spectral:
+	@$(eval BASEFLAGS := $(OPTFLAGS) -DEOS_SPECTRAL)
 	@:
 
 # ** Build targets *****************************************************************************

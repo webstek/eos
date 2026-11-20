@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.10
-/// @date 2026-11-18
+/// @version 0.11
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -48,10 +48,12 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
     std::make_unique<PerspectiveCamera>(look(from, to, up), film_dim, focal_length, focus_dist);
 
   // media
+  constexpr R1 cauchy_B = 0.1342f * 1'000'000.f;
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.5, 0, 0)); // clear glass
   scene->media.emplace_back(
-    std::make_unique<HomogenousMedium>(1, 0, 0.5, 0, IsotropicPF())); // scattering fog
+    std::make_unique<NonScatteringMedium>(1.1, cauchy_B, 0, 0)); // clear glass
+  scene->media.emplace_back(
+    std::make_unique<HomogenousMedium>(1, 0, 0, 0.5, 0, IsotropicPF())); // scattering fog
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
   Medium &fog    = *scene->media[2].get();
@@ -143,7 +145,9 @@ std::unique_ptr<Scene> sphereTrio(R1 /*time*/) {
 
   // media
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.52, 0, 0)); // clear glass
+  constexpr R1 cauchy_B = 0.01342f * 1'000'000.f;
+  scene->media.emplace_back(
+    std::make_unique<NonScatteringMedium>(1.52, cauchy_B, 0, 0)); // clear glass
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
 
@@ -351,30 +355,35 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
     addSphere(
       0, sweepX(1), addMaterial(std::make_unique<DeltaReflection>(constTex(c))), vacuum);
     addSphere(0, sweepX(2), addMaterial(std::make_unique<DeltaDielectric>()),
-      addMedium(std::make_unique<NonScatteringMedium>(1.5, tint(c), 0)));
+      addMedium(std::make_unique<NonScatteringMedium>(1.5, 0, tint(c), 0)));
 
     // participating media spheres without surfaces (ior 1 so the boundary is index-matched)
     auto addMediumSphere = [&](R1 x, Medium &interior) {
       scene->primitives.emplace_back(sphere);
       spheres.push_back({scene->primitives.size() - 1, 0, x, &interior});
     };
-    addMediumSphere(sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, tint(c), 0)));
-    addMediumSphere(sweepX(4), addMedium(std::make_unique<HomogenousMedium>(
-                                 1, tint(c), 10, 0, HenyeyGreensteinPF(-0.5))));
     addMediumSphere(
-      sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1,
+      sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, 0, tint(c), 0)));
+    addMediumSphere(sweepX(4), addMedium(std::make_unique<HomogenousMedium>(
+                                 1, 0, tint(c), 10, 0, HenyeyGreensteinPF(-0.5))));
+    addMediumSphere(
+      sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1, 0,
                    std::make_unique<ConstTex<Attenuation>>(tint(c)),
                    std::make_unique<Checker3D<Attenuation>>(Attenuation(10), Attenuation(0), 4),
                    IsotropicPF())));
+
+    constexpr R1 cauchy_B = 0.01342f * 1'000'000.f; // 0.01342 um^2 converted to nm^2
+    addSphere(0, sweepX(6), addMaterial(std::make_unique<DeltaDielectric>()),
+      addMedium(std::make_unique<NonScatteringMedium>(1.5, cauchy_B, tint(c), 0)));
   }
 
   Material *delta_dielectric = addMaterial(std::make_unique<DeltaDielectric>());
   for (int i = 0; i < N_SWEEP; ++i) { // row 1: DeltaDielectric ior sweep
     addSphere(1, sweepX(i), delta_dielectric,
-      addMedium(std::make_unique<NonScatteringMedium>(ior(i), tint(colors[1]), 0)));
+      addMedium(std::make_unique<NonScatteringMedium>(ior(i), 0, tint(colors[1]), 0)));
   }
 
-  Medium &glass = addMedium(std::make_unique<NonScatteringMedium>(1.5, 0, 0));
+  Medium &glass = addMedium(std::make_unique<NonScatteringMedium>(1.5, 0, 0, 0));
   for (int i = 0; i < N_SWEEP; ++i) { // row 2: Dielectric roughness sweep
     const R1 alpha = std::max(0.7f * sweep(i) * sweep(i), 0.001f);
     addSphere(2, sweepX(i),
@@ -438,7 +447,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   bool        surfaced     = true;
   bool        rotate_y_up  = false;
   auto        obj_surface  = std::make_unique<DeltaDielectric>();
-  auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f,
+  auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f, 0,
     std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
     std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
     IsotropicPF(), N3(16));
@@ -448,7 +457,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   scene->media.emplace_back(std::move(obj_interior));
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   const auto &vacuum = *scene->media.back();
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0));
+  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
 
   const Pnt3 start = {8.5, -17, 8.5};
@@ -514,6 +523,123 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
     translate(scale({3.f, 3.f, 0.22f}), {0, 0, 7}), vacuum, vacuum, Transform::I());
 
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief dark-side-of-the-moon homage: a dispersive, faintly hazy glass prism splits a narrow
+/// white beam into a spectrum, with thin fog making the beams visible
+/// @details the beam is a small area light at the back of a black, open-ended tube (a snoot)
+/// that collimates its output. The beam enters the prism near minimum deviation for the mean
+/// ior, and the Cauchy B coefficient is exaggerated to widen the spectrum.
+std::unique_ptr<Scene> darkmoon(R1 /*time*/) {
+  std::unique_ptr<Scene> scene = std::make_unique<Scene>();
+
+  // prism: equilateral cross-section in xy (side 2 after scaling), extruded along +z
+  const R1   prism_side   = 3;
+  const R1   prism_height = 1.5;
+  const R1   beam_z       = 0.5f * prism_height;
+  const Pnt3 beam_hit     = {-0.288675f * prism_side, 0.2f, beam_z}; // on the -x entry face
+
+  // beam enters at ~51 deg from the entry face normal (minimum deviation for n ~ 1.55)
+  const R1   beam_angle = 40.8f * PI / 180;
+  const Vec3 beam_dir   = {cos(beam_angle), sin(beam_angle), 0};
+
+  // camera: directly above the prism centroid looking straight down. The prism's sides lie at
+  // 30, 90 and 150 deg in xy, so rotating the image by 30 deg puts the base edge horizontal
+  // with the apex up; the beam then enters from the lower left at beam_angle - 30 deg (~21
+  // deg).
+  const R1   image_rotation = 30.f * PI / 180;
+  const Vec3 image_up       = {-sin(image_rotation), cos(image_rotation), 0};
+  const Pnt3 to             = {0, 0, 0};
+  const Pnt3 from           = to + Vec3(0, 0, 11);
+  const R2   film_dim       = {0.036f, 0.036f * 9 / 16};
+  scene->camera             = std::make_unique<PerspectiveCamera>(
+    look(from, to, image_up), film_dim, 0.035f, (to - from).norm());
+
+  // media: strongly dispersive glass (n ~ 1.48 at 700nm, ~1.65 at 400nm)
+  constexpr R1 cauchy_B = 0.04f * 1'000'000.f; // 0.04 um^2 converted to nm^2
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  scene->media.emplace_back( // glass with a faint haze
+    std::make_unique<HomogenousMedium>(1.4, cauchy_B, 0, 0.04, 0, IsotropicPF()));
+  scene->media.emplace_back( // thin fog revealing the beams
+    std::make_unique<HomogenousMedium>(1, 0, 0, 0.3, 0, HenyeyGreensteinPF(0.3)));
+  Medium &vacuum = *scene->media[0].get();
+  Medium &glass  = *scene->media[1].get();
+  Medium &fog    = *scene->media[2].get();
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.push_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/prism.obj")));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  Geometry *plane = scene->geometry[0].get();
+  Geometry *prism = scene->geometry[1].get();
+  Geometry *cube  = scene->geometry[2].get();
+
+  // materials
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // black
+  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());           // glass
+
+  // light: white, one-sided, emitting down the tube
+  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(360000), false));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives
+  scene->primitives.emplace_back(plane, Surface(scene->materials[0].get(), nullptr)); // tube
+  scene->primitives.emplace_back(plane, Surface(scene->materials[0].get(), light));   // emitter
+  scene->primitives.emplace_back(cube);                                               // fog
+  scene->primitives.emplace_back(prism, Surface(scene->materials[1].get(), nullptr)); // prism
+
+  scene->instances.emplace_back(scene->primitives[3], // prism
+    translate(scale({prism_side, prism_side, prism_height}), {0, 0, 0.002}), glass, fog,
+    Transform::I());
+
+  // tube: local axis +x, width w (in the beam plane), height h, length L; the emitter caps the
+  // -x end and the +x end is open
+  // in-plane beam divergence is roughly 2 * tube_w / tube_l, so a narrower or longer tube gives
+  // a tighter beam at the cost of less light escaping
+  const R1   tube_w = 0.1;
+  const R1   tube_h = 0.5;
+  const R1   tube_l = 5;
+  // open-air gap between the tube mouth and the prism; the tube's black top wall hides the beam
+  // from the overhead camera, so only this stretch of the incoming beam is visible
+  const R1   beam_gap    = 5;
+  const Pnt3 tube_center = beam_hit - beam_dir * (0.5f * tube_l + beam_gap);
+  auto       toWorld     = [&](const Transform &t) {
+    return translate(rotate(t, {0, 0, 1}, beam_angle), tube_center - Pnt3(0));
+  };
+  for (const R1 side : {-1.f, 1.f}) {
+    scene->instances.emplace_back( // side walls
+      scene->primitives[0],
+      toWorld(translate(rotate(scale({0.5f * tube_l, 0.5f * tube_h, 1}), {1, 0, 0}, PI_2),
+        {0, side * 0.5f * tube_w, 0})),
+      fog, fog, Transform::I());
+    scene->instances.emplace_back( // top/bottom walls
+      scene->primitives[0],
+      toWorld(
+        translate(scale({0.5f * tube_l, 0.5f * tube_w, 1}), {0, 0, side * 0.5f * tube_h})),
+      fog, fog, Transform::I());
+  }
+  scene->instances.emplace_back( // emitter, normal +x (down the tube)
+    scene->primitives[1],
+    toWorld(translate(rotate(scale({0.5f * tube_h, 0.5f * tube_w, 1}), {0, 1, 0}, PI_2),
+      {-0.5f * tube_l + 0.001f, 0, 0})),
+    fog, fog, Transform::I());
+  scene->instances.emplace_back( // black cap behind the one-sided emitter, closing the tube
+    scene->primitives[0],
+    toWorld(translate(rotate(scale({0.5f * tube_h, 0.5f * tube_w, 1}), {0, 1, 0}, PI_2),
+      {-0.5f * tube_l - 0.001f, 0, 0})),
+    fog, fog, Transform::I());
+
+  scene->instances
+    .emplace_back( // fog volume surrounding the prism and beam
+      scene->primitives[2], translate(scale({8, 7.5, 1.5}), {1, -1, 1.49}), fog, vacuum,
+      Transform::I());
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
   return scene;
 }
 

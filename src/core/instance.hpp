@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.6
-/// @date 2026-11-15
+/// @version 0.7
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -43,7 +43,12 @@ public:
     if (p.surf && p.surf->emission) { p.surf->emission->setGeometry(p.geom.ptr, transform); }
   }
 
+  /// @section intersectable interface
   inline Bounds bounds() const { return transform.forward(prim->bounds()); }
+  inline bool   intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+    const Ray inst_ray = transform.inverse(ray);
+    return prim->intersectBool(inst_ray, t_min, t_max);
+  }
   inline Option<InstanceInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
@@ -52,9 +57,15 @@ public:
       intr->surf ? intr->surf->interaction(intr->geom, media) : Option<SurfaceInteraction>{};
     return {transform.forward(intr->geom), media, s_intr};
   }
-  inline bool intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  inline Option<InstanceInteraction> intersect(
+    R1 lambda, const Ray &ray, R1 t_min, R1 t_max) const {
     const Ray inst_ray = transform.inverse(ray);
-    return prim->intersectBool(inst_ray, t_min, t_max);
+    auto      intr     = prim->intersect(inst_ray, t_min, t_max);
+    if (!intr) return {};
+    const Option<SurfaceInteraction> s_intr =
+      intr->surf ? intr->surf->interaction(intr->geom, media, lambda)
+                 : Option<SurfaceInteraction>{};
+    return {transform.forward(intr->geom), media, s_intr};
   }
 };
 

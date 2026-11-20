@@ -29,4 +29,6 @@ std::unique_ptr<Scene> objMaterialTest(R1 time);
 /// @brief jade carver's bench: carved jade teapot, dusty sun shaft, lamp-lit glass cube caustic
 std::unique_ptr<Scene> jadeTeapot(R1 time);
 
+std::unique_ptr<Scene> darkmoon(R1 time);
+
 } // namespace eos

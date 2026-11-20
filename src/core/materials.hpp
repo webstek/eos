@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file materials.hpp
-/// @version 0.10
-/// @date 2026-11-18
+/// @version 0.11
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Material interface and definitions
 // ******************************************
@@ -29,8 +29,10 @@ class Material {
 public:
   virtual ~Material() = default; ///< virtual dtor
 
-  virtual BxDF bxdf(const GeometryIntersection &geom,
-    const MediumBoundary                       &media) const = 0; ///< create a bxdf at uv
+  /// @brief creates a bxdf for scattering geometry geom and medium boundary media
+  /// @param lambda wavelength data - set to 0 if not to be used
+  virtual BxDF bxdf(
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const = 0;
 };
 
 // *********************************************************************************************
@@ -44,7 +46,7 @@ public:
   Lambertian(std::unique_ptr<Tex2D<Attenuation>> _k_d) : k_d(std::move(_k_d)) {}
 
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
     return LambertianBRDF(k_d->eval(geom.uv));
   }
 };
@@ -57,7 +59,7 @@ public:
   DeltaReflection(std::unique_ptr<Tex2D<Attenuation>> _k_r) : k_r(std::move(_k_r)) {}
 
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
     return DeltaBRDF(k_r->eval(geom.uv));
   }
 };
@@ -66,9 +68,9 @@ public:
 class DeltaDielectric : public Material {
 public:
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    R1 ior_i = geom.exiting ? media.interior.medium->ior : media.exterior.medium->ior;
-    R1 ior_t = geom.exiting ? media.exterior.medium->ior : media.interior.medium->ior;
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
+    R1 ior_i = geom.exiting ? media.interior.ior(lambda) : media.exterior.ior(lambda);
+    R1 ior_t = geom.exiting ? media.exterior.ior(lambda) : media.interior.ior(lambda);
     return DeltaDielectricBSDF(ior_i, ior_t);
   }
 };
@@ -81,9 +83,9 @@ public:
   Dielectric(std::unique_ptr<Tex2D<R2>> _alpha) : alpha(std::move(_alpha)) {}
 
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
-    return DielectricBSDF(alpha->eval(geom.uv), media.exterior.medium->ior,
-      media.interior.medium->ior, geom.exiting);
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
+    return DielectricBSDF(alpha->eval(geom.uv), media.exterior.ior(lambda),
+      media.interior.ior(lambda), geom.exiting);
   }
 };
 
@@ -99,9 +101,9 @@ public:
       : alpha(std::move(_alpha)), k_r(std::move(_k_r)), tint(std::move(_tint)) {}
 
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
     return ConductorBRDF(alpha->eval(geom.uv), k_r->eval(geom.uv), tint->eval(geom.uv),
-      media.exterior.medium->ior);
+      media.exterior.ior(lambda));
   }
 };
 
@@ -122,7 +124,7 @@ public:
   }
 
   inline BxDF bxdf(
-    const GeometryIntersection &geom, const MediumBoundary &media) const override {
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
     std::array<SingleBxDF, MAX_MATS> bxdfs{};
     for (u8 i = 0; i < count; i++) {
       bxdfs[i] = std::visit(
@@ -133,10 +135,10 @@ public:
             return b;
           }
         },
-        materials[i]->bxdf(geom, media));
+        materials[i]->bxdf(geom, media, lambda));
     }
-    const R1 ior_i = geom.exiting ? media.interior.ior() : media.exterior.ior();
-    const R1 ior_t = geom.exiting ? media.exterior.ior() : media.interior.ior();
+    const R1 ior_i = geom.exiting ? media.interior.ior(lambda) : media.exterior.ior(lambda);
+    const R1 ior_t = geom.exiting ? media.exterior.ior(lambda) : media.interior.ior(lambda);
     return MixtureBxDF(std::move(bxdfs), count, ior_i, ior_t);
   }
 };

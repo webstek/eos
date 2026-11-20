@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file aggregates.hpp
-/// @version 0.7
-/// @date 2026-11-15
+/// @version 0.8
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Aggregate definitions
 // *****************************
@@ -38,6 +38,10 @@ public:
     instances = std::move(inst_ptrs);
     for (const auto inst_ptr : instances) { bound += inst_ptr->bounds(); }
   }
+
+  /// @brief intersection augmented with wavelength data for interaction
+  virtual Option<InstanceInteraction> intersectSpectral(
+    R1 lambda, const Ray &ray, R1 t_min, R1 t_max) const = 0;
 };
 
 /// @brief flat list of instances
@@ -49,6 +53,8 @@ public:
 
   bool                        intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<InstanceInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+  Option<InstanceInteraction> intersectSpectral(
+    R1 lambda, const Ray &ray, R1 t_min, R1 t_max) const override;
 };
 
 /// @brief spatial tree of instances
@@ -71,6 +77,8 @@ public:
 
   bool                        intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
   Option<InstanceInteraction> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+  Option<InstanceInteraction> intersectSpectral(
+    R1 lambda, const Ray &ray, R1 t_min, R1 t_max) const override;
 };
 
 } // namespace eos

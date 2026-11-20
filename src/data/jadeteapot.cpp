@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file jadeteapot.cpp
-/// @version 0.1
-/// @date 2026-11-16
+/// @version 0.2
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief jade carver's bench scene, block-out version (shape placeholders, constant materials)
 /// @details conventions: 1 unit = 1 cm, +y up, desk top at y = 0, camera on +z looking to -z
@@ -468,7 +468,7 @@ void addDust(Builder &b) {
     return;
   }
   const R3      size = DUST_HI - DUST_LO;
-  const Medium &dust = b.medium(std::make_unique<HeterogeneousMedium>(1.f,
+  const Medium &dust = b.medium(std::make_unique<HeterogeneousMedium>(1.f, 0,
     std::make_unique<DustDensityTex>(
       Attenuation(DUST_SIGMA_T * (1 - DUST_ALBEDO)), DUST_LO, size, DUST_OFFSET),
     std::make_unique<DustDensityTex>(
@@ -620,7 +620,7 @@ void addPaperStack(Builder &b, const Layout &l) {
 
 /// TODO: rippled (sine-displaced, subdivided) cube mesh
 void addGlassCube(Builder &b, const Layout &l) {
-  const Medium &glass = b.medium(std::make_unique<NonScatteringMedium>(CUBE_IOR, 0, 0));
+  const Medium &glass = b.medium(std::make_unique<NonScatteringMedium>(CUBE_IOR, 0, 0, 0));
   Material     *mat   = b.material(std::make_unique<Dielectric>(constTex<R2>(R2(CUBE_ALPHA))));
   if (TEAPOT_PAPERWEIGHT) { // solid glass teapot resting on the stack in place of the cube
     const Transform T = translate(
@@ -644,8 +644,8 @@ void addPencil(Builder &b) {
 /// @brief square glass dish (5 EPS-separated slabs) holding a slurry volume
 /// TODO: round dish mesh
 void addDish(Builder &b) {
-  const Medium &glass  = b.medium(std::make_unique<NonScatteringMedium>(DISH_IOR, 0, 0));
-  const Medium &slurry = b.medium(std::make_unique<HomogenousMedium>(SLURRY_IOR,
+  const Medium &glass  = b.medium(std::make_unique<NonScatteringMedium>(DISH_IOR, 0, 0, 0));
+  const Medium &slurry = b.medium(std::make_unique<HomogenousMedium>(SLURRY_IOR, 0,
     Attenuation(SLURRY_SIGMA_A), Attenuation(SLURRY_SIGMA_S), 0, HenyeyGreensteinPF(SLURRY_G)));
   Material     *smooth = b.material(std::make_unique<DeltaDielectric>());
 
@@ -802,7 +802,7 @@ std::unique_ptr<Scene> jadeTeapot(R1 /*time*/) {
   if (ENABLE_FILL) { addFill(b); }
 
   // shared jade
-  const Medium &jade_med = b.medium(std::make_unique<HomogenousMedium>(JADE_IOR,
+  const Medium &jade_med = b.medium(std::make_unique<HomogenousMedium>(JADE_IOR, 0,
     Attenuation(JADE_SIGMA_A), Attenuation(JADE_SIGMA_S), 0, HenyeyGreensteinPF(JADE_G)));
   Material     *jade = b.material(std::make_unique<Dielectric>(constTex<R2>(R2(JADE_ALPHA))));
   Material     *jade_frosted =

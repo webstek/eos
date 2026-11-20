@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.29
-/// @date 2026-11-16
+/// @version 0.30
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -849,10 +849,12 @@ R1 BPTIntegrator::misWeight(
 }
 
 Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-  const LightSampleCtx &l_ctx, u32 t, const Subpath &z, NumSampler &sampler) const {
+  const LightSampleCtx &l_ctx, u32 t, const Subpath &z, const Attenuation &lambda_weight,
+  NumSampler &sampler) const {
   if (s == 0 && t > 1) { // camera subpath becomes full path
     const auto &z_t = z[t - 1];
-    return misWeight(s, y, l_ctx, t, z) * z_t.v_info.intr.Le() * z_t.v_info.throughput;
+    return lambda_weight * misWeight(s, y, l_ctx, t, z) * z_t.v_info.intr.Le() *
+           z_t.v_info.throughput;
   } else if (s == 1 && t > 1) { // connect camera subpath directly to light
     /// TODO: convert to direct lighting sampling
     const auto &z_t = z[t - 1];
@@ -873,8 +875,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (y_0.onSurface()) { G *= abs(w_oy.z); }
     if (z_t.onSurface()) { G *= abs(w_iz.z); }
     if (G == 0 || !f_c.nonzero()) { return 0; }
-    return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
-           z_t.v_info.throughput;
+    return lambda_weight * misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr *
+           f_c * z_t.v_info.throughput;
   } else if (s > 1 && t == 1) { // connect light subpath to camera
     const auto             &y_s       = y[s - 1];
     const R2                U_lens    = sampler.R2();
@@ -890,10 +892,10 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     R1                G   = 1.f / (We_sample->d * We_sample->d);
     if (y_s.onSurface()) { G *= abs(w_o.z); }
     if (!f_s.nonzero()) { return 0; }
-    Radiance L =
-      misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
+    Radiance L = lambda_weight * misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr *
+                 f_s * G * We_sample->We;
     const R1 m = L.supNorm();
-    film->splatImageSample(px.x, px.y, m > 100 ? (L * 100 / m).val : L.val);
+    film->splatImageSample(px.x, px.y, m > MAX_CONTRIB ? (L * MAX_CONTRIB / m).val : L.val);
     return 0;
   } else if (s > 1 && t > 1) { // connect subpaths
     const auto &z_t = z[t - 1];
@@ -915,26 +917,26 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (y_s.onSurface()) { G *= abs(w_oy.z); }
     if (z_t.onSurface()) { G *= abs(w_iz.z); }
     if (G == 0 || !(f_y * f_z).nonzero()) { return 0; }
-    return misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * f_y * G * Tr * f_z *
-           z_t.v_info.throughput;
+    return lambda_weight * misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * f_y * G * Tr *
+           f_z * z_t.v_info.throughput;
   }
   return 0;
 }
 
-bool BPTIntegrator::sampleCameraSubpath(
-  Subpath &c_subp, const CameraRaySample &c_sample, u8 channel, NumSampler &sampler) const {
+bool BPTIntegrator::sampleCameraSubpath(Subpath &c_subp, const CameraRaySample &c_sample,
+  u8 channel, R1 lambda, NumSampler &sampler) const {
   c_subp.emplace_back(c_sample, camera);
-  return randomWalk(c_subp, c_sample.ray, channel, sampler, TransportType::RADIANCE);
+  return randomWalk(c_subp, c_sample.ray, channel, lambda, sampler, TransportType::RADIANCE);
 }
 
 bool BPTIntegrator::sampleLightSubpath(Subpath &l_subp, ReqPtr<Light> light,
-  const LightLeSample &Le_sample, u8 channel, NumSampler &sampler) const {
+  const LightLeSample &Le_sample, u8 channel, R1 lambda, NumSampler &sampler) const {
   l_subp.emplace_back(Le_sample, light);
-  return randomWalk(l_subp, Le_sample.ray, channel, sampler, TransportType::IMPORTANCE);
+  return randomWalk(l_subp, Le_sample.ray, channel, lambda, sampler, TransportType::IMPORTANCE);
 }
 
-bool BPTIntegrator::randomWalk(
-  Subpath &subp, const Ray &ray, u8 i, NumSampler &sampler, TransportType type) const {
+bool BPTIntegrator::randomWalk(Subpath &subp, const Ray &ray, u8 i, R1 lambda,
+  NumSampler &sampler, TransportType type) const {
   Ray r = ray;
 
   // set subpath throughput for 2 vertex path
@@ -951,7 +953,7 @@ bool BPTIntegrator::randomWalk(
   R1          eta_scale = 1; // ior scaling
   u32         segs      = 0; // number of segments
   while (true) {             // extend path by up to n vertices
-    const auto intr = aggregate->intersect(r, TOL);
+    const auto intr = aggregate->intersectSpectral(lambda, r, TOL, R1_SUP);
     if (!intr) { // misses scene, end path at previous vertex
       return true;
     }
