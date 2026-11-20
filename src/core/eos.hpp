@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file eos.hpp
-/// @version 0.8
-/// @date 2026-11-18
+/// @version 0.9
+/// @date 2026-11-19
 /// @author Kyle Webster
 /// @brief Eos class definition
 // ****************************
@@ -22,6 +22,7 @@ struct AnimationConfig {
   R1   time_end   = 1;     ///< exclusive final scene animation parameter
   R1   duration   = 4;     ///< playback duration in seconds
   R1   fps        = 24;    ///< playback frames per second
+  u32  frame      = 0;     ///< first frame to render (zero-based)
 };
 
 /// @brief options for Eos renderer
@@ -54,7 +55,7 @@ public:
   constexpr void loadScene() { // load a scene for rendering
     switch (config.scene.mode) {
     case SceneLoadMode::FUNCTION:
-      scene = scene_loader.loadScene(objMaterialTest, config.scene.time);
+      scene = scene_loader.loadScene(darkmoon, config.scene.time); // CHANGE SCENE HERE
       break;
     case SceneLoadMode::FILE:
       scene = scene_loader.loadScene(config.scene.path, config.scene.time);

@@ -69,9 +69,12 @@ int main(int argc, char *argv[]) {
                         ->type_name("time")
                         ->capture_default_str();
 
-  auto *animate = app.add_flag("--animate", animation.enabled,
-    "Request animation rendering (frame loop not implemented yet)");
+  auto *animate = app.add_flag("--animate", animation.enabled, "Render an image sequence");
   animate->excludes(single_time);
+  app.add_option("--frame", animation.frame, "First frame to render (zero-based)")
+    ->check(CLI::NonNegativeNumber)
+    ->needs(animate)
+    ->capture_default_str();
   app.add_option("--time-start", animation.time_start, "Initial scene animation parameter")
     ->needs(animate)
     ->capture_default_str();
@@ -138,7 +141,7 @@ int main(int argc, char *argv[]) {
     eos.loadScene();      // load initial scene, builds BVHs, etc.
 
     eos::u32 n_frames = static_cast<eos::u32>(std::ceil(animation.duration * animation.fps));
-    for (eos::u32 i = 0; i < n_frames; ++i) { // for each frame
+    for (eos::u32 i = animation.frame; i < n_frames; ++i) { // for each frame
       eos::R1 t = t_start + t_interval * (i / static_cast<eos::R1>(n_frames));
 
       // update per-frame config

@@ -36,6 +36,8 @@ To build the binary run the following from the project root:
 make -j<nprocs>
 ```
 
+The makefile also provides debugging and featureset targets. For example `make nolowdiscrepancy spectral all` builds release with spectral effects and no low discrepancy sampling.
+
 For built-in test scenes, run Eos from the repository root for asset paths to be consistent. A CLI description is available by passing the `-h` option.
 
 ```sh
@@ -67,6 +69,7 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 | `--no-timing` | off | Disable the final timing table |
 | `-t` | `0` | Floating-point animation time passed to the scene function |
 | `--animate` | off | Render an image sequence; excludes `-t` |
+| `--frame` | `0` | First frame to render (zero-based); requires `--animate` |
 | `--time-start` | `0` | Initial scene time; requires `--animate` |
 | `--time-end` | `1` | Exclusive final scene time; requires `--animate` |
 | `--duration` | `4` | Positive playback duration in seconds; requires `--animate` |
