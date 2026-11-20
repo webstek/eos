@@ -2,7 +2,7 @@
 
 ![A rendering from Eos showing a crystal teapot on a pedestal](crystal-teapot.png)
 
-Eos is a C++ rendering research testbed for exploring physically based light transport focusing on modularity and full design control. Currently, the most advanced rendering mode features a delta-tracking bidirectional path-tracing integrator to compute difficult light transport effects from surface scattering and participating media, including heterogeneous volumes, with reasonable convergence.
+Eos is a C++ rendering research testbed for exploring physically based light transport focusing on modularity and full design control. Currently, the most advanced rendering mode features an RGB-based delta-tracking bidirectional path-tracing integrator with spectral index of refraction; it is used to compute difficult light transport effects from surface scattering and participating media, including heterogeneous volumes, with reasonable convergence.
 
 ## Features
 
@@ -10,16 +10,16 @@ Eos is a C++ rendering research testbed for exploring physically based light tra
 - Homogeneous and heterogeneous participating media
 - Specular and microfacet (with VNDF sampling) diffuse, dielectric, conductor, reflective, and mixture materials
 - AVX2-accelerated low-discrepancy padded Sobol-Owen random number sampling
-- Tiled rendering with optional OpenMP parallelism
+- Surface area heuristic splitting for binary BVHs (used for both top-level and mesh BVHs)
+- Tiled rendering with OpenMP parallelism
 - PNG output with filmic tone mapping and gamma correction
-- Built-in test scenes featuring OBJ geometry and heterogeneous media
 
 ## Development
 
 Planned and in-progress areas include:
 
 - **Scene Authoring and Animation:** scene-file loading, DCC integration
-- **Materials and Spectral Effects:** procedural textures such as fBm, Perlin noise, Worley noise, spectral IoR, spectral basis function transport
+- **Materials and Spectral Support:** procedural textures such as fBm, Perlin noise, Worley noise, spectral IoR, spectral basis function transport
 - **Image Synthesis** image reconstruction kernels, density-based outlier rejection, orthographic camera, analog film simulation
 - **Performance:** distributed rendering, wide BVH with SIMD box intersection
 
