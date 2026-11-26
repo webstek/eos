@@ -72,6 +72,7 @@ Option<InstanceInteraction> BVHAggregate::intersect(const Ray &ray, R1 t_min, R1
   bvh.traverse(ray, t_min, t_max, false, [&](u32 i, R1 &t_closest) {
     const auto inst_intr = instances[i]->intersect(ray, t_min, t_closest);
     if (!inst_intr) { return false; }
+    if (inst_intr->geom.t >= t_closest) { return false; }
     intr      = inst_intr;
     t_closest = inst_intr->geom.t;
     return true;
@@ -86,6 +87,7 @@ Option<InstanceInteraction> BVHAggregate::intersectSpectral(
   bvh.traverse(ray, t_min, t_max, false, [&](u32 i, R1 &t_closest) {
     const auto inst_intr = instances[i]->intersect(lambda, ray, t_min, t_closest);
     if (!inst_intr) { return false; }
+    if (inst_intr->geom.t >= t_closest) { return false; }
     intr      = inst_intr;
     t_closest = inst_intr->geom.t;
     return true;

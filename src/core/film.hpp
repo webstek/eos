@@ -111,7 +111,7 @@ public:
   std::filesystem::path out_path; ///< base output image path
 
   Film(const FilmConfig &fc)
-      : FilmBase(fc), out_path(fc.path), separate_checkpoints(fc.separate_checkpoints) {}
+      : FilmBase(fc), separate_checkpoints(fc.separate_checkpoints), out_path(fc.path) {}
 
   /// @brief splat tile into image plane
   constexpr void splatTile(const FilmTile &tile) {
