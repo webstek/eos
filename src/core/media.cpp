@@ -1,12 +1,13 @@
 // *********************************************************************************************
 /// @file media.cpp
-/// @version 0.8
-/// @date 2026-11-16
+/// @version 0.9
+/// @date 2026-11216
 /// @author Kyle Webster
 /// @brief Medium implementations
 // ******************************
 
 #include "core/media.hpp"
+#include "core/numsamplers.hpp"
 
 namespace eos {
 
@@ -125,21 +126,31 @@ MajorantSample HomogenousMedium::sampleMajorant(
 std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> HeterogeneousMedium::computeMajGrid(
   const N3 &res, R1 scale, u32 steps) {
   auto grid = std::make_unique<LUT3D<Attenuation, LUTMode::NEAREST>>(res.x, res.y, res.z);
+
   for (u32 i = 0; i < res.x; i++) {
     for (u32 j = 0; j < res.y; j++) {
       for (u32 k = 0; k < res.z; k++) {
-        Attenuation max_ext = 0;
+        R1 max_ext_r = 0;
+        R1 max_ext_g = 0;
+        R1 max_ext_b = 0;
+#if defined(EOS_OMP)
+#pragma omp parallel for collapse(3) schedule(dynamic)                                         \
+  reduction(max : max_ext_r, max_ext_g, max_ext_b)
+#endif
         for (u32 sx = 0; sx < steps; sx++) {
           for (u32 sy = 0; sy < steps; sy++) {
             for (u32 sz = 0; sz < steps; sz++) {
               R1          u   = (i + (sx + 0.5f) / steps) / res.x;
               R1          v   = (j + (sy + 0.5f) / steps) / res.y;
               R1          w   = (k + (sz + 0.5f) / steps) / res.z;
-              Attenuation ext = sigma_a->eval(R3(u, v, w)) + sigma_s->eval(R3(u, v, w));
-              max_ext         = max(max_ext.val.rgb, ext.val.rgb);
+              Attenuation ext = sigma_a->at(R3(u, v, w)) + sigma_s->at(R3(u, v, w));
+              max_ext_r       = max(max_ext_r, ext.val.rgb.x);
+              max_ext_g       = max(max_ext_g, ext.val.rgb.y);
+              max_ext_b       = max(max_ext_b, ext.val.rgb.z);
             }
           }
         }
+        Attenuation max_ext    = R3(max_ext_r, max_ext_g, max_ext_b);
         grid->data.at(i, j, k) = max_ext * scale;
       }
     }
@@ -182,10 +193,10 @@ Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) c
 MajorantSample HeterogeneousMedium::sampleMajorant(
   const MajorantSampleCtx &ctx, u8 i, R1 U_t) const {
   // get majorant info from texture-space
-  const R1          scale   = ctx.ray.u.norm();
-  const Ray         tex_ray = {pToUVW(ctx.ray(ctx.t_min)), trans.inverseVec(ctx.ray.u) / scale};
-  const auto        maj     = lookupMajorant(tex_ray);
-  const R1          t_maj   = clamp(ctx.t_min + TOL, ctx.t_min + maj.dist / scale, ctx.t_max);
+  const R1   scale   = ctx.ray.u.norm();
+  const Ray  tex_ray = {toVolSpace(ctx.ray(ctx.t_min)), trans.inverseVec(ctx.ray.u) / scale};
+  const auto maj     = lookupMajorant(tex_ray);
+  const R1   t_maj   = clamp(ctx.t_min + TOL, ctx.t_min + maj.dist / scale, ctx.t_max);
   const Attenuation sigma_maj = maj.sigma_maj;
 
   // sample free path length

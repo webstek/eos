@@ -9,9 +9,9 @@
 
 #include "base/transform.hpp"
 #include "base/utils.hpp"
-#include "core/numsamplers.hpp"
 #include "core/phasefunctions.hpp"
 #include "core/textures.hpp"
+#include "core/volumes.hpp"
 
 #include <memory>
 
@@ -209,15 +209,17 @@ public:
 
 /// @brief spatially varying medium
 class HeterogeneousMedium : public Medium {
-  std::unique_ptr<Tex3D<Attenuation>> sigma_a; ///< absorption coefficient volume texture
-  std::unique_ptr<Tex3D<Attenuation>> sigma_s; ///< scattering coefficient volume texture
-  PhaseFunction                       pf;      ///< homogenous scattering function
+  std::unique_ptr<Volume<Spectrum>> sigma_a; ///< absorption coefficient volume data
+  std::unique_ptr<Volume<Spectrum>> sigma_s; ///< scattering coefficient volume data
+  PhaseFunction                     pf;      ///< homogenous scattering function
 
-  /// @brief transform from texture space [0,1]^3 to object space, default [-1,1]^3
+  /// @brief transform from volume space [0,1]^3 to object space, default [-1,1]^3
   Transform trans = translate(scale(R3(2)), R3(-1));
 
-  /// @brief transforms an object-space point to [0,1]^3, clamping at boundaries
-  inline R3 pToUVW(const Pnt3 &p) const { return max(R3(0), min(trans.inversePnt(p), R3(1))); }
+  /// @brief transforms an object space point to [0,1]^3, clamping at boundaries
+  inline R3 toVolSpace(const Pnt3 &p) const {
+    return max(R3(0), min(trans.inversePnt(p), R3(1)));
+  }
 
   std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> maj_grid; ///< derived from sigma_a/s
   std::unique_ptr<LUT3D<Attenuation, LUTMode::NEAREST>> computeMajGrid(
@@ -228,8 +230,8 @@ class HeterogeneousMedium : public Medium {
   MajorantInfo lookupMajorant(const Ray &ray) const;
 
 public:
-  HeterogeneousMedium(R1 _ior, R1 B, std::unique_ptr<Tex3D<Attenuation>> _sigma_a,
-    std::unique_ptr<Tex3D<Attenuation>> _sigma_s, PhaseFunction _pf,
+  HeterogeneousMedium(R1 _ior, R1 B, std::unique_ptr<Volume<Spectrum>> _sigma_a,
+    std::unique_ptr<Volume<Spectrum>> _sigma_s, PhaseFunction _pf,
     const N3 &maj_grid_res = N3(4), R1 maj_grid_scale = 1.1, u32 maj_grid_steps = 16)
       : sigma_a(std::move(_sigma_a)), sigma_s(std::move(_sigma_s)), pf(_pf) {
     cauchy_A = _ior;
@@ -239,9 +241,9 @@ public:
   }
 
   inline MediumInteraction sampleProperties(const Pnt3 &p) const {
-    const R3          uvw = pToUVW(p);
+    const R3          uvw = toVolSpace(p);
     const Attenuation L_e = 0;
-    return {L_e, sigma_a->eval(uvw), sigma_s->eval(uvw), pf};
+    return {L_e, sigma_a->at(uvw), sigma_s->at(uvw), pf};
   }
 
   Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U) const override;
@@ -255,6 +257,8 @@ public:
     return {};
   }
 };
+
+/// TODO: DensityMedium - heterogeneous medium controlled by one volumetric density function
 
 // *********************************************************************************************
 /// @section medium boundary structs

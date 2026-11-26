@@ -1,6 +1,6 @@
 # file: Makefile
-# version: 0.12
-# date: 2026-11-19
+# version: 0.13
+# date: 2026-11-26
 # author: Kyle Webster
 
 # ** Compilation config ************************************************************************
@@ -19,12 +19,13 @@ MATHFLAGS := -fno-finite-math-only #-ffast-math
 DBGFLAGS := -g -Wall -DEOS_DEBUG
 LFLAGS := -flto #-fuse-ld=lld
 OMPFLAGS := -fopenmp -DEOS_OMP
+NANOVDBFLAGS := -DNANOVDB_USE_ZIP
 SIMDFLAGS := -mavx2 -march=native
 LDFLAGS := -DEOS_LOW_DISCREPANCY
 OMP := 1
 SIMD := 1
 LOWDISCREPANCY := 1
-BASEFLAGS := $(OPTFLAGS)
+BASEFLAGS := $(OPTFLAGS) $(NANOVDBFLAGS)
 CFLAGS = $(BASEFLAGS) \
 	$(if $(filter 1,$(OMP)),$(OMPFLAGS)) \
 	$(if $(filter 1,$(SIMD)),$(SIMDFLAGS)) \
@@ -70,7 +71,7 @@ EOS_SRC = $(CMD)/eos.cpp $(BASE) $(CORE) $(DATA) $(LIB)
 EOS_OBJ = \
 	$(patsubst ./src/%.cpp, $(BUILD)/%.o, $(patsubst ./lib/%.cpp, $(BUILD)/lib/%.o, $(EOS_SRC)))
 eos: bin $(EOS_OBJ)
-	$(CXX) $(STD) $(CFLAGS) $(LFLAGS) $(EOS_OBJ) -o $(BIN)/eos
+	$(CXX) $(STD) $(CFLAGS) $(LFLAGS) $(EOS_OBJ) -o $(BIN)/eos -lz
 
 $(BUILD)/%.o: ./src/%.cpp
 	@mkdir -p $(dir $@)

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file buffers.hpp
-/// @version 0.2
-/// @date 2026-07-25
+/// @version 0.3
+/// @date 2026-11-26
 /// @author Kyle Webster
 /// @brief Buffer definitions
 // **************************
@@ -40,6 +40,7 @@ template <typename T> struct Buffer2 {
   constexpr T       &at(u64 i) { return data[i]; }
   constexpr const T &at(u64 i) const { return data[i]; }
   constexpr const T &at(u32 i, u32 j) const { return data[static_cast<u64>(j) * w + i]; }
+  constexpr T       &at(u32 i, u32 j) { return data[static_cast<u64>(j) * w + i]; }
 };
 
 template <typename T> struct Buffer3 {

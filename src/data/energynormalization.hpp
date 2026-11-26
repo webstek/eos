@@ -155,7 +155,7 @@ inline const LUT3D<R1> &dielectricTable() {
 /// @param mu cos(theta_cond) in [0,1]
 /// @param alpha GGX alpha in [0,1]
 inline R1 conductorEss(R1 mu, R1 alpha) {
-  const R2 uv(clamp(0, mu, ONE_MINUS_EPS), clamp(0, alpha, ONE_MINUS_EPS));
+  const R2 uv(clamp(0, mu, R1_ONE_MINUS_EPS), clamp(0, alpha, R1_ONE_MINUS_EPS));
   return energynormalization::conductorTable().eval(uv);
 }
 
@@ -165,8 +165,8 @@ inline R1 conductorEss(R1 mu, R1 alpha) {
 /// @param eta relative ior eta_t / eta_i. LUT effectively clamps to [1 / ETA_MAX, ETA_MAX]
 inline R1 dielectricEss(R1 mu, R1 alpha, R1 eta) {
   using namespace energynormalization;
-  const R3 uvw(clamp(0, mu, ONE_MINUS_EPS), clamp(0, alpha, ONE_MINUS_EPS),
-    clamp(0, etaToU(eta), ONE_MINUS_EPS));
+  const R3 uvw(clamp(0, mu, R1_ONE_MINUS_EPS), clamp(0, alpha, R1_ONE_MINUS_EPS),
+    clamp(0, etaToU(eta), R1_ONE_MINUS_EPS));
   return dielectricTable().eval(uvw);
 }
 

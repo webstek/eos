@@ -31,17 +31,17 @@ using R1 = f32;
 /// TODO: complex number
 
 /// @subsection constants
-constexpr R1 R1_SUP        = 0x1.fffffep127f; ///< (0xfffff 111)0 mantissa, 0xfe (127) exponent
-constexpr R1 R1_EPS        = 0x1.0p-23f;      ///< (0x00000 001) mantissa, 0x00 exponent
-constexpr R1 ONE_MINUS_EPS = 0x1.fffffep-1;   ///< closest number less than 1
-constexpr R1 TOL           = 3.452669830e-4f; ///< sqrt(R1_EPS)
-constexpr R1 INV_MAX       = 0x1.0p63f;       ///< sqr(INV_MAX) doesn't overflow
-constexpr R1 PI            = M_PI;
-constexpr R1 TWO_PI        = 2.0 * PI;
-constexpr R1 PI_2          = 0.5 * PI;
-constexpr R1 INV_PI        = 1.0 / PI;
-constexpr R1 INV_2PI       = 0.5 / PI;
-constexpr R1 INV_4PI       = 0.25 / PI;
+constexpr R1 R1_SUP = 0x1.fffffep127f;         ///< (0xfffff 111)0 mantissa, 0xfe (127) exponent
+constexpr R1 R1_EPS = 0x1.0p-23f;              ///< (0x00000 001) mantissa, 0x00 exponent
+constexpr R1 R1_ONE_MINUS_EPS = 0x1.fffffep-1; ///< closest number less than 1
+constexpr R1 TOL              = 3.452669830e-4f; ///< sqrt(R1_EPS)
+constexpr R1 INV_MAX          = 0x1.0p63f;       ///< sqr(INV_MAX) doesn't overflow
+constexpr R1 PI               = M_PI;
+constexpr R1 TWO_PI           = 2.0 * PI;
+constexpr R1 PI_2             = 0.5 * PI;
+constexpr R1 INV_PI           = 1.0 / PI;
+constexpr R1 INV_2PI          = 0.5 / PI;
+constexpr R1 INV_4PI          = 0.25 / PI;
 
 /// @subsection function wrappers
 template <typename... Args> [[nodiscard]] constexpr R1 min(Args... args) noexcept {
@@ -62,6 +62,7 @@ template <typename... Args> [[nodiscard]] constexpr R1 max(Args... args) noexcep
 [[nodiscard]] constexpr R1 asin(R1 u) noexcept { return std::asinf(u); }
 [[nodiscard]] constexpr R1 abs(R1 x) noexcept { return std::abs(x); }
 [[nodiscard]] constexpr R1 sign(R1 x) noexcept { return x >= 0 ? 1 : -1; }
+[[nodiscard]] constexpr R1 floor(R1 x) noexcept { return floorf(x); }
 [[nodiscard]] constexpr R1 clamp(R1 lb, R1 x, R1 ub) noexcept { return min(ub, max(x, lb)); }
 [[nodiscard]] constexpr R1 safeInv(R1 x) noexcept { return clamp(-INV_MAX, 1 / x, INV_MAX); }
 [[nodiscard]] constexpr R1 decimal(R1 x) noexcept {
@@ -89,6 +90,10 @@ template <typename T> struct Vector2 {
   constexpr void    operator+=(const Vector2 &v) {
     x += v.x;
     y += v.y;
+  }
+  constexpr void operator-=(const Vector2 &v) {
+    x -= v.x;
+    y -= v.y;
   }
 
   /// @section vector-scalar operations
