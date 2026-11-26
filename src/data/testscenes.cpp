@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.12
-/// @date 2026-11-20
+/// @version 0.13
+/// @date 2026-11-26
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -13,6 +13,7 @@
 #include "core/lights.hpp"
 #include "core/materials.hpp"
 #include "core/media.hpp"
+#include "core/volumes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -337,10 +338,17 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
   size_t ground_prim = 0;
   size_t light_prim  = 0;
   if (!furnace) { // ground only exists outside the furnace (it would reflect/absorb energy)
-    scene->primitives.emplace_back(
-      plane, Surface(addMaterial(std::make_unique<Lambertian>(
-                       std::make_unique<Checker2D<Attenuation>>(R3(0.6), R3(0.3), 80))),
-               nullptr)); // ground, 1 unit checks over the 40x40 plane
+    Material *ground_1 =
+      addMaterial(std::make_unique<Lambertian>(constTex(R3(0.855, 0.855, 0.644))));
+    Material *ground_2 = addMaterial(std::make_unique<Conductor>(constTex<R2>(R2(0.4)),
+      std::make_unique<LUT2D<Attenuation, LUTMode::NEAREST_TILE, R3>>(
+        "./assets/textures/rough_slate.png", 1.5 * R3(0.181, 0.305, 0.093), 30),
+      constTex(R3(0.3))));
+    Material *mixture  = addMaterial(std::make_unique<MixtureMaterial>(
+      std::initializer_list<OptPtr<Material>>{ground_1, ground_2},
+      std::initializer_list<std::unique_ptr<Tex2D<R1>>>{
+        std::make_unique<Checker2D<R1>>(1, 0, 80), std::make_unique<Checker2D<R1>>(0, 1, 80)}));
+    scene->primitives.emplace_back(plane, Surface(mixture, nullptr));
     ground_prim = scene->primitives.size() - 1;
   }
   // emitter: rectangle normally, enclosing sphere in the furnace; black Lambertian base so it
@@ -366,13 +374,14 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
       sweepX(3), addMedium(std::make_unique<NonScatteringMedium>(1, 0, tint(c), 0)));
     addMediumSphere(sweepX(4), addMedium(std::make_unique<HomogenousMedium>(
                                  1, 0, tint(c), 10, 0, HenyeyGreensteinPF(-0.5))));
-    addMediumSphere(
-      sweepX(5), addMedium(std::make_unique<HeterogeneousMedium>(1, 0,
-                   std::make_unique<ConstTex<Attenuation>>(tint(c)),
-                   std::make_unique<Checker3D<Attenuation>>(Attenuation(10), Attenuation(0), 4),
-                   IsotropicPF())));
+    addMediumSphere(sweepX(5),
+      addMedium(std::make_unique<HeterogeneousMedium>(1, 0,
+        std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(tint(c))),
+        std::make_unique<TexVol<Spectrum>>(
+          std::make_unique<Checker3D<Spectrum>>(Spectrum(10), Spectrum(0), 4)),
+        IsotropicPF())));
 
-    constexpr R1 cauchy_B = 0.01342f * 1'000'000.f; // 0.01342 um^2 converted to nm^2
+    constexpr R1 cauchy_B = 1.842e4f; // 0.01342 um^2 converted to nm^2
     addSphere(0, sweepX(6), addMaterial(std::make_unique<DeltaDielectric>()),
       addMedium(std::make_unique<NonScatteringMedium>(1.5, cauchy_B, tint(c), 0)));
   }
@@ -434,7 +443,7 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
   }
 
   // aggregates
-  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
 
   return scene;
 }
@@ -443,11 +452,11 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 std::unique_ptr<Scene> objMaterialTest(R1 time) {
   auto scene = std::make_unique<Scene>();
 
-  const auto  obj_path     = "./assets/teapot_solid_res3.obj";
-  bool        surfaced     = true;
-  bool        rotate_y_up  = false;
-  auto        obj_surface  = std::make_unique<DeltaDielectric>();
-  auto        obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.32e4f, 0, 0);
+  const auto  obj_path     = "./assets/meshes/bunny.obj";
+  bool        surfaced     = false;
+  bool        rotate_y_up  = true;
+  auto        obj_surface  = std::make_unique<Dielectric>(constTex<R2>(R2(0.01, 0.01)));
+  auto        obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.4e4f, 0, 0);
   // auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f, 0,
   //   std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
   //   std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
@@ -460,6 +469,11 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   const auto &vacuum = *scene->media.back();
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
+  scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/bunny_cloud.nvdb", R3(20)),
+    HenyeyGreensteinPF(0.7), 32, 1.1, 32));
+  const auto &bunny_medium = *scene->media.back();
 
   const Pnt3 start = {8.5, -17, 8.5};
   const Pnt3 to    = {0, 0, 1.5};
@@ -480,6 +494,7 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
     constTex<R2>(R2(0.1f)), constTex(R3(0.55, 0.35, 0.16)), constTex(R3(0.80, 0.58, 0.34))));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f))));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
+
   auto  overhead_light = std::make_unique<AreaLight>(Radiance(15), false);
   auto *light          = overhead_light.get();
   scene->lights.emplace_back(std::move(overhead_light));
@@ -495,26 +510,27 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
     scene->geometry[2].get(), Surface(scene->materials[2].get(), nullptr));
   scene->primitives.emplace_back(
     scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
+  scene->primitives.emplace_back(scene->geometry[1].get());
 
-  const R3        pedestal_half      = {3.5f, 3.5f, 0.4f};
+  const R3        pedestal_half      = {3.2f, 3.2f, 0.4f};
   const Bounds    obj_bounds         = scene->geometry[0]->bounds();
   const R1        obj_rotation       = rotate_y_up ? PI_2 : 0;
   const Transform obj_orientation    = rotate(Transform::I(), {1, 0, 0}, obj_rotation);
   const Bounds    oriented_bounds    = obj_orientation.forward(obj_bounds);
   const R3        oriented_size      = oriented_bounds.ub - oriented_bounds.lb;
-  const R1        obj_scale          = 0.85 * std::min(2 * pedestal_half.x / oriented_size.x,
-                                                2 * pedestal_half.y / oriented_size.y);
+  const R1        obj_scale          = 1.3 * std::min(2 * pedestal_half.x / oriented_size.x,
+                                               2 * pedestal_half.y / oriented_size.y);
   const Transform obj_transform      = rotate(scale(obj_scale), {1, 0, 0}, obj_rotation);
   const Bounds    transformed_bounds = obj_transform.forward(obj_bounds);
   const Vec3 obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
-    2 * pedestal_half.z - transformed_bounds.lb.z + 0.002f}; // Keep the boundaries distinct.
+    2 * pedestal_half.z - transformed_bounds.lb.z + 0.005f}; // Keep the boundaries distinct.
   const Transform obj_to_world = translate(obj_transform, obj_offset);
-  auto           &obj          = scene->instances.emplace_back(
-    scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
-  // Fit the medium's local [-1,1]^3 texture domain around the transformed mesh.
-  const Bounds world_bounds = obj_to_world.forward(obj_bounds);
-  obj.media.interior.trans =
-    translate(scale((world_bounds.ub - world_bounds.lb) * 0.5f), world_bounds.centroid());
+  // auto           &obj          = scene->instances.emplace_back(
+  //   scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
+  // // Fit the medium's local [-1,1]^3 texture domain around the transformed mesh.
+  // const Bounds world_bounds = obj_to_world.forward(obj_bounds);
+  // obj.media.interior.trans =
+  //   translate(scale((world_bounds.ub - world_bounds.lb) * 0.5f), world_bounds.centroid());
   scene->instances.emplace_back(scene->primitives[1],
     translate(scale(pedestal_half), {0, 0, pedestal_half.z}), pedestal_interior, vacuum,
     Transform::I());
@@ -522,8 +538,12 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
     scene->primitives[2], scale({60, 60, 1}), vacuum, vacuum, Transform::I());
   scene->instances.emplace_back(scene->primitives[3],
     translate(scale({3.f, 3.f, 0.22f}), {0, 0, 7}), vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[4],
+    translate(rotate(scale({2, 2, 2}), {1, 0, 0}, obj_rotation),
+      {0.3, -0.3, 2.005f + 2 * pedestal_half.z}),
+    bunny_medium, vacuum, Transform::I());
 
-  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
   return scene;
 }
 
@@ -572,7 +592,7 @@ std::unique_ptr<Scene> darkmoon(R1 /*time*/) {
   // geometry
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/prism.obj")));
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/prism.obj")));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   Geometry *plane = scene->geometry[0].get();
   Geometry *prism = scene->geometry[1].get();
@@ -638,7 +658,7 @@ std::unique_ptr<Scene> darkmoon(R1 /*time*/) {
     Transform::I());
 
   // aggregates
-  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
 
   return scene;
 }
