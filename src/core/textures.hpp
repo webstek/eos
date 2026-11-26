@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file textures.hpp
-/// @version 0.1
-/// @date 2026-11-13
+/// @version 0.2
+/// @date 2026-11-26
 /// @author Kyle Webster
 /// @brief Texture interface and definitions
 // *****************************************
@@ -9,6 +9,13 @@
 
 #include "base/buffers.hpp"
 #include "base/numeric.hpp"
+
+#include "lodepng.h"
+
+#include <concepts>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace eos {
 
@@ -64,7 +71,7 @@ template <typename T> inline T lerp(const T &a, const T &b, R1 t) { return a + (
 } // namespace
 
 /// @brief lookup texture evaluation mode
-enum class LUTMode { NEAREST, LERP };
+enum class LUTMode { NEAREST, LERP, NEAREST_TILE, LERP_TILE };
 
 template <typename T, LUTMode mode = LUTMode::LERP> struct LUT1D : public Tex1D<T> {
   std::vector<T> data;
@@ -83,22 +90,50 @@ public:
   }
 };
 
-template <typename T, LUTMode mode = LUTMode::LERP> struct LUT2D : public Tex2D<T> {
-  Buffer2<T> data;
+/// @brief 2D lookup texture
+/// @tparam T texture evaluation return type
+/// @tparam W lookup type
+/// @tparam mode evaluation mode
+template <typename T, LUTMode mode = LUTMode::LERP, typename W = T>
+struct LUT2D : public Tex2D<T> {
+  Buffer2<W> data;  ///< lookup texture data
+  T          base;  ///< base multiplies lookup value
+  R2         scale; ///< texture coordinate scaling during lookup
 
-public:
-  LUT2D(u32 w, u32 h) : data(w, h) {}
+  LUT2D(u32 w, u32 h) : data(w, h), base(T(1)), scale(1, 1) {}
+  explicit LUT2D(const std::string &path, const T &_base = T(1), const R2 &_scale = R2(1, 1))
+    requires std::same_as<W, R3>
+      : data(0, 0), base(_base), scale(_scale) {
+    std::vector<u8> pixels;
+    u32             w, h;
+    const u32       error = lodepng::decode(pixels, w, h, path);
+    if (error) throw std::runtime_error(lodepng_error_text(error));
+    data = Buffer2<W>(w, h);
+    for (u32 i = 0; i < data.data.size(); i++) {
+      R3 &px = data.at(i % w, i / w);
+      px.x   = pixels[4 * i] / 255.0;
+      px.y   = pixels[4 * i + 1] / 255.0;
+      px.z   = pixels[4 * i + 2] / 255.0;
+    }
+  }
 
   inline N2 res() const { return {data.w, data.h}; }
 
   inline T eval(const R2 &uv) const override {
-    if constexpr (mode == LUTMode::NEAREST) {
-      return data.at(static_cast<u32>(uv.x * data.w), static_cast<u32>(uv.y * data.h));
+    R2 s_uv = uv * scale;
+    if constexpr (mode == LUTMode::NEAREST_TILE || mode == LUTMode::LERP_TILE) {
+      s_uv -= {floor(s_uv.x), floor(s_uv.y)};
     } else {
-      const auto a = LerpInterval(uv.x, data.w);
-      const auto b = LerpInterval(uv.y, data.h);
-      return lerp(lerp(data.at(a.lb, b.lb), data.at(a.ub, b.lb), a.t),
-        lerp(data.at(a.lb, b.ub), data.at(a.ub, b.ub), a.t), b.t);
+      s_uv = {clamp(0, s_uv.x, R1_ONE_MINUS_EPS), clamp(0, s_uv.y, R1_ONE_MINUS_EPS)};
+    }
+    if constexpr (mode == LUTMode::NEAREST || mode == LUTMode::NEAREST_TILE) {
+      return base *
+             (data.at(static_cast<u32>(s_uv.x * data.w), static_cast<u32>(s_uv.y * data.h)));
+    } else {
+      const auto a = LerpInterval(s_uv.x, data.w);
+      const auto b = LerpInterval(s_uv.y, data.h);
+      return base * (lerp(lerp(data.at(a.lb, b.lb), data.at(a.ub, b.lb), a.t),
+                      lerp(data.at(a.lb, b.ub), data.at(a.ub, b.ub), a.t), b.t));
     }
   }
 };
@@ -106,7 +141,6 @@ public:
 template <typename T, LUTMode mode = LUTMode::LERP> struct LUT3D : public Tex3D<T> {
   Buffer3<T> data;
 
-public:
   LUT3D(u16 w, u16 h, u16 d) : data(w, h, d) {}
 
   inline N3 res() const { return {data.w, data.h, data.d}; }

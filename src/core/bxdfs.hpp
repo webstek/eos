@@ -242,19 +242,22 @@ inline R1 pdfDir(const BxDFVariant<Ts...> &bxdf, const Vec3 &w_samp, const Vec3 
 /// @brief Mixture BxDF
 class MixtureBxDF {
 public:
-  static constexpr u8 MAX_BXDFS = 8;
+  static constexpr u32 MAX_BXDFS = 8;
 
 private:
   std::array<SingleBxDF, MAX_BXDFS> bxdfs;
-  u8                                count;
+  std::array<R1, MAX_BXDFS>         weights;
+  u32                               count;
   R1                                inv_count;
 
 public:
   bool delta = true;
   R1   ior_i, ior_t;
 
-  MixtureBxDF(std::array<SingleBxDF, MAX_BXDFS> _bxdfs, u8 _count, R1 _ior_i, R1 _ior_t)
-      : bxdfs(std::move(_bxdfs)), count(_count), ior_i(_ior_i), ior_t(_ior_t) {
+  MixtureBxDF(const std::array<SingleBxDF, MAX_BXDFS> &_bxdfs,
+    const std::array<R1, MAX_BXDFS> &_weights, u8 _count, R1 _ior_i, R1 _ior_t)
+      : bxdfs(std::move(_bxdfs)), weights(std::move(_weights)), count(_count), ior_i(_ior_i),
+        ior_t(_ior_t) {
     if (count == 0 || count > MAX_BXDFS) {
       throw std::invalid_argument("mixture must contain between 1 and MAX_BXDFS");
     }
@@ -264,28 +267,38 @@ public:
 
   inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
     Attenuation f_tot = 0;
-    for (u8 i = 0; i < count; i++) { f_tot += bxdf::f(bxdfs[i], w_i, w_o); }
-    return f_tot * inv_count;
+    for (u8 i = 0; i < count; i++) { f_tot += weights[i] * bxdf::f(bxdfs[i], w_i, w_o); }
+    return f_tot;
   }
   inline R1 pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
     R1 pdf_tot = 0;
-    for (u8 i = 0; i < count; i++) { // equal weighting sum of pdfs
-      pdf_tot += bxdf::pdfDir(bxdfs[i], w_samp, w_cond, transport);
+    for (u8 i = 0; i < count; i++) {
+      pdf_tot += weights[i] * bxdf::pdfDir(bxdfs[i], w_samp, w_cond, transport);
     }
-    return pdf_tot * inv_count;
+    return pdf_tot;
   }
   inline Option<BxDFSample> sampleDir(
     const Vec3 &w, R1 U_mat, const R2 &U_dir, TransportType transport) const {
-    u8                i      = min(U_mat * count, count - 1);
-    R1                U_lobe = decimal(U_mat * static_cast<R1>(count));
+    u8 i = 0;
+    while (i < count && U_mat >= weights[i]) { // choose a lobe
+      U_mat -= weights[i];
+      i++;
+    }
+    if (i == count) { return {}; } // failed to pick bxdf
+
+    R1                U_lobe = U_mat / weights[i]; // rescale to lobe probability
     const SingleBxDF &bxdf   = bxdfs[i];
     auto              sample = bxdf::sampleDir(bxdf, w, U_lobe, U_dir, transport);
-    if (!bxdf::isDelta(bxdf) && sample) { // non-delta sampled, evaluate full mixture
+    if (!sample) { return {}; }
+    if (!bxdf::isDelta(bxdf)) { // non-delta sampled, evaluate full mixture
       const Vec3 w_i = transport == TransportType::RADIANCE ? sample->w : w;
       const Vec3 w_o = transport == TransportType::RADIANCE ? w : sample->w;
       sample->pdf    = pdfDir(sample->w, w, transport);
       sample->f      = f(w_i, w_o);
       sample->weight = sample->f * abs(w_i.z) / sample->pdf;
+    } else { // delta lobe, account for bxdf mixture
+      sample->pdf *= weights[i];
+      sample->weight *= 1 / weights[i];
     }
     return sample;
   }

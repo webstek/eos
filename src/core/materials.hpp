@@ -110,15 +110,24 @@ public:
 /// @brief mixture material
 class MixtureMaterial : public Material {
   static constexpr u8 MAX_MATS = MixtureBxDF::MAX_BXDFS;
-  OptPtr<Material>    materials[MAX_MATS];
-  u8                  count;
+
+  u8                         count;
+  OptPtr<Material>           materials[MAX_MATS];
+  std::unique_ptr<Tex2D<R1>> weights[MAX_MATS];
 
 public:
-  MixtureMaterial(std::initializer_list<OptPtr<Material>> _materials) {
+  MixtureMaterial(std::initializer_list<OptPtr<Material>> _materials,
+    std::initializer_list<std::unique_ptr<Tex2D<R1>>>     _weights) {
     u8 i = 0;
-    for (auto &m : _materials) {
+    for (const auto &m : _materials) {
       if (i >= MAX_MATS) { assert(false && "too many materials to form a mixture"); }
       materials[i++] = m;
+    }
+
+    i = 0;
+    assert(_weights.size() == count && "one weight texture is required per material");
+    for (const auto &w : _weights) {
+      weights[i++] = std::move(const_cast<std::unique_ptr<Tex2D<R1>> &>(w));
     }
     count = i;
   }
@@ -126,6 +135,8 @@ public:
   inline BxDF bxdf(
     const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
     std::array<SingleBxDF, MAX_MATS> bxdfs{};
+    std::array<R1, MAX_MATS>         bxdf_weights;
+    R1                               weight_total = 0;
     for (u8 i = 0; i < count; i++) {
       bxdfs[i] = std::visit(
         [](const auto &b) -> SingleBxDF {
@@ -136,10 +147,17 @@ public:
           }
         },
         materials[i]->bxdf(geom, media, lambda));
+      bxdf_weights[i] = weights[i]->eval(geom.uv);
+      weight_total += bxdf_weights[i];
     }
+
+    if (weight_total > 0) { // normalize weights
+      for (u8 i = 0; i < count; i++) { bxdf_weights[i] /= weight_total; }
+    }
+
     const R1 ior_i = geom.exiting ? media.interior.ior(lambda) : media.exterior.ior(lambda);
     const R1 ior_t = geom.exiting ? media.exterior.ior(lambda) : media.interior.ior(lambda);
-    return MixtureBxDF(std::move(bxdfs), count, ior_i, ior_t);
+    return MixtureBxDF(bxdfs, bxdf_weights, count, ior_i, ior_t);
   }
 };
 
