@@ -588,7 +588,7 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
 class BPTIntegrator : public PathIntegrator {
   static constexpr R1  MAX_CONTRIB = 1e2; ///< maximum individual contribution
   static constexpr u32 LSUBPATHS   = 1;   ///< light subpaths per camera subpath
-  static constexpr u32 CSUBPATHS   = 3;   ///< camera subpaths per light subpath
+  static constexpr u32 CSUBPATHS   = 1;   ///< camera subpaths per light subpath
   /// @note one of the two above member variables must be 1
 
   u32 max_segs; ///< maximum path segments

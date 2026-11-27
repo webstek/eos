@@ -31,6 +31,54 @@ static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
 } // namespace
 
 // *********************************************************************************************
+/// @brief WDAS cloud, adapted from the Mitsuba scene
+std::unique_ptr<Scene> wdasCloud(R1 /*time*/) {
+  auto scene = std::make_unique<Scene>();
+
+  const Pnt3 from         = {648.064f, -82.473f, -63.856f};
+  const Pnt3 to           = {6.021f, 100.043f, -43.679f};
+  const Vec3 up           = {0.273f, 0.962f, -0.009f};
+  const R1   film_w       = 0.036f;
+  const R2   film_dim     = {film_w, film_w * 180.f / 333.f};
+  const R1   image_dist   = 0.5f * film_w / tan(0.5f * 54.43f * PI / 180.f);
+  const R1   focus_dist   = (to - from).norm();
+  const R1   focal_length = image_dist * focus_dist / (focus_dist + image_dist);
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to, up), film_dim, focal_length, focus_dist);
+
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  auto density =
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/wdas_cloud_quarter.nvdb", R3(4));
+  scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+    std::move(density), HenyeyGreensteinPF(0.877f), N3(32), 1.5f, 32));
+  const Medium &vacuum = *scene->media[0];
+  const Medium &cloud  = *scene->media[1];
+
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.2f))));
+  scene->lights.emplace_back(
+    std::make_unique<BackgroundLight>(1000000.f, Radiance(R3(0.03f, 0.07f, 0.23f))));
+  scene->lights.emplace_back(std::make_unique<DirectionLight>(
+    1000000.f, Vec3(-0.5826f, -0.7660f, -0.2717f), Radiance(R3(2.6f, 2.5f, 2.3f))));
+
+  scene->primitives.emplace_back(
+    scene->geometry[0].get(), Surface(scene->materials[0].get(), nullptr));
+  scene->primitives.emplace_back(scene->geometry[1].get());
+  // The renderer has no disk shape; this square covers the same visible ground.
+  scene->instances.emplace_back(scene->primitives[0],
+    translate(rotate(scale({20000, 20000, 1}), {1, 0, 0}, -PI_2), {0, -1000, 0}), vacuum,
+    vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[1],
+    translate(scale({206.544f, 140.4f, 254.592f}), {-9.984f, 73.008f, -42.64f}), cloud, vacuum,
+    Transform::I());
+
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  return scene;
+}
+
+// *********************************************************************************************
 /// @brief volumetric caustic: a dielectric sphere focuses a tiny bright light into a fog-filled
 /// cornell box, adapted from
 std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
@@ -127,7 +175,7 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
 // *********************************************************************************************
 /// @brief cornell-style box with reflective/refractive/diffuse spheres and a point light
 /// @details ported from an xml scene description; blinn materials are approximated with
-/// Lambertian/DeltaReflection/DeltaDielectric since no blinn material is implemented
+/// Lambertian/Conductor/Dielectric since no blinn material is implemented
 std::unique_ptr<Scene> sphereTrio(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
@@ -146,9 +194,8 @@ std::unique_ptr<Scene> sphereTrio(R1 /*time*/) {
 
   // media
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  constexpr R1 cauchy_B = 0.01342f * 1'000'000.f;
   scene->media.emplace_back(
-    std::make_unique<NonScatteringMedium>(1.52, cauchy_B, 0, 0)); // clear glass
+    std::make_unique<NonScatteringMedium>(1.52, 0, 0, 0)); // clear glass
   Medium &vacuum = *scene->media[0].get();
   Medium &glass  = *scene->media[1].get();
 
@@ -156,19 +203,21 @@ std::unique_ptr<Scene> sphereTrio(R1 /*time*/) {
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
 
-  // materials (blinn materials approximated: pure diffuse -> Lambertian, mirror ->
-  // DeltaReflection, dielectric -> DeltaDielectric)
+  // GGX roughness approximates Blinn glossiness with alpha = sqrt(2 / (glossiness + 2)).
+  // Dielectric does not support a separate transmission multiplier.
   scene->materials.emplace_back(
     std::make_unique<Lambertian>(constTex(R3(0.7, 0.7, 0.7)))); // wall
   scene->materials.emplace_back(
     std::make_unique<Lambertian>(constTex(R3(0.7, 0.14, 0.14)))); // wallRed
   scene->materials.emplace_back(
     std::make_unique<Lambertian>(constTex(R3(0.14, 0.7, 0.14)))); // wallGreen
+  scene->materials.emplace_back(std::make_unique<Conductor>(
+    constTex<R2>(R2(0.1f)), constTex(R3(0.9)), constTex(R3(0.9)))); // reflective
   scene->materials.emplace_back(
-    std::make_unique<DeltaReflection>(constTex(R3(0.9))));                        // reflective
-  scene->materials.emplace_back(std::make_unique<DeltaDielectric>());             // refractive
-  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.7)))); // smooth
-  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));   // light
+    std::make_unique<Dielectric>(constTex<R2>(R2(0.03f)))); // refractive
+  scene->materials.emplace_back(std::make_unique<CoatedDiffuse>(
+    constTex(R3(0.7)), constTex<R1>(64), constTex<R1>(1.45)));                  // smooth
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // light
 
   // spherical area light: radiance chosen so a Lambertian sphere of radius 1 has an intensity
   // of 500 (a uniformly-emitting sphere is seen from afar as a disk of radiance L_e, so its
@@ -471,8 +520,8 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   const auto &pedestal_interior = *scene->media.back();
   scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
     std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
-    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/bunny_cloud.nvdb", R3(20)),
-    HenyeyGreensteinPF(0.7), 32, 1.1, 32));
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/bunny_cloud.nvdb", R3(25)),
+    HenyeyGreensteinPF(0.8), 32, 1.1, 32));
   const auto &bunny_medium = *scene->media.back();
 
   const Pnt3 start = {8.5, -17, 8.5};

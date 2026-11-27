@@ -13,6 +13,9 @@
 
 namespace eos {
 
+/// @brief Disney WDAS cloud under a directional sun and constant sky
+std::unique_ptr<Scene> wdasCloud(R1 time);
+
 /// @brief volumetric caustic: dielectric sphere focusing a tiny light into fog
 std::unique_ptr<Scene> volumeCaustic(R1 time);
 
