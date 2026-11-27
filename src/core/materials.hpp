@@ -107,6 +107,24 @@ public:
   }
 };
 
+/// @brief Blinn shading-based cosine lobe dielectric coated diffuse
+class CoatedDiffuse : public Material {
+  std::unique_ptr<Tex2D<Attenuation>> k_d;      ///< diffuse albeda
+  std::unique_ptr<Tex2D<R1>>          n;        ///< cosine exponent (glossiness)
+  std::unique_ptr<Tex2D<R1>>          coat_ior; ///< coating ior
+
+public:
+  CoatedDiffuse(std::unique_ptr<Tex2D<Attenuation>> _k_d, std::unique_ptr<Tex2D<R1>> _n,
+    std::unique_ptr<Tex2D<R1>> _coat_ior)
+      : k_d(std::move(_k_d)), n(std::move(_n)), coat_ior(std::move(_coat_ior)) {}
+
+  inline BxDF bxdf(
+    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda) const override {
+    return CoatedDiffuseBRDF(k_d->eval(geom.uv), n->eval(geom.uv),
+      coat_ior->eval(geom.uv) / media.exterior.ior(lambda));
+  }
+};
+
 /// @brief mixture material
 class MixtureMaterial : public Material {
   static constexpr u8 MAX_MATS = MixtureBxDF::MAX_BXDFS;

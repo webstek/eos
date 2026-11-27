@@ -197,11 +197,70 @@ public:
 };
 static_assert(BxDFInterface<ConductorBRDF>, "BxDF interface not met");
 
+/// @brief Blinn-based cosine lobe dielectric coated diffuse BRDF
+class CoatedDiffuseBRDF {
+  Attenuation k_d; ///< diffuse albeda
+  R1          n;   ///< cosine lobe power (glossiness)
+  R1          eta; ///< relative ior of coating
+
+  inline Attenuation f_diffuse(R1 F) const { return k_d * INV_PI * sqr(1 - F); }
+
+  inline Attenuation f_specular(R1 F, R1 cos_hn) const {
+    return F * (n + 2) * std::pow(cos_hn, n) * INV_2PI;
+  }
+
+public:
+  bool delta = false;
+  R1   ior_i, ior_t; // only to satisfy interface
+
+  CoatedDiffuseBRDF(const Attenuation &_k_d, R1 _n, R1 _eta) : k_d(_k_d), n(_n), eta(_eta) {}
+
+  /// @section BxDF interface functions
+  inline Attenuation f(const Vec3 &w_i, const Vec3 &w_o) const {
+    if (w_i.z <= 0 || w_o.z <= 0) { return 0; }
+    const Vec3 w_h    = (w_i + w_o).normalized();
+    const R1   cos_ih = w_i % w_h;
+    const R1   F      = dielectricFr(cos_ih, 1, eta);
+    return f_diffuse(F) + f_specular(F, w_h.z);
+  }
+  inline R1 pdfDir(const Vec3 &w_samp, const Vec3 &w_cond, TransportType transport) const {
+    if (w_samp.z <= 0 || w_cond.z <= 0) { return 0; }
+    const Vec3 w_h      = (w_samp + w_cond).normalized();
+    const R1   cos_ih   = w_samp % w_h;
+    const R1   pdf_spec = pdfUnitHemisphereCosinePower(w_h.z, n) * 0.25 / cos_ih;
+    const R1   pdf_diff = pdfUnitHemisphereCosine(w_samp.z);
+    const R1   p_spec   = dielectricFr(w_cond.z, 1, eta);
+    return p_spec * pdf_spec + (1 - p_spec) * pdf_diff;
+  }
+  inline Option<BxDFSample> sampleDir(
+    const Vec3 &w, R1 U_lobe, const R2 &U_dir, TransportType transport) const {
+    if (w.z <= 0) { return {}; } // no reflection off of underside
+    const R1 F = dielectricFr(w.z, 1, eta);
+    Vec3     w_samp;
+    if (U_lobe < F) { // specular lobe
+      const Vec3 h = sampleUnitHemisphereCosinePower(n, U_dir);
+      w_samp       = reflect(w, h);
+      if (w_samp.z <= 0) { return {}; }
+    } else { // diffuse lobe
+      w_samp = sampleUnitHemisphereCosine(U_dir);
+    }
+    const Attenuation f_samp   = f(w, w_samp);
+    const R1          pdf_samp = pdfDir(w_samp, w, transport);
+    const R1          cos_i    = transport == TransportType::RADIANCE ? w_samp.z : w.z;
+    const Attenuation weight   = f_samp * cos_i / pdf_samp;
+    return BxDFSample{pdf_samp, w_samp, f_samp, weight, false};
+  }
+};
+static_assert(BxDFInterface<CoatedDiffuseBRDF>, "BxDF interface not met");
+
+// *************************************************************
+/// @section BxDFInterface implementation interlude
+
 template <BxDFInterface... Ts> using BxDFVariant = std::variant<Ts...>;
 
 /// @brief variant of individual, non-mixture BxDFs
-using SingleBxDF =
-  BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF, ConductorBRDF>;
+using SingleBxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF,
+  ConductorBRDF, CoatedDiffuseBRDF>;
 
 namespace bxdf {
 
@@ -238,6 +297,11 @@ inline R1 pdfDir(const BxDFVariant<Ts...> &bxdf, const Vec3 &w_samp, const Vec3 
 }
 
 } // namespace bxdf
+
+// *************************************************************
+/// @section combination BxDFs
+
+/// TODO: Layered BxDf
 
 /// @brief Mixture BxDF
 class MixtureBxDF {
@@ -310,6 +374,6 @@ static_assert(BxDFInterface<MixtureBxDF>, "BxDF interface not met");
 
 /// @brief variant including all implemented BxDFs
 using BxDF = BxDFVariant<LambertianBRDF, DeltaBRDF, DeltaDielectricBSDF, DielectricBSDF,
-  ConductorBRDF, MixtureBxDF>;
+  ConductorBRDF, CoatedDiffuseBRDF, MixtureBxDF>;
 
 } // namespace eos

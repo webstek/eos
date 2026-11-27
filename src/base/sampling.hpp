@@ -99,11 +99,23 @@ inline R3 sampleUnitHemisphereCosine(const R2 &U) {
 }
 constexpr R1 pdfUnitHemisphereCosine(R1 cosu) { return cosu > 0 ? cosu * INV_PI : 0; }
 
-/// @brief Henyey-Greenstein phase-function cosine sample
+/// @brief cosine power hemisphere sampling
 /// @details
-/// from https://www.pbr-book.org/4ed/Volume_Scattering/Phase_Functions
-constexpr R1 sampleHenyeyGreensteinCos(R1 g, R1 U) {
-  return -0.5 * (1 + sqr(g) - sqr((1 - sqr(g)) / (1 + g - 2 * g * U))) / g;
+/// f(X) = C cos^n(θ)
+/// f(X)dX = f(φ,θ)dU -> |dX/dU| = sinθ -> f(φ,θ) = Csinθcos^n(θ)
+/// int_0^π/2 int_0^2π C f(φ,θ)cosθ = 1 -> C = (n+2)/2π
+/// f(θ) = int_0^2π f(φ,θ) dφ = (n+2)sinθcos^(n+1)(θ), f(φ) = f(φ,θ)/f(θ) = 1/2π
+/// F(θ) = 1-cos^(n+2)(θ), F(φ) = φ/2π
+/// cosθ ~ (1-u)^(1/(n+2)), φ ~ 2π*u, pdf(w) = (n+2)cos^n(θ)/2π
+inline R3 sampleUnitHemisphereCosinePower(R1 n, const R2 &U) {
+  const R1 cosp = cos(TWO_PI * U.x);
+  const R1 sinp = sin(TWO_PI * U.x);
+  const R1 cosu = pow(1 - U.y, 1 / (n + 2));
+  const R1 sinu = sqrt(1 - cosu * cosu);
+  return {cosp * sinu, sinp * sinu, cosu};
+}
+constexpr R1 pdfUnitHemisphereCosinePower(R1 cos_h, R1 n) {
+  return cos_h > 0 ? (n + 2) * pow(cos_h, n + 1) * INV_2PI : 0;
 }
 
 // *********************************************************************************************

@@ -57,10 +57,10 @@ template <typename T, typename W = float> class NanoVDBVol : public Volume<T> {
   T                                        base;
 
   /// @section private member functions
-  u32 index(float u, int axis) const {
+  int index(float u, int axis) const {
     const double lo = grid->indexBBox().min()[axis];
     const double hi = grid->indexBBox().max()[axis];
-    return static_cast<u32>(std::round(lo + u * (hi - lo)));
+    return static_cast<int>(std::round(lo + u * (hi - lo)));
   };
 
 public:

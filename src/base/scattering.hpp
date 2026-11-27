@@ -170,4 +170,12 @@ constexpr R1 henyeyGreenstein(R1 cosu, R1 g) {
   return INV_4PI * (1 - sqr(g)) / (denom * sqrt(max(0, denom)));
 }
 
+/// @brief Henyey-Greenstein phase-function cosine sample
+/// @details
+/// from https://www.pbr-book.org/4ed/Volume_Scattering/Phase_Functions
+constexpr R1 sampleHenyeyGreensteinCos(R1 g, R1 U) {
+  return -0.5 * (1 + sqr(g) - sqr((1 - sqr(g)) / (1 + g - 2 * g * U))) / g;
+}
+constexpr R1 pdfHenyeyGreensteinCos(R1 cosu, R1 g) { return henyeyGreenstein(cosu, g); }
+
 } // namespace eos
