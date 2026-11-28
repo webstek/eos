@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file lights.hpp
-/// @version 0.18
+/// @version 0.19
 /// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Light interface and definitions
@@ -67,6 +67,9 @@ public:
   bool delta_dir;
 
   virtual ~Light() = default;
+
+  /// @brief light cannot be hit by a scattering-sampled direct-light ray
+  inline bool isDelta() const { return delta_pnt || delta_dir; }
 
   /// @brief samples light's contribution to a point
   virtual Option<LightLiSample> sampleLi(const LightSampleCtx &ctx, const R2 &U) const = 0;

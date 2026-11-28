@@ -49,7 +49,7 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 ```
 
 
-> Note that the volume scattering and surface and volume scattering integrators (`VPT` and `SVPT`) do not support heterogeneous media. The surface-only bidirectional integrator (`SBPT`) is deprecated and may produce incorrect results.
+> Note that the volume scattering integrator (`VPT`) does not support heterogeneous media. The surface-only bidirectional integrator (`SBPT`) is deprecated and may produce incorrect results.
 
 ### Options
 

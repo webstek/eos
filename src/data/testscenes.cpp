@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file testscenes.cpp
-/// @version 0.13
-/// @date 2026-11-26
+/// @version 0.14
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Procedural test scene definitions
 // *****************************************
@@ -48,10 +48,10 @@ std::unique_ptr<Scene> wdasCloud(R1 /*time*/) {
 
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   auto density =
-    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/wdas_cloud_quarter.nvdb", R3(4));
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/wdas_cloud_quarter.nvdb", R3(0.5));
   scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
     std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
-    std::move(density), HenyeyGreensteinPF(0.877f), N3(32), 1.5f, 32));
+    std::move(density), HenyeyGreensteinPF(0.877f), N3(16), 1.5f, 32));
   const Medium &vacuum = *scene->media[0];
   const Medium &cloud  = *scene->media[1];
 
@@ -59,17 +59,17 @@ std::unique_ptr<Scene> wdasCloud(R1 /*time*/) {
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.2f))));
   scene->lights.emplace_back(
-    std::make_unique<BackgroundLight>(1000000.f, Radiance(R3(0.03f, 0.07f, 0.23f))));
+    std::make_unique<BackgroundLight>(500.f, Radiance(R3(0.03f, 0.07f, 0.23f))));
   scene->lights.emplace_back(std::make_unique<DirectionLight>(
-    1000000.f, Vec3(-0.5826f, -0.7660f, -0.2717f), Radiance(R3(2.6f, 2.5f, 2.3f))));
+    500.f, Vec3(-0.5826f, -0.7660f, -0.2717f), Radiance(R3(2.6f, 2.5f, 2.3f))));
 
   scene->primitives.emplace_back(
     scene->geometry[0].get(), Surface(scene->materials[0].get(), nullptr));
   scene->primitives.emplace_back(scene->geometry[1].get());
   // The renderer has no disk shape; this square covers the same visible ground.
-  scene->instances.emplace_back(scene->primitives[0],
-    translate(rotate(scale({20000, 20000, 1}), {1, 0, 0}, -PI_2), {0, -1000, 0}), vacuum,
-    vacuum, Transform::I());
+  // scene->instances.emplace_back(scene->primitives[0],
+  //   translate(rotate(scale({20000, 20000, 1}), {1, 0, 0}, -PI_2), {0, -1000, 0}), vacuum,
+  //   vacuum, Transform::I());
   scene->instances.emplace_back(scene->primitives[1],
     translate(scale({206.544f, 140.4f, 254.592f}), {-9.984f, 73.008f, -42.64f}), cloud, vacuum,
     Transform::I());

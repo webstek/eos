@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.32
+/// @version 0.33
 /// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
@@ -109,7 +109,7 @@ public:
     ReqPtr<Medium> medium, NumSampler &sampler) const;
 };
 
-/// @brief surface and volume scattering path integrator
+/// @brief surface and volume scattering path integrator with delta tracking
 class SurfVolScatteringPathIntegrator : public PathIntegrator {
   u32 max_segs;
 
@@ -120,7 +120,7 @@ public:
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
   Radiance Li(const Ray &ray, u8 channel, NumSampler &sampler) const;
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
-    ReqPtr<Medium> medium, const Medium *transmission_medium, NumSampler &sampler,
+    MediumInstance medium, const MediumInstance *transmission_medium, NumSampler &sampler,
     const Attenuation &beta_p, const R3 &p_p, u8 channel) const;
 };
 

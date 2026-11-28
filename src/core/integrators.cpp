@@ -1,6 +1,6 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.32
+/// @version 0.33
 /// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Path integrator implementations
@@ -148,7 +148,7 @@ Radiance SurfaceScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
                                Li_sample->d - TOL)) { // unoccluded, add contribution
             const R1 pdf_l_from_l = light_sample->pmf * Li_sample->pdf;
 
-            if (light_sample->light->delta_pnt) { // point delta-light, no MIS
+            if (light_sample->light->isDelta()) { // no scattering-sampled competitor
               L += beta * Li_sample->Li * f / pdf_l_from_l;
             } else {
               const R1 pdf_l_from_f = bxdf::pdfDir(bxdf, w_l, w_o);
@@ -284,7 +284,7 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
   if (!Tr.nonzero()) { return 0; } // guard on zero transmittance
 
   const R1 l_pdf = light_sample->pmf * Li_sample->pdf;
-  if (light_sample->light->delta_pnt) { // point delta-light, no MIS
+  if (light_sample->light->isDelta()) { // no scattering-sampled competitor
     return Tr * phi * Li_sample->Li / l_pdf;
   } else { // area-light, MIS
     const R1 phi_pdf  = pf::pdfDir(pf, Li_sample->u_l, w_o) * Tr.avg();
@@ -307,9 +307,9 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
   u32            segs      = 1;
   R1             eta_scale = 1;
   Radiance       L         = 0;
-  Attenuation    beta      = 1; // path attenuation over SPS channel pdf
-  R3             r_s       = 1; // scattering path sampling (SPS) full pdf over channel pdf
-  R3             r_l       = 1; // light path sampling (LPS) full pdf over channel pdf
+  Attenuation    beta      = 1; // path attenuation over selected-channel sampling density
+  R3             r_s       = 1; // scattering-path density ratios
+  R3             r_l       = 1; // light-path density ratios
   LightSampleCtx prev_l_ctx;
   bool           delta_scatter = false;
 
@@ -335,73 +335,97 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
       break;
     }
 
-    // sample medium ray is passing through
-    const Vec3     u_o         = -r.u;
-    bool           vol_scatter = false;
-    ReqPtr<Medium> medium      = intr->medium().medium;
-    TransferSample trs;
-    if (!medium->scatters) {  // no scattering, don't get equiangular ctx
-      R1 U_eq = sampler.R1(); // always draw equiangular random number
-      trs     = medium->sampleTransfer(r, intr->geom.t, i, sampler.R1(), sampler.R1(), U_eq);
-    } else { // scattering medium, include equiangular MIS
-      const Pnt3 p_equiangular = light_sampler.closestCentroid(r);
-      trs                      = medium->sampleTransfer(
-        r, intr->geom.t, i, sampler.R1(), sampler.R1(), sampler.R1(), p_equiangular);
-    }
+    const Vec3 u_o         = -r.u;
+    const auto medium      = intr->medium();
+    bool       terminated  = false;
+    bool       vol_scatter = false;
+    R1         t           = 0;
+    NumSampler maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
+    maj_sampler.setSampleIdx(0);
 
-    // handle medium sample
-    if (trs.type == TransferType::ABSORBED) { // absorbed
-      const Radiance L_e = beta * trs.Tr * trs.sigma_a * trs.L_e / (r_s * trs.pdf).avg();
-      debugMagnitudeCheck(L_e, FIREFLY_THRESH, FF_FMT, "absorbed", segs, L_e.supNorm(),
-        beta.supNorm(), r_s.avg(), r_l.avg());
-      L += L_e;
-      break;
-    } else if (trs.type == TransferType::SCATTERED) { // scattered
-      // check max segments
-      if (segs++ == max_segs) { break; }
-
-      // update path variables for sampling scattering at distance d
-      beta *= trs.Tr * trs.sigma_s / trs.pdf[i];
-      r_s *= trs.pdf / trs.pdf[i];
-      r_l = r_s; // LPS pdf is identical to SPS up to a scattering event
-
-      // direct lighting sampling
-      const Pnt3           p = r(trs.d);
-      const LightSampleCtx l_ctx(p);
-      const PhaseFunction  pf = trs.pf.val;
-      const Radiance L_d = sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler, beta, r_s, i);
-      debugMagnitudeCheck(L_d, FIREFLY_THRESH, FF_FMT, "vol_Ld", segs, L_d.supNorm(),
-        beta.supNorm(), r_s.avg(), r_l.avg());
-      L += L_d;
-      prev_l_ctx = l_ctx;
-
-      const auto pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
-      if (!pf_sample) { break; }
-      vol_scatter   = true;
-      delta_scatter = false;
-
-      // update throughput for phase-function scattering
-      beta *= pf_sample->weight;
-      // r_s *= pf_sample->pdf / pf_sample->pdf;
-      r_l /= pf_sample->pdf;
-      r = {p, pf_sample->u};
-
-      // rr termination
-      const R1 beta_max = (beta / r_s.avg()).supNorm() * eta_scale;
-      if (beta_max < 1 && segs > 2) {
-        if (sampler.R1() > beta_max) { break; }
-        beta *= 1 / beta_max;
+    while (true) {
+      const MajorantSampleCtx maj_ctx   = {r, t, intr->geom.t};
+      const auto              maj       = medium.sampleMajorant(maj_ctx, i, maj_sampler.R1());
+      const R1                pdf_maj_i = maj.pdf[i];
+      if (!maj.intr) {
+        beta *= maj.T_maj / pdf_maj_i;
+        r_s *= maj.pdf / pdf_maj_i;
+        r_l *= maj.pdf / pdf_maj_i;
+        if (maj.exited) { break; }
+        t = maj.t;
+        continue;
       }
 
-    } else { // exited
-      beta *= trs.Tr / trs.pdf[i];
-      r_s *= trs.pdf / trs.pdf[i];
-      r_l /= trs.pdf[i];
+      const Attenuation sigma_n = maj.sigma_maj - maj.intr->sigma_t();
+      const R1          p_abs   = maj.intr->sigma_a[i] / maj.sigma_maj[i];
+      const R1          p_scat  = maj.intr->sigma_s[i] / maj.sigma_maj[i];
+      const R1          U_lobe  = maj_sampler.R1();
+      if (U_lobe < p_abs) {
+        const R3 pdf_abs   = (maj.T_maj * maj.intr->sigma_a).val.rgb;
+        const R1 pdf_abs_i = pdf_abs[i];
+        beta *= maj.T_maj * maj.intr->sigma_a / pdf_abs_i;
+        r_s *= pdf_abs / pdf_abs_i;
+        const Radiance L_e = beta * maj.intr->L_e / r_s.avg();
+        debugMagnitudeCheck(L_e, FIREFLY_THRESH, FF_FMT, "absorbed", segs, L_e.supNorm(),
+          beta.supNorm(), r_s.avg(), r_l.avg());
+        L += L_e;
+        terminated = true;
+        break;
+      } else if (U_lobe < p_abs + p_scat) {
+        if (segs++ == max_segs) {
+          terminated = true;
+          break;
+        }
+
+        const R3 pdf_scat   = (maj.T_maj * maj.intr->sigma_s).val.rgb;
+        const R1 pdf_scat_i = pdf_scat[i];
+        beta *= maj.T_maj * maj.intr->sigma_s / pdf_scat_i;
+        r_s *= pdf_scat / pdf_scat_i;
+        r_l = r_s;
+
+        const Pnt3           p = r(maj.t);
+        const LightSampleCtx l_ctx(p);
+        const PhaseFunction  pf = maj.intr->pf.val;
+        const Radiance L_d = sampleLd(l_ctx, u_o, pf, medium, nullptr, sampler, beta, r_s, i);
+        debugMagnitudeCheck(L_d, FIREFLY_THRESH, FF_FMT, "vol_Ld", segs, L_d.supNorm(),
+          beta.supNorm(), r_s.avg(), r_l.avg());
+        L += L_d;
+        prev_l_ctx = l_ctx;
+
+        const auto pf_sample = pf::sampleDir(pf, u_o, sampler.R2());
+        if (!pf_sample) {
+          terminated = true;
+          break;
+        }
+        beta *= pf_sample->weight;
+        r_l /= pf_sample->pdf;
+        r             = {p, pf_sample->u};
+        delta_scatter = false;
+
+        const R1 beta_max = (beta / r_s.avg()).supNorm() * eta_scale;
+        if (beta_max < 1 && segs > 2) {
+          if (sampler.R1() > beta_max) {
+            terminated = true;
+            break;
+          }
+          beta *= 1 / beta_max;
+        }
+        vol_scatter = true;
+        break;
+      } else {
+        const R3 pdf_null   = (maj.T_maj * sigma_n).val.rgb;
+        const R1 pdf_null_i = pdf_null[i];
+        beta *= maj.T_maj * sigma_n / pdf_null_i;
+        r_s *= pdf_null / pdf_null_i;
+        // The light technique samples majorant events without null-event acceptance.
+        r_l *= maj.pdf / pdf_null_i;
+        t = maj.t;
+      }
     }
 
-    // surface scattering
-    if (vol_scatter) { continue; } // skip if volume scattering or no surface
-    if (!intr->surf) {             // skip if no surface
+    if (terminated) { break; }
+    if (vol_scatter) { continue; }
+    if (!intr->surf) { // skip if no surface
       r = intr->continueRay(r);
       continue;
     }
@@ -430,8 +454,9 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
 
     const LightSampleCtx l_ctx(intr->geom);
     if (!delta_scatter) { // direct lighting at non-delta surface scattering
-      const Radiance L_d = sampleLd(l_ctx, w_o, bxdf, intr->medium().medium,
-        intr->transmittedMedium().medium.ptr, sampler, beta, r_s, i);
+      const auto     transmission_medium = intr->transmittedMedium();
+      const Radiance L_d =
+        sampleLd(l_ctx, w_o, bxdf, medium, &transmission_medium, sampler, beta, r_s, i);
       debugMagnitudeCheck(L_d, FIREFLY_THRESH, FF_FMT, "surf_Ld", segs, L_d.supNorm(),
         beta.supNorm(), r_s.avg(), r_l.avg());
       L += L_d;
@@ -461,8 +486,9 @@ Radiance SurfVolScatteringPathIntegrator::Li(const Ray &ray, u8 i, NumSampler &s
 }
 
 Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o,
-  const ScatteringFunction &sf, ReqPtr<Medium> medium, OptPtr<Medium> transmission_medium,
-  NumSampler &sampler, const Attenuation &beta_p, const R3 &r_p, u8 i) const {
+  const ScatteringFunction &sf, MediumInstance medium,
+  OptPtr<MediumInstance> transmission_medium, NumSampler &sampler, const Attenuation &beta_p,
+  const R3 &r_p, u8 i) const {
   // select a light
   const auto light_sample = light_sampler.sampleLight(ctx, sampler.R1());
   const R2   U_Li         = sampler.R2();
@@ -471,7 +497,7 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   // sample light L_i
   const auto Li_sample = light_sample->light->sampleLi(ctx, U_Li);
   if (!Li_sample) { return 0; }
-  const Vec3 &w_l = ctx.toLocal(Li_sample->u_l);
+  const Vec3 w_l = ctx.toLocal(Li_sample->u_l);
 
   // check for zero scatter function
   Attenuation f_hat;
@@ -490,37 +516,47 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   R3          r_s  = 1;
   R3          r_l  = 1;
   Ray         r    = {ctx.p, Li_sample->u_l};
-  R1          d    = Li_sample->d - TOL;
+  R1 d = (light_sample->light->infinite ? aggregate->bounds().diameter() : Li_sample->d) - TOL;
   if (transmission_medium && w_o.z * w_l.z < 0) { // determine medium ray starts in
-    medium = transmission_medium;
+    medium = *transmission_medium;
   }
+  NumSampler maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
+  maj_sampler.setSampleIdx(0);
   while (d > TOL) {
     const auto intr = aggregate->intersect(r, TOL, d);
     if (intr && intr->surf) { return 0; } // occluded
-    if (!intr) { break; }                 // final segment
-
-    // update transmittance variables
-    const Attenuation Tr_seg = medium->transmittance(r, intr->geom.t);
-    beta *= Tr_seg / Tr_seg[i];
-    r_s *= Tr_seg / Tr_seg[i];
-    r_l /= Tr_seg[i];
+    const R1 t_max = intr ? intr->geom.t : d;
+    R1       t     = 0;
+    while (true) {
+      const MajorantSampleCtx maj_ctx   = {r, t, t_max};
+      const auto              maj       = medium.sampleMajorant(maj_ctx, i, maj_sampler.R1());
+      const R1                pdf_maj_i = maj.pdf[i];
+      if (maj.intr) {
+        const Attenuation sigma_n  = maj.sigma_maj - maj.intr->sigma_t();
+        const R3          pdf_null = (maj.T_maj * sigma_n).val.rgb;
+        beta *= maj.T_maj * sigma_n / pdf_maj_i;
+        r_s *= pdf_null / pdf_maj_i;
+        r_l *= maj.pdf / pdf_maj_i;
+      } else {
+        beta *= maj.T_maj / pdf_maj_i;
+        r_s *= maj.pdf / pdf_maj_i;
+        r_l *= maj.pdf / pdf_maj_i;
+      }
+      if (!beta.nonzero()) { return 0; }
+      if (maj.exited) { break; }
+      t = maj.t;
+    }
+    if (!intr) { break; }
     r = intr->continueRay(r);
     d -= intr->geom.t + TOL;
-    medium = intr->transmittedMedium().medium;
+    medium = intr->transmittedMedium();
   }
-  // final segment update
-  const Attenuation Tr_seg = medium->transmittance(r, d);
-  beta *= Tr_seg / Tr_seg[i];
-  r_s *= Tr_seg / Tr_seg[i];
-  r_l /= Tr_seg[i];
-  if (!beta.nonzero()) { return 0; }
 
-  // apply preceding path
-  beta *= beta_p / p_scatter;
-  r_s *= r_p; // * p_scatter / p_scatter
-  r_l *= r_p * light_sample->pmf * Li_sample->pdf / p_scatter;
+  beta *= beta_p;
+  r_s *= r_p * p_scatter;
+  r_l *= r_p * light_sample->pmf * Li_sample->pdf;
   // L_d estimate
-  const Radiance L_d = light_sample->light->delta_pnt // delta lights cannot be scatter-sampled
+  const Radiance L_d = light_sample->light->isDelta() // delta lights cannot be scatter-sampled
                          ? Radiance(beta * f_hat * Li_sample->Li / r_l.avg())
                          : Radiance(beta * f_hat * Li_sample->Li / (r_s + r_l).avg());
   debugMagnitudeCheck(L_d, FIREFLY_THRESH,
@@ -528,7 +564,7 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
     "r_l=%.4g d=%.4g delta=%d\n",
     "sampleLd", L_d.supNorm(), beta_p.supNorm(), beta.supNorm(), f_hat.supNorm(),
     Li_sample->Li.supNorm(), r_s.avg(), r_l.avg(), Li_sample->d,
-    light_sample->light->delta_pnt);
+    light_sample->light->isDelta());
   return L_d;
 }
 
@@ -650,7 +686,7 @@ Radiance SurfBPTIntegrator::sampleLd(LightSampleCtx &prev_l_ctx, const InstanceI
   }
   const R1 f_pdf_l = bxdf::pdfDir(intr.surf->bxdf, w_l, w_o);
   const R1 l_pdf_l = light_sample->pmf * Li_sample->pdf;
-  return Li_sample->Li * f / (f_pdf_l + l_pdf_l);
+  return Li_sample->Li * f / (light_sample->light->isDelta() ? l_pdf_l : f_pdf_l + l_pdf_l);
 }
 
 Radiance SurfBPTIntegrator::contributeNoDoubleDiffuseScatterNorCDSLPaths(
@@ -818,7 +854,7 @@ R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx
       const R1 dPdOmega_o = delta ? pmf : pmf * inf_light->dPdSig(-u_esc);
       pdf_ratio           = dPdOmega_i / dPdOmega_o;
     } else if (inf_light && i == 2) { // infinite endpoint, use projected disk area
-      delta = y[i - 1].delta() || inf_light->delta_dir;
+      delta = y[i - 1].delta();
 
       const R1 fs     = y[i - 1].onSurface() ? abs(y[i - 1].basis.e2 % u_esc) : 1;
       const R1 dPdA_o = inf_light->dPdA() * fs;
@@ -827,7 +863,7 @@ R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx
       R1 dPdA_o;
       if (i == 1) {
         dPdA_o = y[0].l_info.dPdA * y[0].l_info.pmf;
-        delta  = y[0].l_info.light->delta_dir;
+        delta  = y[0].l_info.light->delta_pnt;
       } else {
         const R1 dPdSig_o = i == 2 ? y[0].l_info.dPdSig_o : y[i - 2].v_info.dPdSig_o;
         dPdA_o            = y[i - 2].delta() ? 1 : dPdSig_o * G(y[i - 1], y[i - 2]);
@@ -903,7 +939,8 @@ R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx
     const R1 r_j =
       s == 0 ? p_j * (CSUBPATHS + LSUBPATHS - 1) / static_cast<R1>(CSUBPATHS) : p_j;
 
-    bool delta_j1 = (inf_light && j == t) ? inf_light->delta_dir : z[j - 1].delta();
+    const bool delta_j1 =
+      (inf_light && s == 0 && j == t) ? inf_light->delta_dir : z[j - 1].delta();
     if (!delta_j1 && !z[j - 2].delta()) { inv_w += r_j * r_j; }
   }
   // don't do t==0 weight since I don't do those paths
