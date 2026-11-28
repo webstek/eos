@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file instance.hpp
-/// @version 0.7
-/// @date 2026-11-19
+/// @version 0.8
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Instance definitions
 // ****************************
@@ -54,7 +54,8 @@ public:
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
     const Option<SurfaceInteraction> s_intr =
-      intr->surf ? intr->surf->interaction(intr->geom, media) : Option<SurfaceInteraction>{};
+      intr->surf ? intr->surf->interaction(-inst_ray.u, intr->geom, media)
+                 : Option<SurfaceInteraction>{};
     return {transform.forward(intr->geom), media, s_intr};
   }
   inline Option<InstanceInteraction> intersect(
@@ -63,7 +64,7 @@ public:
     auto      intr     = prim->intersect(inst_ray, t_min, t_max);
     if (!intr) return {};
     const Option<SurfaceInteraction> s_intr =
-      intr->surf ? intr->surf->interaction(intr->geom, media, lambda)
+      intr->surf ? intr->surf->interaction(-inst_ray.u, intr->geom, media, lambda)
                  : Option<SurfaceInteraction>{};
     return {transform.forward(intr->geom), media, s_intr};
   }

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file lights.cpp
-/// @version 0.2
-/// @date 2026-08-20
+/// @version 0.3
+/// @date 2026-08-28
 /// @author Kyle Webster
 /// @brief Light implementations
 // *****************************
@@ -24,8 +24,9 @@ Option<LightLiSample> AreaLight::sampleLi(const LightSampleCtx &ctx, const R2 &U
   const R1   l2        = l.normSquared();
   const R1   pdf_denom = abs(transform.det() * transform.forwardNrm(p_sample->n) % u_l);
   if (pdf_denom < R1_EPS) { return {}; } // zero measure sample
-  const R1 pdf = p_sample->pdf * l2 / pdf_denom;
-  return {pdf, L_e, u_l, l.norm()};
+  const R1       pdf      = p_sample->pdf * l2 / pdf_denom;
+  const Radiance emission = L_e * dirAttenuation(abs(p_sample->cosine));
+  return {pdf, emission, u_l, l.norm()};
 }
 
 R1 AreaLight::pdfLi(const LightSampleCtx &ctx, const Vec3 &u_l) const {

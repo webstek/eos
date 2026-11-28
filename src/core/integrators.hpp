@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.hpp
-/// @version 0.31
-/// @date 2026-11-20
+/// @version 0.32
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief PathIntegrator definitions
 // ******************************
@@ -469,12 +469,12 @@ public:
 
 /// @brief camera vertex fields
 struct CameraVertexInfo {
-  R1             W_e0;
-  R1             W_e1;
-  R1             dPdA;
-  R1             dPdSig_i;
-  R1             alphaC_1;
-  ReqPtr<Camera> camera;
+  R1             W_e0;     ///< area importance
+  R1             W_e1;     ///< directional importance
+  R1             dPdA;     ///< lens area pdf
+  R1             dPdSig_i; ///< projected solid angle directional pdf
+  R1             alphaC_1; ///< throughput: W_e0/dPdA
+  ReqPtr<Camera> camera;   ///< pointer to camera
 
   CameraVertexInfo(const CameraRaySample &s, ReqPtr<Camera> _camera)
       : W_e0(s.W_e0), W_e1(s.W_e1), dPdA(s.dPdA), dPdSig_i(s.dPdProjSig), alphaC_1(W_e0 / dPdA),
@@ -483,16 +483,19 @@ struct CameraVertexInfo {
 
 /// @brief light vertex fields
 struct LightVertexInfo {
-  Radiance      L_e0;
-  R1            L_e1;
-  R1            dPdA;
-  R1            dPdSig_o;
-  Radiance      alphaL_1;
-  ReqPtr<Light> light;
+  Radiance      L_e0;     ///< emitted radiance
+  R1            L_e1;     ///< directional attenuation
+  R1            dPdA;     ///< area density of emitted rays
+  R1            dPdSig_o; ///< projected solid angle density of emitted rays
+  Radiance      alphaL_1; ///< throughput: L_e0/pmf divided by dPdA or dPdSig_o if finite or not
+  ReqPtr<Light> light;    ///< pointer to light vertex is associated with
+  R1            pmf;      ///< light sampling pmf during generation
 
-  LightVertexInfo(const LightLeSample &ls, ReqPtr<Light> _light)
-      : L_e0(ls.L_e), L_e1(1), dPdA(ls.dPdA), dPdSig_o(ls.dPdProjSig), alphaL_1(L_e0 / dPdA),
-        light(_light) {}
+  LightVertexInfo(const LightLeSample &ls, ReqPtr<Light> _light, R1 _pmf)
+      : L_e0(ls.L_e0), L_e1(ls.L_e1), dPdA(ls.dPdA), dPdSig_o(ls.dPdProjSig), light(_light),
+        pmf(_pmf) {
+    alphaL_1 = L_e0 / (_pmf * (_light->infinite ? dPdSig_o : dPdA));
+  }
 };
 
 /// @brief interior vertex fields
@@ -527,8 +530,8 @@ struct SubpathVertex {
 
   SubpathVertex(const CameraRaySample &cs, ReqPtr<Camera> camera)
       : type(VertexType::CAMERA), p(cs.ray.o), basis(cs.basis), c_info(cs, camera) {}
-  SubpathVertex(const LightLeSample &ls, ReqPtr<Light> light)
-      : type(VertexType::LIGHT), p(ls.ray.o), basis(ls.basis), l_info(ls, light) {}
+  SubpathVertex(const LightLeSample &ls, ReqPtr<Light> light, R1 light_pmf)
+      : type(VertexType::LIGHT), p(ls.ray.o), basis(ls.basis), l_info(ls, light, light_pmf) {}
   SubpathVertex(VertexType _type, const Pnt3 &_p, const Basis &_basis,
     const ScatteringInteraction &intr, const Attenuation &alpha)
       : type(_type), p(_p), basis(_basis), v_info(intr, alpha) {}
@@ -540,7 +543,7 @@ struct SubpathVertex {
   inline bool delta() const {
     switch (type) {
     case VertexType::LIGHT:
-      return false;
+      return l_info.light->delta_dir;
     case VertexType::CAMERA:
       return false;
     case VertexType::SCATTERING:
@@ -556,7 +559,7 @@ struct SubpathVertex {
   inline bool onSurface() const {
     switch (type) {
     case VertexType::LIGHT:
-      return !l_info.light->delta;
+      return !l_info.light->delta_pnt && !l_info.light->infinite;
     case VertexType::CAMERA:
       return true;
     case VertexType::SCATTERING:
@@ -578,10 +581,11 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
   const Vec3 u   = l / d;
   const Vec3 w_0 = x0.basis.toBasis(u);
   const Vec3 w_1 = x1.basis.toBasis(-u);
-  R1         G   = 1.f / d2;
-  if (x0.onSurface()) { G *= abs(w_0.z); }
-  if (x1.onSurface()) { G *= abs(w_1.z); }
-  return G;
+
+  R1 geom_factor = 1.f / d2;
+  if (x0.onSurface()) { geom_factor *= abs(w_0.z); }
+  if (x1.onSurface()) { geom_factor *= abs(w_1.z); }
+  return geom_factor;
 }
 
 /// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
@@ -593,21 +597,29 @@ class BPTIntegrator : public PathIntegrator {
 
   u32 max_segs; ///< maximum path segments
 
+  /// @brief information about a camera subpath that escapes the scene
+  struct EscapeInfo {
+    Attenuation throughput;
+    Ray         ray;
+  };
+
   /// @section private member functions
 
-  void sampleCameraSubpath(Subpath &cam_subpath, const CameraRaySample &cam_sample, u8 channel,
-    R1 lambda, NumSampler &sampler) const;
-  void sampleLightSubpath(Subpath &light_subpath, ReqPtr<Light> light,
-    const LightLeSample &Le_sample, u8 channel, R1 lambda, NumSampler &sampler) const;
-  void randomWalk(Subpath &verts, const Ray &ray, u8 channel, R1 lambda, NumSampler &sampler,
-    TransportType transport_sample_type) const;
+  Option<EscapeInfo> sampleCameraSubpath(Subpath &cam_subpath,
+    const CameraRaySample &cam_sample, u8 channel, R1 lambda, NumSampler &sampler) const;
 
-  R1 misWeight(
-    u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z) const;
+  void sampleLightSubpath(Subpath &light_subpath, ReqPtr<Light> light, R1 light_pmf,
+    const LightLeSample &Le_sample, u8 channel, R1 lambda, NumSampler &sampler) const;
+
+  Option<EscapeInfo> randomWalk(Subpath &verts, const Ray &ray, u8 channel, R1 lambda,
+    NumSampler &sampler, TransportType transport_sample_type) const;
+
+  R1 misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z,
+    const Vec3 &u_esc = {0, 0, 0}, OptPtr<Light> infinite_light = nullptr) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-    const LightSampleCtx &l_ctx, u32 t, const Subpath &z, const Attenuation &lambda_weight,
-    NumSampler &sampler) const;
+    const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z,
+    const Attenuation &lambda_weight, NumSampler &sampler) const;
 
   /// @brief transmittance for a distance d_max along a ray
   Attenuation transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const;

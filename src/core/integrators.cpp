@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file integrators.cpp
-/// @version 0.31
-/// @date 2026-11-20
+/// @version 0.32
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Path integrator implementations
 // ***************************************
@@ -148,7 +148,7 @@ Radiance SurfaceScatteringPathIntegrator::Li(const Ray &ray, NumSampler &sampler
                                Li_sample->d - TOL)) { // unoccluded, add contribution
             const R1 pdf_l_from_l = light_sample->pmf * Li_sample->pdf;
 
-            if (light_sample->light->delta) { // delta-light, no MIS
+            if (light_sample->light->delta_pnt) { // point delta-light, no MIS
               L += beta * Li_sample->Li * f / pdf_l_from_l;
             } else {
               const R1 pdf_l_from_f = bxdf::pdfDir(bxdf, w_l, w_o);
@@ -284,7 +284,7 @@ Radiance VolumeScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, con
   if (!Tr.nonzero()) { return 0; } // guard on zero transmittance
 
   const R1 l_pdf = light_sample->pmf * Li_sample->pdf;
-  if (light_sample->light->delta) { // delta-light, no MIS
+  if (light_sample->light->delta_pnt) { // point delta-light, no MIS
     return Tr * phi * Li_sample->Li / l_pdf;
   } else { // area-light, MIS
     const R1 phi_pdf  = pf::pdfDir(pf, Li_sample->u_l, w_o) * Tr.avg();
@@ -520,14 +520,15 @@ Radiance SurfVolScatteringPathIntegrator::sampleLd(const LightSampleCtx &ctx, co
   r_s *= r_p; // * p_scatter / p_scatter
   r_l *= r_p * light_sample->pmf * Li_sample->pdf / p_scatter;
   // L_d estimate
-  const Radiance L_d = light_sample->light->delta // delta lights cannot be scatter-sampled
+  const Radiance L_d = light_sample->light->delta_pnt // delta lights cannot be scatter-sampled
                          ? Radiance(beta * f_hat * Li_sample->Li / r_l.avg())
                          : Radiance(beta * f_hat * Li_sample->Li / (r_s + r_l).avg());
   debugMagnitudeCheck(L_d, FIREFLY_THRESH,
     "[firefly] %-16s |L_d|=%.4g |beta_p|=%.4g |beta|=%.4g |f_hat|=%.4g |L_i|=%.4g r_s=%.4g "
     "r_l=%.4g d=%.4g delta=%d\n",
     "sampleLd", L_d.supNorm(), beta_p.supNorm(), beta.supNorm(), f_hat.supNorm(),
-    Li_sample->Li.supNorm(), r_s.avg(), r_l.avg(), Li_sample->d, light_sample->light->delta);
+    Li_sample->Li.supNorm(), r_s.avg(), r_l.avg(), Li_sample->d,
+    light_sample->light->delta_pnt);
   return L_d;
 }
 
@@ -547,7 +548,7 @@ bool SurfBPTIntegrator::sampleCameraSubpath(
 bool SurfBPTIntegrator::sampleLightSubpath(PathVertices &light_subpath, ReqPtr<Light> light,
   const LightLeSample &Le_sample, NumSampler &sampler) const {
   // add light vertex, y_0
-  light_subpath.emplace_back(Le_sample.ray.o, Le_sample.basis, Le_sample.L_e,
+  light_subpath.emplace_back(Le_sample.ray.o, Le_sample.basis, Le_sample.L_e0,
     Le_sample.dPdProjSig, Le_sample.dPdA, light.ptr);
 
   // random walk the rest of the subpath, y_1...y_{n_L-1}
@@ -730,7 +731,7 @@ void SurfBPTIntegrator::contributeCDSLPaths(
   Film *film, const LightLeSample &Le_sample, NumSampler &sampler) const {
   // generate light -> specular chain -> diffuse -> camera
   Ray         r    = Le_sample.ray;
-  Attenuation beta = Le_sample.L_e / (Le_sample.dPdA * Le_sample.dPdProjSig);
+  Attenuation beta = Le_sample.L_e0 * Le_sample.L_e1 / (Le_sample.dPdA * Le_sample.dPdProjSig);
   N2          px   = {0, 0};
 
   for (u32 i = 0; i < max_light_segs; i++) { // get specular chain
@@ -770,10 +771,12 @@ void SurfBPTIntegrator::contributeCDSLPaths(
 // *********************************************************************************************
 /// @section bidirectional integrator
 
-R1 BPTIntegrator::misWeight(
-  u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t, const Subpath &z) const {
+R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx, u32 t,
+  const Subpath &z, const Vec3 &u_esc, OptPtr<Light> inf_light) const {
   if (t == 0 || (s <= 1 && t == 1)) { return 0; } // no t=0 or s=0,1 t=1 paths are generated
-  if (s == 0 && !z[t - 1].v_info.intr.light()) { return 0; } // no light on camera subpath
+  if (s == 0 && !inf_light && !z[t - 1].v_info.intr.light()) { // no light on camera subpath
+    return 0;
+  }
   if (s == 0 && t == 2) { return 1; } // only way s+t==2 paths are generated
 
   R1 p_s   = 1;
@@ -781,70 +784,127 @@ R1 BPTIntegrator::misWeight(
   R1 p_i   = p_s;
   for (u32 i = s; i > 0; i--) { // i to i-1 (contrib. from s-1 to 0 light vertices)
     const auto &y_i = i == s ? z[t - 1] : y[i];
-    R1          dPdSig_i;
-    if (i == s && t == 1) { // calculate dPdSig_i for connection edge
+
+    R1 dPdSig_i;
+    R1 dPdOmega_i;
+    if (i == s && t == 1) { // calculate dPdSig_i for connection edge to camera
       const Vec3 w_i = y_i.basis.toBasis(y[i - 1].p - y_i.p).normalized();
       dPdSig_i       = y_i.c_info.camera->dPdProjSig(abs(w_i.z));
-    } else if (i >= s - 1) {
+      dPdOmega_i     = dPdSig_i * abs(w_i.z);
+    } else if (i >= s - 1) { // calculate dPdSig_i for connection edge
       const Pnt3 &p_o = i == s ? z[t - 2].p : z[t - 1].p;
-      const Vec3  w_i = y_i.basis.toBasis(y[i - 1].p - y_i.p).normalized();
       const Vec3  w_o = y_i.basis.toBasis(p_o - y_i.p).normalized();
-      dPdSig_i        = y_i.v_info.sf().pdfDir(w_i, w_o, TransportType::RADIANCE);
+      // use escape direction for connection to infinite lights
+      const Vec3  u_i = (inf_light && i == 1) ? u_esc : y[i - 1].p - y_i.p;
+      const Vec3  w_i = y_i.basis.toBasis(u_i).normalized();
+
+      dPdOmega_i = y_i.v_info.sf().pdfDir(w_i, w_o, TransportType::RADIANCE);
+      dPdSig_i   = dPdOmega_i;
       if (y_i.onSurface()) { dPdSig_i /= abs(w_i.z); }
     } else {
-      dPdSig_i = y_i.v_info.dPdSig_i;
+      dPdSig_i    = y_i.v_info.dPdSig_i;
+      const R1 fs = // foreshortening
+        y_i.onSurface() ? abs(y_i.basis.toBasis(y[i - 1].p - y_i.p).normalized().z) : 1;
+      dPdOmega_i = dPdSig_i * fs;
     }
     const R1 dPdA_i = y_i.delta() ? 1 : dPdSig_i * G(y_i, y[i - 1]);
-    R1       dPdA_o;
-    bool     delta;
-    if (i == 1) {
-      dPdA_o = y[0].l_info.dPdA;
-      delta  = y[0].l_info.light->delta;
-    } else {
-      const R1 dPdSig_o = i == 2 ? y[0].l_info.dPdSig_o : y[i - 2].v_info.dPdSig_o;
-      dPdA_o            = y[i - 2].delta() ? 1 : dPdSig_o * G(y[i - 1], y[i - 2]);
-      delta             = y[i - 1].delta() || y[i - 2].delta();
+
+    bool delta;
+    R1   pdf_ratio;
+    if (inf_light && i == 1) { // infinite endpoint, use solid angle measure
+      delta = inf_light->delta_dir;
+
+      const R1 pmf        = light_sampler.pmfLight(l_ctx, inf_light);
+      const R1 dPdOmega_o = delta ? pmf : pmf * inf_light->dPdSig(-u_esc);
+      pdf_ratio           = dPdOmega_i / dPdOmega_o;
+    } else if (inf_light && i == 2) { // infinite endpoint, use projected disk area
+      delta = y[i - 1].delta() || inf_light->delta_dir;
+
+      const R1 fs     = y[i - 1].onSurface() ? abs(y[i - 1].basis.e2 % u_esc) : 1;
+      const R1 dPdA_o = inf_light->dPdA() * fs;
+      pdf_ratio       = dPdA_i / dPdA_o;
+    } else { // finite endpoint
+      R1 dPdA_o;
+      if (i == 1) {
+        dPdA_o = y[0].l_info.dPdA * y[0].l_info.pmf;
+        delta  = y[0].l_info.light->delta_dir;
+      } else {
+        const R1 dPdSig_o = i == 2 ? y[0].l_info.dPdSig_o : y[i - 2].v_info.dPdSig_o;
+        dPdA_o            = y[i - 2].delta() ? 1 : dPdSig_o * G(y[i - 1], y[i - 2]);
+        delta             = y[i - 1].delta() || y[i - 2].delta();
+      }
+      pdf_ratio = dPdA_i / dPdA_o;
     }
-    p_i *= dPdA_i / dPdA_o;
+    p_i *= pdf_ratio;
     R1 r_i = i == 1 ? p_i * CSUBPATHS / static_cast<R1>(CSUBPATHS + LSUBPATHS - 1) : p_i;
     if (!delta) { inv_w += r_i * r_i; }
   }
 
   R1 p_j = p_s;
   for (u32 j = t; j > 1; j--) { // j to j-1 (contrib. from t-1 to 1 camera vertices)
-    R1 dPdA_o;
-    if (s == 0 && j == t) { // interpret camera subpath endpoint as light source
-      const auto &intr = z[t - 1].v_info.intr;
-      const R1    pmf  = light_sampler.pmfLight(l_ctx, intr.light());
-      dPdA_o           = pmf * intr.light()->dPdA();
-    } else {
-      const auto &z_j = j == t ? y[s - 1] : z[j];
-      R1          dPdSig_o;
-      if (j == t - 1 && s == 0) {
-        const Vec3  w_o  = z[t - 1].basis.toBasis(z[t - 2].p - z[t - 1].p).normalized();
-        const auto &intr = z[t - 1].v_info.intr;
-        dPdSig_o         = intr.type == SFType::BXDF ? intr.light()->dPdSig(w_o.z) : 0;
-      } else if (j == t && s == 1) { // calculate dPdSig_o for connection edge
-        const Vec3 w_o = z_j.basis.toBasis(z[j - 1].p - z_j.p).normalized();
-        dPdSig_o       = z_j.l_info.light->dPdSig(w_o);
-      } else if (j >= t - 1) {
-        const Pnt3 &p_i = j == t ? y[s - 2].p : y[s - 1].p;
-        const Vec3  w_o = z_j.basis.toBasis(z[j - 1].p - z_j.p).normalized();
-        const Vec3  w_i = z_j.basis.toBasis(p_i - z_j.p).normalized();
-        dPdSig_o        = z_j.v_info.sf().pdfDir(w_o, w_i, TransportType::IMPORTANCE);
-        if (z_j.onSurface()) { dPdSig_o /= abs(w_o.z); }
+    R1 pdf_ratio;
+    if (inf_light && s == 0 && j == t) { // camera subpath endpoint is infinite light
+      const auto &z_last = z.back();
+      R1          dPdOmega_i;
+      if (z_last.delta()) {
+        dPdOmega_i = 1;
       } else {
-        dPdSig_o = z_j.v_info.dPdSig_o;
+        const Vec3 w_cond = z_last.basis.toBasis((z[t - 3].p - z_last.p)).normalized();
+        const Vec3 w_samp = z_last.basis.toBasis(u_esc);
+        dPdOmega_i        = z_last.v_info.sf().pdfDir(w_samp, w_cond, TransportType::RADIANCE);
       }
-      const R1 G_o = G(z_j, z[j - 1]);
-      dPdA_o       = z_j.delta() ? 1 : dPdSig_o * G_o;
+
+      const R1 pmf        = light_sampler.pmfLight(l_ctx, inf_light);
+      const R1 dPdOmega_o = inf_light->delta_dir ? pmf : pmf * inf_light->dPdSig(-u_esc);
+      pdf_ratio           = dPdOmega_o / dPdOmega_i;
+    } else { // other cases
+      R1 dPdA_o;
+      if (inf_light && ((s == 0 && j == t - 1) || (s == 1 && j == t))) { // infinite endpoint
+        // inf_light and s==0 ALWAYS has t==csubp.size()+1, so the last vertex is at t-2,
+        // s==1 case happens for any path with t at most csubp.size() => last vert. at t-1
+        const u32 idx = s == 0 ? t - 2 : t - 1;
+
+        const R1 fs = z[idx].onSurface() ? abs(z[idx].basis.e2 % u_esc) : 1; // foreshortening
+        dPdA_o      = inf_light->dPdA() * fs;
+      } else {
+        if (s == 0 && j == t) { // interpret camera subpath endpoint as light source
+          const auto &intr = z[t - 1].v_info.intr;
+          const R1    pmf  = light_sampler.pmfLight(l_ctx, intr.light());
+          dPdA_o           = pmf * intr.light()->dPdA();
+        } else {
+          const auto &z_j = j == t ? y[s - 1] : z[j];
+          R1          dPdSig_o;
+          if (s == 0 && j == t - 1) {
+            const Vec3  w_o  = z[t - 1].basis.toBasis(z[t - 2].p - z[t - 1].p).normalized();
+            const auto &intr = z[t - 1].v_info.intr;
+            dPdSig_o         = intr.type == SFType::BXDF ? intr.light()->dPdSig(w_o.z) : 0;
+          } else if (j == t && s == 1) { // calculate dPdSig_o for connection edge
+            const Vec3 w_o = z_j.basis.toBasis(z[j - 1].p - z_j.p).normalized();
+            dPdSig_o       = z_j.l_info.light->dPdSig(w_o);
+          } else if (j >= t - 1) {
+            const Vec3  w_o = z_j.basis.toBasis(z[j - 1].p - z_j.p).normalized();
+            const Pnt3 &p_i = j == t ? y[s - 2].p : y[s - 1].p;
+            const Vec3  u_i = (inf_light && s == 1 && j == t - 1) ? u_esc : p_i - z_j.p;
+            const Vec3  w_i = z_j.basis.toBasis(u_i).normalized();
+            dPdSig_o        = z_j.v_info.sf().pdfDir(w_o, w_i, TransportType::IMPORTANCE);
+            if (z_j.onSurface()) { dPdSig_o /= abs(w_o.z); }
+          } else {
+            dPdSig_o = z_j.v_info.dPdSig_o;
+          }
+          const R1 G_o = G(z_j, z[j - 1]);
+          dPdA_o       = z_j.delta() ? 1 : dPdSig_o * G_o;
+        }
+      }
+      const R1 dPdSig_i = j == 2 ? z[0].c_info.dPdSig_i : z[j - 2].v_info.dPdSig_i;
+      const R1 dPdA_i   = z[j - 2].delta() ? 1 : dPdSig_i * G(z[j - 1], z[j - 2]);
+      pdf_ratio         = dPdA_o / dPdA_i;
     }
-    const R1 dPdSig_i = j == 2 ? z[0].c_info.dPdSig_i : z[j - 2].v_info.dPdSig_i;
-    const R1 dPdA_i   = z[j - 2].delta() ? 1 : dPdSig_i * G(z[j - 1], z[j - 2]);
-    p_j *= dPdA_o / dPdA_i;
+    p_j *= pdf_ratio;
     const R1 r_j =
       s == 0 ? p_j * (CSUBPATHS + LSUBPATHS - 1) / static_cast<R1>(CSUBPATHS) : p_j;
-    if (!z[j - 1].delta() && !z[j - 2].delta()) { inv_w += r_j * r_j; }
+
+    bool delta_j1 = (inf_light && j == t) ? inf_light->delta_dir : z[j - 1].delta();
+    if (!delta_j1 && !z[j - 2].delta()) { inv_w += r_j * r_j; }
   }
   // don't do t==0 weight since I don't do those paths
 
@@ -852,8 +912,8 @@ R1 BPTIntegrator::misWeight(
 }
 
 Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-  const LightSampleCtx &l_ctx, u32 t, const Subpath &z, const Attenuation &lambda_weight,
-  NumSampler &sampler) const {
+  const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z,
+  const Attenuation &lambda_weight, NumSampler &sampler) const {
   if (s == 0 && t > 1) { // camera subpath becomes full path
     // *********************************************************
     /// @subsection area light emission from vertices on camera subpaths
@@ -865,25 +925,40 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     /// @subsection direct lighting
     const auto &z_t = z[t - 1];
     if (z_t.delta()) { return 0; }
-    const auto        y_0 = y[0];
-    const Vec3        l   = y_0.p - z_t.p;
-    const R1          d2  = l.normSquared();
-    const R1          d   = sqrt(d2);
-    const Vec3        u   = l / d;
-    const Attenuation Tr  = transmittance({z_t.p, u}, d - TOL, sampler);
-    if (!Tr.nonzero()) { return 0; } // connection obstructed
-    const Vec3  w_iz = z_t.basis.toBasis(u);
-    const Vec3  w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
-    const Vec3  w_oy = y_0.basis.toBasis(-u);
-    const R1    f_l  = 1; // should be light->L_e1(w_oy,y_0.p) (but this is 1 for now)
-    Attenuation f_c  = z_t.v_info.sf().f(w_iz, w_oz);
-    R1          G    = 1.f / d2;
-    if (y_0.onSurface()) { G *= abs(w_oy.z); }
-    if (z_t.onSurface()) { G *= abs(w_iz.z); }
-    if (G == 0 || !f_c.nonzero()) { return 0; }
-    return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
-           z_t.v_info.throughput;
+    const auto y_0 = y[0];
+    if (y_0.l_info.light->infinite) { // infinite light, connect in same direction as emitted
+      ReqPtr<Light>     inf_light = y_0.l_info.light;
+      const R1          d         = aggregate->bounds().diameter();
+      const Attenuation Tr        = transmittance({z_t.p, -u_emission}, d, sampler);
+      if (!Tr.nonzero()) { return 0; } // connection occluded
+      const Vec3        w_i = z_t.basis.toBasis(-u_emission);
+      const Vec3        w_o = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
+      const Attenuation f_c = z_t.v_info.sf().f(w_i, w_o);
+      // note that f_l is omitted bc current infinite lights have no directional attenuation
+      const R1          fs = z_t.onSurface() ? abs(w_i.z) : 1;
+      if (!f_c.nonzero()) { return 0; }
+      return misWeight(s, y, l_ctx, t, z, -u_emission, inf_light.ptr) * y_0.l_info.alphaL_1 *
+             Tr * fs * f_c * z_t.v_info.throughput;
+    } else { // finite light
+      const Vec3        l  = y_0.p - z_t.p;
+      const R1          d2 = l.normSquared();
+      const R1          d  = sqrt(d2);
+      const Vec3        u  = l / d;
+      const Attenuation Tr = transmittance({z_t.p, u}, d - TOL, sampler);
+      if (!Tr.nonzero()) { return 0; } // connection obstructed
+      const Vec3        w_iz = z_t.basis.toBasis(u);
+      const Vec3        w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
+      const Vec3        w_oy = y_0.basis.toBasis(-u);
+      const R1          f_l  = y_0.l_info.light->dirAttenuation(abs(w_oy.z));
+      const Attenuation f_c  = z_t.v_info.sf().f(w_iz, w_oz);
 
+      R1 G = 1 / d2;
+      if (y_0.onSurface()) { G *= abs(w_oy.z); }
+      if (z_t.onSurface()) { G *= abs(w_iz.z); }
+      if (G == 0 || !f_c.nonzero()) { return 0; }
+      return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
+             z_t.v_info.throughput;
+    }
   } else if (s > 1 && t == 1) { // connect light subpath to camera
     // *********************************************************
     /// @subsection light tracing
@@ -901,8 +976,16 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     R1                G   = 1.f / (We_sample->d * We_sample->d);
     if (y_s.onSurface()) { G *= abs(w_o.z); }
     if (!f_s.nonzero()) { return 0; }
-    Radiance L = lambda_weight * misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * Tr *
-                 f_s * G * We_sample->We;
+
+    // check for light subpath starting from infinite light
+    Vec3          u_esc     = {0, 0, 0};
+    OptPtr<Light> inf_light = nullptr;
+    if (y[0].l_info.light->infinite) {
+      inf_light = y[0].l_info.light.ptr;
+      u_esc     = (y[0].p - y[1].p).normalized();
+    }
+    Radiance L = lambda_weight * misWeight(s, y, l_ctx, t, z, u_esc, inf_light) *
+                 y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
 
     // clamp to max contribution
     const R1 m = L.supNorm();
@@ -933,26 +1016,35 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (y_s.onSurface()) { G *= abs(w_oy.z); }
     if (z_t.onSurface()) { G *= abs(w_iz.z); }
     if (G == 0 || !(f_y * f_z).nonzero()) { return 0; }
-    return misWeight(s, y, l_ctx, t, z) * y_s.v_info.throughput * f_y * G * Tr * f_z *
-           z_t.v_info.throughput;
+
+    // check for light subpath starting from infinite light
+    Vec3          u_esc     = {0, 0, 0};
+    OptPtr<Light> inf_light = nullptr;
+    if (y[0].l_info.light->infinite) {
+      inf_light = y[0].l_info.light.ptr;
+      u_esc     = (y[0].p - y[1].p).normalized();
+    }
+
+    return misWeight(s, y, l_ctx, t, z, u_esc, inf_light) * y_s.v_info.throughput * f_y * G *
+           Tr * f_z * z_t.v_info.throughput;
   }
   return 0;
 }
 
-void BPTIntegrator::sampleCameraSubpath(Subpath &c_subp, const CameraRaySample &c_sample,
-  u8 channel, R1 lambda, NumSampler &sampler) const {
+Option<BPTIntegrator::EscapeInfo> BPTIntegrator::sampleCameraSubpath(Subpath &c_subp,
+  const CameraRaySample &c_sample, u8 channel, R1 lambda, NumSampler &sampler) const {
   c_subp.emplace_back(c_sample, camera);
-  randomWalk(c_subp, c_sample.ray, channel, lambda, sampler, TransportType::RADIANCE);
+  return randomWalk(c_subp, c_sample.ray, channel, lambda, sampler, TransportType::RADIANCE);
 }
 
-void BPTIntegrator::sampleLightSubpath(Subpath &l_subp, ReqPtr<Light> light,
+void BPTIntegrator::sampleLightSubpath(Subpath &l_subp, ReqPtr<Light> light, R1 l_pmf,
   const LightLeSample &Le_sample, u8 channel, R1 lambda, NumSampler &sampler) const {
-  l_subp.emplace_back(Le_sample, light);
+  l_subp.emplace_back(Le_sample, light, l_pmf);
   randomWalk(l_subp, Le_sample.ray, channel, lambda, sampler, TransportType::IMPORTANCE);
 }
 
-void BPTIntegrator::randomWalk(Subpath &subp, const Ray &ray, u8 i, R1 lambda,
-  NumSampler &sampler, TransportType type) const {
+Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const Ray &ray, u8 i,
+  R1 lambda, NumSampler &sampler, TransportType type) const {
   Ray r = ray;
 
   // set subpath throughput for 2 vertex path
@@ -962,15 +1054,20 @@ void BPTIntegrator::randomWalk(Subpath &subp, const Ray &ray, u8 i, R1 lambda,
     alpha         = v.alphaC_1 * v.W_e1 / v.dPdSig_i;
   } else { // light subpath
     const auto &v = subp[0].l_info;
-    alpha         = v.alphaL_1 * v.L_e1 / v.dPdSig_o;
+    alpha         = v.alphaL_1 * v.L_e1 / (v.light->infinite ? v.dPdA : v.dPdSig_o);
   }
 
-  Attenuation beta      = 1; // subpath throughput for RR
-  R1          eta_scale = 1; // ior scaling
-  u32         segs      = 0; // number of segments
-  while (true) {             // extend path by up to n vertices
+  Attenuation beta      = alpha; // subpath throughput for RR
+  R1          eta_scale = 1;     // ior scaling
+  u32         segs      = 0;     // number of segments
+  while (true) {                 // extend path by up to n vertices
     const auto intr = aggregate->intersectSpectral(lambda, r, TOL, R1_SUP);
-    if (!intr) { return; } // misses scene, end path at previous vertex
+    if (!intr) {                                            // misses scene
+      if (type == TransportType::IMPORTANCE) { return {}; } // terminate path
+
+      // handle infinite lights
+      return {alpha, r};
+    }
 
     // account for participating media
     MediumInstance medium = intr->medium();
@@ -1119,6 +1216,7 @@ void BPTIntegrator::randomWalk(Subpath &subp, const Ray &ray, u8 i, R1 lambda,
     alpha *= sf_sample->weight / p_RR;
     r = {p, basis.fromBasis(w_next)};
   }
+  return {};
 }
 
 Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const {
@@ -1160,8 +1258,9 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
   // ***********************************************************
   /// @subsection generate subpaths
 
-  LightSampleCtx                 ls_ctx;
-  std::array<Subpath, CSUBPATHS> csubps;
+  LightSampleCtx                            ls_ctx;
+  std::array<Subpath, CSUBPATHS>            csubps;
+  std::array<Option<EscapeInfo>, CSUBPATHS> escapes;
   for (u32 c = 0; c < CSUBPATHS; c++) { // generate camera subpaths
 
     // generate camera sample
@@ -1172,20 +1271,22 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
     const auto            cam_sample = camera->sampleRay(cs_ctx);
     if (c == 0) { ls_ctx = camera->getLightSampleCtx(cam_sample.p_lens); }
 
-    sampleCameraSubpath(csubps[c], cam_sample, channel, lmda, sampler);
+    escapes[c] = sampleCameraSubpath(csubps[c], cam_sample, channel, lmda, sampler);
   }
 
   std::array<Subpath, LSUBPATHS> lsubps;
+  std::array<Vec3, LSUBPATHS>    emission_dirs;
   for (u32 l = 0; l < LSUBPATHS; l++) { // for light subpaths per camera subpath
 
     // generate light sample
     const auto light_sample = light_sampler.sampleLight(ls_ctx, sampler.R1());
     const R4   U_Le         = sampler.R4();
     if (!light_sample) { continue; } // no light
-    auto Le_sample = light_sample->light->sampleLe(U_Le);
-    Le_sample.dPdA *= light_sample->pmf;
+    const auto Le_sample = light_sample->light->sampleLe(U_Le);
+    emission_dirs[l]     = Le_sample.ray.u;
 
-    sampleLightSubpath(lsubps[l], light_sample->light, Le_sample, channel, lmda, sampler);
+    sampleLightSubpath(
+      lsubps[l], light_sample->light, light_sample->pmf, Le_sample, channel, lmda, sampler);
   }
 
   // *********************************************************
@@ -1196,8 +1297,16 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
   for (u32 c = 0; c < CSUBPATHS; c++) {
     for (u32 t = 2; t <= csubps[c].size(); t++) {
       if (t - 1 <= max_segs) {
-        L_s0 +=
-          connectSubpathPrefix(film, px, 0, lsubps[0], ls_ctx, t, csubps[c], w_lmda, sampler);
+        L_s0 += connectSubpathPrefix(
+          film, px, 0, lsubps[0], ls_ctx, emission_dirs[0], t, csubps[c], w_lmda, sampler);
+      }
+    }
+    if (escapes[c] && csubps[c].size() <= max_segs) { // contribution from infinite lights
+      Subpath nopath;
+      for (const auto inf_light : infinite_lights) {
+        L_s0 += escapes[c]->throughput * inf_light->Le(escapes[c]->ray) *
+                misWeight(0, nopath, ls_ctx, csubps[c].size() + 1, csubps[c], escapes[c]->ray.u,
+                  inf_light.ptr);
       }
     }
   }
@@ -1209,8 +1318,8 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
     for (u32 s = 1; s <= lsubps[l].size(); s++) {
       for (u32 t = 1; t <= csubps[c].size(); t++) {
         if (s + t - 1 <= max_segs) {
-          L_s1 +=
-            connectSubpathPrefix(film, px, s, lsubps[l], ls_ctx, t, csubps[c], w_lmda, sampler);
+          L_s1 += connectSubpathPrefix(
+            film, px, s, lsubps[l], ls_ctx, emission_dirs[l], t, csubps[c], w_lmda, sampler);
         }
       }
     }

@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file spatial.hpp
-/// @version 0.8
-/// @date 2026-11-18
+/// @version 0.9
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Spatially related structures
 // ************************************
@@ -49,6 +49,9 @@ struct Bounds {
     const R3 d = ub - lb;
     return 2 * (d.x * d.y + d.y * d.z + d.z * d.x);
   }
+
+  /// @brief length of corner to corner distance
+  constexpr R1 diameter() const { return (ub - lb).norm(); }
 
   /// @brief closest possible intersection distance of whatever is inside the bounds
   inline Option<R1> intersect(const Ray &ray, const R3 &inv_u, R1 t_min, R1 t_max) const {

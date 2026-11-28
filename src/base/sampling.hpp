@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file sampling.hpp
-/// @version 0.11
-/// @date 2026-11-16
+/// @version 0.12
+/// @date 2026-11-27
 /// @author Kyle Webster
 /// @brief Sampling routines
 // *************************
@@ -78,9 +78,18 @@ inline R3 sampleUnitSphereUniform(const R2 &U) {
   return {cosp * sinu, sinp * sinu, cosu};
 }
 constexpr R1 pdfUnitSphereUniform() { return INV_4PI; }
-
 inline auto &sampleS2 = sampleUnitSphereUniform;
 inline auto &pdfS2    = pdfUnitSphereUniform;
+
+/// @brief uniform unit hemisphere sampling
+inline R3 sampleUnitHemisphereUniform(const R2 &U) {
+  const R1 cosp = cos(TWO_PI * U.x);
+  const R1 sinp = sin(TWO_PI * U.x);
+  const R1 cosu = 1 - U.y;
+  const R1 sinu = sqrt(1 - sqr(cosu));
+  return {cosp * sinu, sinp * sinu, cosu};
+}
+constexpr R1 pdfUnitHemisphereUniform() { return INV_2PI; }
 
 /// @brief cosine weighted unit hemisphere sampling
 /// @details

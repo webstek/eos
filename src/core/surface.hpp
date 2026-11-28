@@ -1,7 +1,7 @@
 // *********************************************************************************************
 /// @file surface.hpp
-/// @version 0.9
-/// @date 2026-11-19
+/// @version 0.10
+/// @date 2026-11-28
 /// @author Kyle Webster
 /// @brief Surface definition
 // **************************
@@ -32,10 +32,10 @@ struct Surface {
 
   /// @brief creates a surface interaction from interaction direction and geometry interaction
   /// @param lambda optional wavelength at surface interaction, 0 specifies no wavelength data
-  SurfaceInteraction interaction(
-    const GeometryIntersection &geom, const MediumBoundary &media, R1 lambda = 0) const {
-    return {material->bxdf(geom, media, lambda), emission ? emission->L(geom) : Radiance(0),
-      emission};
+  SurfaceInteraction interaction(const Vec3 &u_o, const GeometryIntersection &geom,
+    const MediumBoundary &media, R1 lambda = 0) const {
+    return {material->bxdf(geom, media, lambda),
+      emission ? emission->L(u_o, geom) : Radiance(0), emission};
   }
 };
 
