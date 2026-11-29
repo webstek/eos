@@ -47,7 +47,7 @@ bin:
 	@mkdir -p $(BUILD)
 
 debug:
-	@$(eval BASEFLAGS := $(DBGFLAGS))
+	@$(eval BASEFLAGS := $(DBGFLAGS) $(NANOVDBFLAGS))
 	@:
 
 noomp:

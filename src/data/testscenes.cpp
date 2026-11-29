@@ -506,28 +506,36 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   auto scene = std::make_unique<Scene>();
 
-  const bool  jade_teapot = variant < 0;
-  const char *obj_path    = "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
-  bool        rotate_y_up = false;
-  std::unique_ptr<Material> obj_surface =
-    std::make_unique<Dielectric>(constTex<R2>(R2(0.03f)));
+  const bool  cloud_teapot = variant < 0;
+  const bool  jade_teapot  = false;
+  const char *obj_path     = cloud_teapot
+                               ? "./assets/meshes/teapot_solid_res3.obj"
+                               : "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
+  bool        rotate_y_up  = false;
+  std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.03f)));
   if (variant == 0) {
-    obj_path = "./assets/meshes/dragon_uv.obj";
+    obj_path    = "./assets/meshes/dragon_uv.obj";
     rotate_y_up = false;
     obj_surface = std::make_unique<Lambertian>(constTex(R3(0.48f)));
   } else if (variant == 1) {
-    obj_path = "./assets/meshes/xyzrgb_dragon_uv.obj";
+    obj_path    = "./assets/meshes/xyzrgb_dragon_uv.obj";
     rotate_y_up = true;
     obj_surface = std::make_unique<Conductor>(
       constTex<R2>(R2(0.25f)), constTex(R3(0.55f)), constTex(R3(0.8f)));
   } else if (variant == 2) {
-    obj_path = "./assets/meshes/armadillo_uv.obj";
+    obj_path    = "./assets/meshes/armadillo_uv.obj";
     rotate_y_up = true;
     obj_surface = std::make_unique<CoatedDiffuse>(
       constTex(R3(0.4f)), constTex<R1>(80.f), constTex<R1>(1.5f));
   }
   std::unique_ptr<Medium> obj_interior;
-  if (jade_teapot) {
+  if (cloud_teapot) {
+    auto density =
+      std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/teapot_cloud.nvdb", R3(25));
+    obj_interior = std::make_unique<HeterogeneousMedium>(1.f, 0,
+      std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+      std::move(density), HenyeyGreensteinPF(0.8f), N3(32), 1.1f, 12);
+  } else if (jade_teapot) {
     using C = JadeCoefficientTex::Coefficient;
     // 1.5 times even the minimum extinction bounds every possible jade coefficient.
     obj_interior = std::make_unique<HeterogeneousMedium>(1.65f, 0,
@@ -546,21 +554,24 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
 
-  const R1 scene_scale = jade_teapot ? 0.02f : 1.f;
-  const Pnt3 start = scene_scale * Pnt3(8.5f, -17.f, 8.5f);
-  const Pnt3 to    = scene_scale * Pnt3(0, 0, 2.1f);
-  const R1   turn  = jade_teapot ? std::fmod(time, 1.0f) : 0;
+  const R1   scene_scale = jade_teapot ? 0.02f : 1.f;
+  const Pnt3 start       = scene_scale * Pnt3(8.5f, -17.f, 8.5f);
+  const Pnt3 to          = scene_scale * Pnt3(0, 0, 2.1f);
+  const R1   turn        = jade_teapot ? std::fmod(time, 1.0f) : 0;
   const Pnt3 from =
     turn == 0 ? start : to + rotate({0, 0, 1}, TWO_PI * turn).forwardVec(start - to);
-  const R1 film_h = 0.0225f;
-  const R1 aspect = variant == 0 ? 16.f / 9.f : variant == 1 ? 16.f / 10.f :
-                    variant == 2 ? 5.f / 4.f : 16.f / 9.f;
-  const R2 film_dim = {film_h * aspect, film_h};
-  const R1 focus_dist = (to - from).norm();
+  const R1 film_h          = 0.0225f;
+  const R1 aspect          = variant == 0   ? 16.f / 9.f
+                             : variant == 1 ? 16.f / 10.f
+                             : variant == 2 ? 5.f / 4.f
+                                            : 16.f / 9.f;
+  const R2 film_dim        = {film_h * aspect, film_h};
+  const R1 focus_dist      = (to - from).norm();
   const R1 reference_focus = focus_dist / scene_scale;
-  const R1 image_dist = 0.049f * reference_focus / (reference_focus - 0.049f);
+  const R1 image_dist      = 0.049f * reference_focus / (reference_focus - 0.049f);
   // Match the other variants' field of view despite the jade scene's smaller focus distance.
-  const R1 focal_length = jade_teapot ? image_dist * focus_dist / (image_dist + focus_dist) : 0.049f;
+  const R1 focal_length =
+    jade_teapot ? image_dist * focus_dist / (image_dist + focus_dist) : 0.049f;
   scene->camera =
     std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
 
@@ -586,21 +597,22 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
     scene->geometry[2].get(), Surface(scene->materials[2].get(), nullptr));
   scene->primitives.emplace_back(
     scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
+  scene->primitives.emplace_back(scene->geometry[1].get());
 
-  const R3        pedestal_half      = scene_scale * R3(3.2f, 3.2f, 0.4f);
-  const Bounds    obj_bounds         = scene->geometry[0]->bounds();
-  const R1        obj_rotation       = rotate_y_up ? PI_2 : 0;
-  const R1        azimuth            = variant == 0 ? PI_2 : variant == 2 ? PI : 0;
-  const Transform obj_orientation    =
+  const R3        pedestal_half = scene_scale * R3(3.2f, 3.2f, 0.4f);
+  const Bounds    obj_bounds    = scene->geometry[0]->bounds();
+  const R1        obj_rotation  = rotate_y_up ? PI_2 : 0;
+  const R1        azimuth       = variant == 0 ? PI_2 : variant == 2 ? PI : 0;
+  const Transform obj_orientation =
     rotate(rotate(Transform::I(), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
-  const Bounds    oriented_bounds    = obj_orientation.forward(obj_bounds);
-  const R3        oriented_size      = oriented_bounds.ub - oriented_bounds.lb;
-  const R1        obj_scale          = scene_scale * (variant == 2 ? 4.7f : 6.f) /
-                               std::max({oriented_size.x, oriented_size.y, oriented_size.z});
+  const Bounds    oriented_bounds = obj_orientation.forward(obj_bounds);
+  const R3        oriented_size   = oriented_bounds.ub - oriented_bounds.lb;
+  const R1        obj_scale = scene_scale * (variant == 2 ? 4.7f : 6.f) /
+                              std::max({oriented_size.x, oriented_size.y, oriented_size.z});
   const Transform obj_transform =
     rotate(rotate(scale(obj_scale), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
-  const Bounds    transformed_bounds = obj_transform.forward(obj_bounds);
-  const Vec3 obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
+  const Bounds transformed_bounds = obj_transform.forward(obj_bounds);
+  const Vec3   obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
     2 * pedestal_half.z - transformed_bounds.lb.z + (jade_teapot ? 0.001f : 0.005f)};
   const Transform obj_to_world = translate(obj_transform, obj_offset);
   scene->instances.emplace_back(scene->primitives[1],
@@ -611,7 +623,14 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   scene->instances.emplace_back(scene->primitives[3],
     translate(scale(scene_scale * R3(3.f, 3.f, 0.22f)), {0, 0, 7 * scene_scale}), vacuum,
     vacuum, Transform::I());
-  if (jade_teapot) {
+  if (cloud_teapot) {
+    // Proportional to teapot_cloud.nvdb indexBBox (539 x 281 x 365), resting at z = 0.805
+    const R3 cloud_half = {3.25f, 3.25f * (281.f / 539.f), 3.25f * (365.f / 539.f)};
+    scene->instances.emplace_back(scene->primitives[4],
+      translate(
+        rotate(scale(cloud_half), {1, 0, 0}, PI_2), {-0.10f, 0.0f, 0.805f + cloud_half.y}),
+      interior, vacuum, Transform::I());
+  } else if (jade_teapot) {
     auto &obj = scene->instances.emplace_back(
       scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
     // Keep medium coordinates in meters instead of inheriting the mesh's scale.
@@ -625,9 +644,7 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   return scene;
 }
 
-std::unique_ptr<Scene> objMaterialTest(R1 time) {
-  return objMaterialTestImpl(time, -1);
-}
+std::unique_ptr<Scene> objMaterialTest(R1 time) { return objMaterialTestImpl(time, -1); }
 
 std::unique_ptr<Scene> objMaterialSeries(R1 time) {
   if (time != 0 && time != 1 && time != 2) {
@@ -635,6 +652,8 @@ std::unique_ptr<Scene> objMaterialSeries(R1 time) {
   }
   return objMaterialTestImpl(0, static_cast<int>(time));
 }
+
+std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time) { return objMaterialTestImpl(time, 3); }
 
 // *********************************************************************************************
 /// @brief dark-side-of-the-moon homage: a dispersive, faintly hazy glass prism splits a narrow

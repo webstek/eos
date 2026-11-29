@@ -69,8 +69,7 @@ public:
       inst_bounds.push_back(instances[i]->bounds());
     }
     const auto                    order = bvh.build(inst_bounds, 4);
-    std::vector<ReqPtr<Instance>> ordered_insts;
-    ordered_insts.reserve(instances.size());
+    std::vector<ReqPtr<Instance>> ordered_insts(instances);
     for (u32 i = 0; i < instances.size(); i++) { ordered_insts[i] = instances[order[i]]; }
     instances = std::move(ordered_insts);
   }

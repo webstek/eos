@@ -29,6 +29,9 @@ std::unique_ptr<Scene> materialTest(R1 time);
 /// @brief teapot with a procedural jade interior under an overhead area light
 std::unique_ptr<Scene> objMaterialTest(R1 time);
 
+/// @brief objMaterialTest with a teapot-shaped NanoVDB cloud; time = turntable fraction
+std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time);
+
 /// @brief gray material studies: time 0 = dragon, 1 = xyzrgb dragon, 2 = armadillo
 std::unique_ptr<Scene> objMaterialSeries(R1 time);
 
