@@ -14,9 +14,11 @@
 #include "core/materials.hpp"
 #include "core/media.hpp"
 #include "core/volumes.hpp"
+#include "data/proceduraltextures.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -48,10 +50,10 @@ std::unique_ptr<Scene> wdasCloud(R1 /*time*/) {
 
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   auto density =
-    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/wdas_cloud_quarter.nvdb", R3(0.5));
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/wdas_cloud_quarter.nvdb", R3(4));
   scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
     std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
-    std::move(density), HenyeyGreensteinPF(0.877f), N3(16), 1.5f, 32));
+    std::move(density), HenyeyGreensteinPF(0.877f), N3(24), 1.1f, 32));
   const Medium &vacuum = *scene->media[0];
   const Medium &cloud  = *scene->media[1];
 
@@ -79,8 +81,8 @@ std::unique_ptr<Scene> wdasCloud(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-/// @brief volumetric caustic: a dielectric sphere focuses a tiny bright light into a fog-filled
-/// cornell box, adapted from
+/// @brief volumetric caustic: a strongly dispersive dielectric teapot in homogeneous fog
+/// inside a cornell box, lit by a tiny bright area light
 std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
   std::unique_ptr<Scene> scene = std::make_unique<Scene>();
 
@@ -97,10 +99,11 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
     std::make_unique<PerspectiveCamera>(look(from, to, up), film_dim, focal_length, focus_dist);
 
   // media
-  constexpr R1 cauchy_B = 0.1342f * 1'000'000.f;
+  // Exaggerated dispersion: n(400 nm) = 2.75, n(700 nm) = 1.91.
+  constexpr R1 cauchy_B = 0.2f * 1'000'000.f; // um^2 converted to nm^2
   scene->media.emplace_back(std::make_unique<VacuumMedium>());
   scene->media.emplace_back(
-    std::make_unique<NonScatteringMedium>(1.1, cauchy_B, 0, 0)); // clear glass
+    std::make_unique<NonScatteringMedium>(1.5, cauchy_B, 0, 0)); // clear glass
   scene->media.emplace_back(
     std::make_unique<HomogenousMedium>(1, 0, 0, 0.5, 0, IsotropicPF())); // scattering fog
   Medium &vacuum = *scene->media[0].get();
@@ -108,7 +111,8 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
   Medium &fog    = *scene->media[2].get();
 
   // geometry
-  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  scene->geometry.push_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_solid_res96.obj")));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
   scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
 
@@ -136,7 +140,7 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
   scene->primitives.emplace_back(
     scene->geometry[1].get(), Surface(scene->materials[2].get(), nullptr)); // green wall
   scene->primitives.emplace_back(
-    scene->geometry[0].get(), Surface(scene->materials[3].get(), nullptr)); // dielectric sphere
+    scene->geometry[0].get(), Surface(scene->materials[3].get(), nullptr)); // dielectric teapot
   scene->primitives.emplace_back(
     scene->geometry[1].get(), Surface(scene->materials[4].get(), light)); // area light
   scene->primitives.emplace_back(scene->geometry[2].get());               // fog
@@ -156,8 +160,9 @@ std::unique_ptr<Scene> volumeCaustic(R1 /*time*/) {
   scene->instances.emplace_back( // right wall (x = 1, green, normal -x)
     scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}), fog,
     fog, Transform::I());
-  scene->instances.emplace_back( // dielectric sphere
-    scene->primitives[3], translate(scale({0.3}), {-0.22827, 1.2, 0.152505}), glass, fog,
+  scene->instances.emplace_back( // solid teapot, rotated from z-up to y-up
+    scene->primitives[3],
+    translate(rotate(scale({0.2}), {1, 0, 0}, -PI_2), {-0.22827, 0.75, 0.152505}), glass, fog,
     Transform::I());
   scene->instances.emplace_back( // area light (y = 1.98, normal -y, tiny)
     scene->primitives[4],
@@ -498,18 +503,40 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-std::unique_ptr<Scene> objMaterialTest(R1 time) {
+static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   auto scene = std::make_unique<Scene>();
 
-  const auto  obj_path     = "./assets/meshes/bunny.obj";
-  bool        surfaced     = false;
-  bool        rotate_y_up  = true;
-  auto        obj_surface  = std::make_unique<Dielectric>(constTex<R2>(R2(0.01, 0.01)));
-  auto        obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.4e4f, 0, 0);
-  // auto        obj_interior = std::make_unique<HeterogeneousMedium>(1.45f, 0,
-  //   std::make_unique<ConstTex<Attenuation>>(R3(0.65f, 0.16f, 0.38f)),
-  //   std::make_unique<Checker3D<Attenuation>>(Attenuation(2), Attenuation(0.1f), 6),
-  //   IsotropicPF(), N3(32), 1.0, 32);
+  const bool  jade_teapot = variant < 0;
+  const char *obj_path    = "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
+  bool        rotate_y_up = false;
+  std::unique_ptr<Material> obj_surface =
+    std::make_unique<Dielectric>(constTex<R2>(R2(0.03f)));
+  if (variant == 0) {
+    obj_path = "./assets/meshes/dragon_uv.obj";
+    rotate_y_up = false;
+    obj_surface = std::make_unique<Lambertian>(constTex(R3(0.48f)));
+  } else if (variant == 1) {
+    obj_path = "./assets/meshes/xyzrgb_dragon_uv.obj";
+    rotate_y_up = true;
+    obj_surface = std::make_unique<Conductor>(
+      constTex<R2>(R2(0.25f)), constTex(R3(0.55f)), constTex(R3(0.8f)));
+  } else if (variant == 2) {
+    obj_path = "./assets/meshes/armadillo_uv.obj";
+    rotate_y_up = true;
+    obj_surface = std::make_unique<CoatedDiffuse>(
+      constTex(R3(0.4f)), constTex<R1>(80.f), constTex<R1>(1.5f));
+  }
+  std::unique_ptr<Medium> obj_interior;
+  if (jade_teapot) {
+    using C = JadeCoefficientTex::Coefficient;
+    // 1.5 times even the minimum extinction bounds every possible jade coefficient.
+    obj_interior = std::make_unique<HeterogeneousMedium>(1.65f, 0,
+      std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::ABSORPTION)),
+      std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::SCATTERING)),
+      IsotropicPF(), N3(1), 1.5f, 1);
+  } else {
+    obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.4e4f, 0, 0);
+  }
   const auto *obj_mat  = obj_surface.get();
   const auto &interior = *obj_interior;
   scene->materials.emplace_back(std::move(obj_surface));
@@ -518,20 +545,24 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   const auto &vacuum = *scene->media.back();
   scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
   const auto &pedestal_interior = *scene->media.back();
-  scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
-    std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
-    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/bunny_cloud.nvdb", R3(25)),
-    HenyeyGreensteinPF(0.8), 32, 1.1, 32));
-  const auto &bunny_medium = *scene->media.back();
 
-  const Pnt3 start = {8.5, -17, 8.5};
-  const Pnt3 to    = {0, 0, 1.5};
-  const R1   turn  = std::fmod(time, 1.0f);
+  const R1 scene_scale = jade_teapot ? 0.02f : 1.f;
+  const Pnt3 start = scene_scale * Pnt3(8.5f, -17.f, 8.5f);
+  const Pnt3 to    = scene_scale * Pnt3(0, 0, 2.1f);
+  const R1   turn  = jade_teapot ? std::fmod(time, 1.0f) : 0;
   const Pnt3 from =
     turn == 0 ? start : to + rotate({0, 0, 1}, TWO_PI * turn).forwardVec(start - to);
-  const R2 film_dim = {0.036f, 0.036f * 9 / 16};
+  const R1 film_h = 0.0225f;
+  const R1 aspect = variant == 0 ? 16.f / 9.f : variant == 1 ? 16.f / 10.f :
+                    variant == 2 ? 5.f / 4.f : 16.f / 9.f;
+  const R2 film_dim = {film_h * aspect, film_h};
+  const R1 focus_dist = (to - from).norm();
+  const R1 reference_focus = focus_dist / scene_scale;
+  const R1 image_dist = 0.049f * reference_focus / (reference_focus - 0.049f);
+  // Match the other variants' field of view despite the jade scene's smaller focus distance.
+  const R1 focal_length = jade_teapot ? image_dist * focus_dist / (image_dist + focus_dist) : 0.049f;
   scene->camera =
-    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, 0.049f, (to - from).norm());
+    std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
 
   scene->geometry.emplace_back(
     std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(obj_path)));
@@ -548,52 +579,61 @@ std::unique_ptr<Scene> objMaterialTest(R1 time) {
   auto *light          = overhead_light.get();
   scene->lights.emplace_back(std::move(overhead_light));
 
-  if (surfaced) {
-    scene->primitives.emplace_back(scene->geometry[0].get(), Surface(obj_mat, nullptr));
-  } else {
-    scene->primitives.emplace_back(scene->geometry[0].get());
-  }
+  scene->primitives.emplace_back(scene->geometry[0].get(), Surface(obj_mat, nullptr));
   scene->primitives.emplace_back(
     scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
   scene->primitives.emplace_back(
     scene->geometry[2].get(), Surface(scene->materials[2].get(), nullptr));
   scene->primitives.emplace_back(
     scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
-  scene->primitives.emplace_back(scene->geometry[1].get());
 
-  const R3        pedestal_half      = {3.2f, 3.2f, 0.4f};
+  const R3        pedestal_half      = scene_scale * R3(3.2f, 3.2f, 0.4f);
   const Bounds    obj_bounds         = scene->geometry[0]->bounds();
   const R1        obj_rotation       = rotate_y_up ? PI_2 : 0;
-  const Transform obj_orientation    = rotate(Transform::I(), {1, 0, 0}, obj_rotation);
+  const R1        azimuth            = variant == 0 ? PI_2 : variant == 2 ? PI : 0;
+  const Transform obj_orientation    =
+    rotate(rotate(Transform::I(), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
   const Bounds    oriented_bounds    = obj_orientation.forward(obj_bounds);
   const R3        oriented_size      = oriented_bounds.ub - oriented_bounds.lb;
-  const R1        obj_scale          = 1.3 * std::min(2 * pedestal_half.x / oriented_size.x,
-                                               2 * pedestal_half.y / oriented_size.y);
-  const Transform obj_transform      = rotate(scale(obj_scale), {1, 0, 0}, obj_rotation);
+  const R1        obj_scale          = scene_scale * (variant == 2 ? 4.7f : 6.f) /
+                               std::max({oriented_size.x, oriented_size.y, oriented_size.z});
+  const Transform obj_transform =
+    rotate(rotate(scale(obj_scale), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
   const Bounds    transformed_bounds = obj_transform.forward(obj_bounds);
   const Vec3 obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
-    2 * pedestal_half.z - transformed_bounds.lb.z + 0.005f}; // Keep the boundaries distinct.
+    2 * pedestal_half.z - transformed_bounds.lb.z + (jade_teapot ? 0.001f : 0.005f)};
   const Transform obj_to_world = translate(obj_transform, obj_offset);
-  // auto           &obj          = scene->instances.emplace_back(
-  //   scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
-  // // Fit the medium's local [-1,1]^3 texture domain around the transformed mesh.
-  // const Bounds world_bounds = obj_to_world.forward(obj_bounds);
-  // obj.media.interior.trans =
-  //   translate(scale((world_bounds.ub - world_bounds.lb) * 0.5f), world_bounds.centroid());
   scene->instances.emplace_back(scene->primitives[1],
     translate(scale(pedestal_half), {0, 0, pedestal_half.z}), pedestal_interior, vacuum,
     Transform::I());
-  scene->instances.emplace_back(
-    scene->primitives[2], scale({60, 60, 1}), vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[2],
+    scale({60 * scene_scale, 60 * scene_scale, 1}), vacuum, vacuum, Transform::I());
   scene->instances.emplace_back(scene->primitives[3],
-    translate(scale({3.f, 3.f, 0.22f}), {0, 0, 7}), vacuum, vacuum, Transform::I());
-  scene->instances.emplace_back(scene->primitives[4],
-    translate(rotate(scale({2, 2, 2}), {1, 0, 0}, obj_rotation),
-      {0.3, -0.3, 2.005f + 2 * pedestal_half.z}),
-    bunny_medium, vacuum, Transform::I());
+    translate(scale(scene_scale * R3(3.f, 3.f, 0.22f)), {0, 0, 7 * scene_scale}), vacuum,
+    vacuum, Transform::I());
+  if (jade_teapot) {
+    auto &obj = scene->instances.emplace_back(
+      scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
+    // Keep medium coordinates in meters instead of inheriting the mesh's scale.
+    obj.media.interior.trans = translate(obj_offset);
+  } else {
+    scene->instances.emplace_back(
+      scene->primitives[0], obj_to_world, vacuum, vacuum, Transform::I());
+  }
 
   scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
   return scene;
+}
+
+std::unique_ptr<Scene> objMaterialTest(R1 time) {
+  return objMaterialTestImpl(time, -1);
+}
+
+std::unique_ptr<Scene> objMaterialSeries(R1 time) {
+  if (time != 0 && time != 1 && time != 2) {
+    throw std::invalid_argument("objMaterialSeries requires -t 0, 1, or 2");
+  }
+  return objMaterialTestImpl(0, static_cast<int>(time));
 }
 
 // *********************************************************************************************
@@ -708,6 +748,97 @@ std::unique_ptr<Scene> darkmoon(R1 /*time*/) {
 
   // aggregates
   scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief cornell box with a gold teapot lit by a cosine lobe ceiling area light
+/// @param time cosine lobe focus power of the area light (0 = Lambertian emitter)
+std::unique_ptr<Scene> goldTeapotBox(R1 time) {
+  std::unique_ptr<Scene> scene       = std::make_unique<Scene>();
+  const R1               focus_power = std::max(time, R1(0));
+
+  // camera: closeup is a 2:1 view centered on the teapot that keeps the ceiling and light out
+  // of frame (render at 2:1, e.g. -x 1024 -y 512); otherwise a square full view of the box
+  constexpr bool closeup      = true;
+  const Pnt3     from         = closeup ? Pnt3{0.03, 0.7, 3.2} : Pnt3{0, 0.95, 6};
+  const Pnt3     to           = closeup ? Pnt3{0.03, 0.3, 0.1} : Pnt3{0, 0.95, 0};
+  const Vec3     up           = {0, 1, 0};
+  const R1       fov          = (closeup ? 32.f : 22.f) * PI / 180; // horizontal
+  const R1       film_w       = 0.036f;
+  const R1       focal_length = 0.5f * film_w * cos(0.5f * fov) / sin(0.5f * fov);
+  const R1       focus_dist   = (to - from).norm();
+  const R2       film_dim     = {film_w, closeup ? 0.5f * film_w : film_w};
+  scene->camera =
+    std::make_unique<PerspectiveCamera>(look(from, to, up), film_dim, focal_length, focus_dist);
+
+  // media
+  scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  Medium &vacuum = *scene->media[0].get();
+
+  // geometry
+  scene->geometry.push_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_solid_res96.obj")));
+  scene->geometry.push_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+
+  // materials (gold reflectivity/edge-tint from Gulbrandsen 2014)
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.725, 0.71, 0.68)))); // white
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.63, 0.065, 0.05)))); // red
+  scene->materials.emplace_back(
+    std::make_unique<Lambertian>(constTex(R3(0.14, 0.45, 0.091)))); // green
+  scene->materials.emplace_back(std::make_unique<Conductor>(constTex<R2>(R2(0.12f)),
+    constTex(R3(0.944, 0.776, 0.373)), constTex(R3(0.998, 0.981, 0.751))));     // gold
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))); // light
+
+  // light: one-sided square facing -y; the cosine lobe is normalized so power is independent of
+  // the focus power
+  scene->lights.emplace_back(
+    std::make_unique<AreaLight>(Radiance(R3(12, 10.5, 8.5)), false, focus_power));
+  AreaLight *light = static_cast<AreaLight *>(scene->lights.back().get());
+
+  // primitives
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[0].get(), nullptr)); // white wall
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr)); // red wall
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[2].get(), nullptr)); // green wall
+  scene->primitives.emplace_back(
+    scene->geometry[0].get(), Surface(scene->materials[3].get(), nullptr)); // gold teapot
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[4].get(), light)); // area light
+
+  // instances: cornell box spanning x[-1,1], y[0,2], z[-1,1]
+  scene->instances.emplace_back( // floor (y = 0, normal +y)
+    scene->primitives[0], rotate(scale({1, 1, 1}), {1, 0, 0}, -PI_2), vacuum, vacuum,
+    Transform::I());
+  scene->instances.emplace_back( // ceiling (y = 2, normal -y)
+    scene->primitives[0], translate(rotate(scale({1, 1, 1}), {1, 0, 0}, PI_2), {0, 2, 0}),
+    vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back( // back wall (z = -1, normal +z)
+    scene->primitives[0], translate(scale({1, 1, 1}), {0, 1, -1}), vacuum, vacuum,
+    Transform::I());
+  scene->instances.emplace_back( // left wall (x = -1, red, normal +x)
+    scene->primitives[1], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, PI_2), {-1, 1, 0}),
+    vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back( // right wall (x = 1, green, normal -x)
+    scene->primitives[2], translate(rotate(scale({1, 1, 1}), {0, 1, 0}, -PI_2), {1, 1, 0}),
+    vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back( // teapot on the floor, z-up to y-up, turned toward the camera
+    scene->primitives[3],
+    translate(
+      rotate(rotate(scale({0.2}), {1, 0, 0}, -PI_2), {0, 1, 0}, -PI / 6), {-0.05, 0, 0.1}),
+    vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back( // area light (y = 1.99, normal -y)
+    scene->primitives[4],
+    translate(rotate(scale({0.3, 0.3, 1}), {1, 0, 0}, PI_2), {0, 1.99, 0}), vacuum, vacuum,
+    Transform::I());
+
+  // aggregates
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
 
   return scene;
 }
