@@ -142,6 +142,7 @@ public:
       materials[i++] = m;
     }
 
+    count = i;
     i = 0;
     assert(_weights.size() == count && "one weight texture is required per material");
     for (const auto &w : _weights) {

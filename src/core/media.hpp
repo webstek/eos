@@ -13,7 +13,9 @@
 #include "core/textures.hpp"
 #include "core/volumes.hpp"
 
+#include <cmath>
 #include <memory>
+#include <stdexcept>
 
 namespace eos {
 
@@ -238,6 +240,22 @@ public:
     cauchy_B = B;
     scatters = true;
     maj_grid = computeMajGrid(maj_grid_res, maj_grid_scale, maj_grid_steps);
+  }
+
+  /// @brief Use a caller-supplied global extinction bound instead of an estimated grid.
+  /// @warning sigma_maj must bound sigma_a + sigma_s everywhere in the volume.
+  HeterogeneousMedium(R1 _ior, R1 B, std::unique_ptr<Volume<Spectrum>> _sigma_a,
+    std::unique_ptr<Volume<Spectrum>> _sigma_s, PhaseFunction _pf, const Attenuation &sigma_maj)
+      : sigma_a(std::move(_sigma_a)), sigma_s(std::move(_sigma_s)), pf(_pf) {
+    for (u8 i = 0; i < 3; ++i) {
+      if (!std::isfinite(sigma_maj[i]) || sigma_maj[i] < 0)
+        throw std::invalid_argument("medium majorant must be finite and non-negative");
+    }
+    cauchy_A = _ior;
+    cauchy_B = B;
+    scatters = true;
+    maj_grid = std::make_unique<LUT3D<Attenuation, LUTMode::NEAREST>>(1, 1, 1);
+    maj_grid->data.at(0, 0, 0) = sigma_maj;
   }
 
   inline MediumInteraction sampleProperties(const Pnt3 &p) const {

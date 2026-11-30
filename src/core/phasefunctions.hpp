@@ -52,6 +52,27 @@ public:
 };
 static_assert(PFInterface<IsotropicPF>, "PFInterface not met");
 
+class RayleighPF {
+public:
+  constexpr R1 phi(const Vec3 &u_i, const Vec3 &u_o) const {
+    return rayleigh(u_i % u_o);
+  }
+  inline Option<PFSample> sampleDir(const Vec3 &u, const R2 &U) const {
+    const R1   cos_theta = sampleRayleighCos(U.x);
+    const R1   sin_theta = sqrt(max(0, 1 - sqr(cos_theta)));
+    const R1   uphi      = TWO_PI * U.y;
+    const auto base      = orthoBasis(u);
+    const Vec3 u_samp =
+      base.fromBasis({sin_theta * cos(uphi), sin_theta * sin(uphi), cos_theta});
+    const R1 pdf = pdfRayleighCos(cos_theta);
+    return {pdf, pdf, 1, u_samp};
+  }
+  constexpr R1 pdfDir(const Vec3 &u_samp, const Vec3 &u_cond) const {
+    return pdfRayleighCos(u_samp % u_cond);
+  }
+};
+static_assert(PFInterface<RayleighPF>, "PFInterface not met");
+
 class HenyeyGreensteinPF {
   R1   g;
   bool isotropic;
@@ -86,7 +107,7 @@ static_assert(PFInterface<HenyeyGreensteinPF>, "PFInterface not met");
 template <PFInterface... Ts> using PFVariant = std::variant<Ts...>;
 
 /// @brief variant of all implemented phase functions
-using PhaseFunction = PFVariant<IsotropicPF, HenyeyGreensteinPF>;
+using PhaseFunction = PFVariant<IsotropicPF, HenyeyGreensteinPF, RayleighPF>;
 
 namespace pf {
 

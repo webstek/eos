@@ -30,7 +30,426 @@ template <typename T = Attenuation>
 static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
   return std::make_unique<ConstTex<T>>(k);
 }
+
+class SparseCloudTex : public Tex3D<Spectrum> {
+  CloudCoefficientTex cloud;
+  R3                  offset;
+  R1                  threshold;
+  R1                  frequency;
+
+public:
+  SparseCloudTex(
+    CloudType type, const Spectrum &coefficient, const R3 &offset, R1 threshold, R1 frequency)
+      : cloud(type, coefficient, offset, frequency), offset(offset), threshold(threshold),
+        frequency(frequency) {}
+
+  Spectrum eval(const R3 &uvw) const override {
+    const R1 weather =
+      jade::fbm(R3(5 * frequency * uvw.x + offset.x, 11, 5 * frequency * uvw.z + offset.z), 3);
+    return cloud.eval(uvw) * cloud::ramp((weather - threshold) / 0.07f);
+  }
+};
 } // namespace
+
+std::unique_ptr<Scene> trc(R1 /*t*/) {
+  // scene parameters
+  // ...
+
+  auto scene = std::make_unique<Scene>();
+
+  // participating media
+  const auto &vacuum       = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  const auto &teapot_cloud = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(
+    1.f, 0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(0)),
+    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/teapot_cloud.nvdb"),
+    HenyeyGreensteinPF(0.85f), N3(8), 1.1f, 8));
+
+  using C          = JadeCoefficientTex::Coefficient;
+  const auto &jade = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.65f, 0,
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::ABSORPTION)),
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::SCATTERING)),
+    IsotropicPF(), Attenuation(R3(338, 363, 352))));
+
+  // geometry
+  const auto &sphere =
+    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  const auto &cube =
+    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  const auto &plane =
+    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  const auto &teapot_interior = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj")));
+  const auto &teapot_solid    = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_solid_res96.obj")));
+  const auto &teapot_facets   = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_res2.obj")));
+  const auto &crystal_teapot  = *scene->geometry.emplace_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/DTeapot.obj")));
+  const auto &dodecahedron = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/platonic_dodecahedron.obj")));
+
+  // materials
+  const auto &specular_glass =
+    *scene->materials.emplace_back(std::make_unique<DeltaDielectric>());
+  const auto &diffuse =
+    *scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.4f))));
+
+  const Pnt3 from(0, 1.5f, 6), to(0, 1, 0);
+  scene->camera = std::make_unique<PerspectiveCamera>(
+    look(from, to, {0, 1, 0}), R2(0.036f, 0.02025f), 0.035f, (to - from).norm());
+  scene->lights.emplace_back(std::make_unique<BackgroundLight>(40.f, Radiance(R3(0.3f))));
+  scene->primitives.emplace_back(&sphere, Surface(&specular_glass, nullptr));
+  scene->primitives.emplace_back(&plane, Surface(&diffuse, nullptr));
+  scene->instances.emplace_back(
+    scene->primitives[0], translate(scale(R3(0.5f)), {0, 1, 0}), jade, vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[1],
+    rotate(scale({10, 10, 1}), {1, 0, 0}, -PI_2), vacuum, vacuum, Transform::I());
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief White studio showcasing surface transport, caustics, and homogeneous interiors.
+std::unique_ptr<Scene> studio(R1 /*time*/) {
+  auto       scene = std::make_unique<Scene>();
+  const Pnt3 from(-0.5f, -76, 5.3f), to(0, -65, 1.3f);
+  scene->camera = std::make_unique<PerspectiveCamera>(
+    look(from, to), R2(0.036f, 0.02025f), 0.031f, (to - from).norm());
+
+  auto addMedium = [&](std::unique_ptr<Medium> medium) -> const Medium & {
+    return *scene->media.emplace_back(std::move(medium));
+  };
+  const Medium &vacuum = addMedium(std::make_unique<VacuumMedium>());
+  const Medium &glass  = addMedium(std::make_unique<NonScatteringMedium>(1.52f, 0, 0, 0));
+  const Medium &crystal =
+    addMedium(std::make_unique<NonScatteringMedium>(1.7f, 4e4f, R3(0.02f, 0.01f, 0.005f), 0));
+  const Medium &blue_glass =
+    addMedium(std::make_unique<NonScatteringMedium>(1.5f, 0, R3(1.2f, 0.3f, 0.05f), 0));
+  const Medium &amber =
+    addMedium(std::make_unique<NonScatteringMedium>(1.5f, 0, R3(0.04f, 0.35f, 1.4f), 0));
+  const Medium &wax          = addMedium(std::make_unique<HomogenousMedium>(
+    1.35f, 0, R3(0.08f, 0.2f, 0.55f), R3(3), 0, IsotropicPF()));
+  const Medium &opal         = addMedium(std::make_unique<HomogenousMedium>(
+    1.45f, 0, R3(0.4f, 0.05f, 0.25f), R3(2.5f), 0, HenyeyGreensteinPF(0.65f)));
+  const Medium &blue_scatter = addMedium(std::make_unique<HomogenousMedium>(
+    1.4f, 0, R3(0.05f), R3(0.3f, 0.8f, 1.8f), 0, RayleighPF()));
+
+  auto addGeometry = [&](std::unique_ptr<Geometry> geometry) -> const Geometry * {
+    return scene->geometry.emplace_back(std::move(geometry)).get();
+  };
+  const auto *plane  = addGeometry(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  const auto *sphere = addGeometry(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
+  const auto *teapot = addGeometry(std::make_unique<MeshGeometry>(
+    std::make_unique<TriMesh>("./assets/meshes/teapot_solid_res48.obj")));
+  const auto *background = addGeometry(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/studio.obj")));
+  const Geometry *solids[5];
+  const char     *solid_paths[] = {"./assets/meshes/platonic_tetrahedron.obj",
+    "./assets/meshes/platonic_cube.obj", "./assets/meshes/platonic_octahedron.obj",
+    "./assets/meshes/platonic_dodecahedron.obj", "./assets/meshes/platonic_icosahedron.obj"};
+  for (int i = 0; i < 5; ++i)
+    solids[i] =
+      addGeometry(std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(solid_paths[i])));
+
+  auto addMaterial = [&](std::unique_ptr<Material> material) -> const Material * {
+    return scene->materials.emplace_back(std::move(material)).get();
+  };
+  const auto *white = addMaterial(std::make_unique<Lambertian>(constTex(R3(0.85f))));
+  const auto *black = addMaterial(std::make_unique<Lambertian>(constTex(R3(0))));
+  // Image data is shared; each image-textured object gets its own tinted mixture below.
+  const auto *wood          = addMaterial(std::make_unique<CoatedDiffuse>(
+    std::make_unique<LUT2D<Attenuation, LUTMode::LERP_TILE, R3>>(
+      "./assets/textures/veach_ajar_table_wood.png", R3(0.75f), R2(2, 3)),
+    constTex<R1>(60), constTex<R1>(1.45f)));
+  const auto *moon          = addMaterial(std::make_unique<Lambertian>(
+    std::make_unique<LUT2D<Attenuation, LUTMode::LERP, R3>>("./assets/textures/moon.png")));
+  auto        studyMaterial = [&](int style, int variant) -> const Material        *{
+    const R1 v     = variant / 19.f;
+    const R1 phase = TWO_PI * (variant / 20.f + style / 19.f);
+    const R3 color(0.48f + 0.4f * cos(phase), 0.48f + 0.4f * cos(phase + TWO_PI / 3),
+      0.48f + 0.4f * cos(phase + 2 * TWO_PI / 3));
+    switch (style) {
+    case 0:
+    case 4:
+    case 9:
+    case 13: {
+      const R3 base = style == 0 && variant == 0 ? R3(0.95f, 0.68f, 0.22f) : color;
+      return addMaterial(
+        std::make_unique<Conductor>(constTex<R2>(R2(0.025f + 0.2f * v, 0.04f + 0.3f * (1 - v))),
+          constTex(base), constTex(R3(0.5f) + 0.5f * color)));
+    }
+    case 1:
+      return addMaterial(std::make_unique<CoatedDiffuse>(
+        std::make_unique<Checker2D<Attenuation>>(
+          variant == 0 ? R3(0.04f, 0.18f, 0.65f) : color, R3(0.8f), 10 + 0.4f * variant),
+        constTex<R1>(80 + 8 * variant), constTex<R1>(1.4f + 0.2f * v)));
+    case 2:
+    case 8:
+    case 14:
+    case 18:
+      if (variant == 0 && style != 18) return addMaterial(std::make_unique<DeltaDielectric>());
+      return addMaterial(std::make_unique<Dielectric>(
+        constTex<R2>(R2(0.002f + 0.0003f * (20 * style + variant)))));
+    case 3:
+      return addMaterial(std::make_unique<Dielectric>(
+        std::make_unique<Checker2D<R2>>(R2(0.025f + 0.002f * variant),
+          R2(0.12f + 0.1f * v, 0.04f + 0.08f * v), 8 + 0.5f * variant)));
+    case 5:
+    case 15:
+      return addMaterial(std::make_unique<Dielectric>(
+        constTex<R2>(R2(0.03f + 0.01f * variant, 0.05f + 0.007f * variant))));
+    case 6:
+      return addMaterial(std::make_unique<Lambertian>(constTex(color)));
+    case 7:
+    case 17: {
+      const auto *tint = addMaterial(std::make_unique<Lambertian>(constTex(color)));
+      return addMaterial(std::make_unique<MixtureMaterial>(
+        std::initializer_list<OptPtr<Material>>{style == 7 ? wood : moon, tint},
+        std::initializer_list<std::unique_ptr<Tex2D<R1>>>{
+          constTex<R1>(0.85f - 0.3f * v), constTex<R1>(0.15f + 0.3f * v)}));
+    }
+    case 10:
+    case 11:
+      return addMaterial(std::make_unique<DeltaReflection>(constTex(R3(0.6f) + 0.35f * color)));
+    case 12: {
+      const auto *paint = addMaterial(std::make_unique<Lambertian>(constTex(color)));
+      const auto *metal =
+        addMaterial(std::make_unique<Conductor>(constTex<R2>(R2(0.02f + 0.2f * v)),
+          constTex(R3(0.9f, 0.65f, 0.2f)), constTex(R3(1, 0.85f, 0.5f))));
+      return addMaterial(
+        std::make_unique<MixtureMaterial>(std::initializer_list<OptPtr<Material>>{paint, metal},
+          std::initializer_list<std::unique_ptr<Tex2D<R1>>>{
+            std::make_unique<Checker2D<R1>>(1, 0, 8 + 0.4f * variant),
+            std::make_unique<Checker2D<R1>>(0, 1, 8 + 0.4f * variant)}));
+    }
+    case 16:
+      return addMaterial(std::make_unique<CoatedDiffuse>(
+        constTex(color), constTex<R1>(12 + 6 * variant), constTex<R1>(1.3f + 0.3f * v)));
+    default:
+      throw std::logic_error("unknown studio material study");
+    }
+  };
+
+  auto  key_light  = std::make_unique<AreaLight>(Radiance(R3(4, 3.6f, 3.2f)), false, 48);
+  auto  fill_light = std::make_unique<AreaLight>(Radiance(R3(18)), false);
+  auto *key        = key_light.get();
+  auto *fill       = fill_light.get();
+  scene->lights.emplace_back(std::move(key_light));
+  scene->lights.emplace_back(std::move(fill_light));
+
+  // Instances hold primitive pointers, so finish growing primitives before creating any.
+  struct Placement {
+    size_t        primitive;
+    Transform     transform;
+    const Medium *interior;
+  };
+  std::vector<Placement> placements;
+  auto place = [&](const Geometry *geometry, const Material *material, const Transform &T,
+                 const Medium &interior, AreaLight *light = nullptr) {
+    scene->primitives.emplace_back(geometry, Surface(material, light));
+    placements.push_back({scene->primitives.size() - 1, T, &interior});
+  };
+  place(background, white, scale(R3(200)), vacuum);
+
+  Bounds arrangement;
+  auto   restingTransform = [&](const Geometry *geometry, R2 xy, R1 width, R1 azimuth) {
+    const Bounds bounds = geometry->bounds();
+    const R3     size   = bounds.ub - bounds.lb;
+    const R1     factor = width / std::max({size.x, size.y, size.z});
+    const R3     center = bounds.centroid();
+    return translate(rotate(scale(translate({-center.x, -center.y, -bounds.lb.z}), R3(factor)),
+                       {0, 0, 1}, azimuth),
+      {xy, 0.002f});
+  };
+
+  struct Study {
+    const Geometry *geometry;
+    int             style;
+    int             variant;
+    const Medium   *interior;
+  };
+  const Study        studies[] = {{teapot, 0, 0, &vacuum}, {teapot, 1, 0, &vacuum},
+    {teapot, 2, 0, &crystal}, {teapot, 3, 0, &blue_glass}, {teapot, 4, 0, &vacuum},
+    {teapot, 5, 0, &wax}, {solids[0], 6, 0, &vacuum}, {solids[1], 7, 0, &vacuum},
+    {solids[2], 8, 0, &amber}, {solids[3], 9, 0, &vacuum}, {solids[4], 10, 0, &vacuum},
+    {sphere, 11, 0, &vacuum}, {sphere, 12, 0, &vacuum}, {sphere, 13, 0, &vacuum},
+    {sphere, 14, 0, &glass}, {sphere, 15, 0, &opal}, {sphere, 16, 0, &vacuum},
+    {sphere, 17, 0, &vacuum}, {sphere, 18, 0, &blue_scatter}};
+  std::vector<Study> objects;
+  objects.reserve(380);
+  for (int repeat = 0; repeat < 20; ++repeat)
+    for (Study study : studies) {
+      study.variant = repeat;
+      objects.push_back(study);
+    }
+  for (size_t i = objects.size() - 1; i > 0; --i)
+    std::swap(objects[i], objects[jade::hashCell(static_cast<i32>(i), 0, 0, 97) % (i + 1)]);
+  // Keep a gold/ceramic/crystal grouping in the foreground without changing the totals.
+  for (int i = 0; i < 3; ++i) {
+    const auto found = std::find_if(objects.begin(), objects.end(),
+      [&](const Study &study) { return study.style == i && study.variant == 0; });
+    std::iter_swap(objects.begin() + i, found);
+  }
+  std::vector<Bounds> object_bounds;
+  object_bounds.reserve(objects.size());
+  for (size_t i = 0; i < objects.size(); ++i) {
+    const Study &study   = objects[i];
+    const i32    index   = static_cast<i32>(i);
+    const R1     azimuth = i < 3 ? 0 : TWO_PI * jade::randomCell(index, 0, 0, 37);
+    bool         placed  = false;
+    for (i32 attempt = 0; attempt < 20000; ++attempt) {
+      const R2        xy = i < 3 ? R2(5.3f * (index - 1), -65)
+                                 : R2(-50 + 150 * jade::randomCell(index, attempt, 0, 11),
+                                     -95 + 140 * jade::randomCell(index, attempt, 0, 23));
+      const Transform T =
+        restingTransform(study.geometry, xy, study.geometry == teapot ? 5.f : 1.f, azimuth);
+      const Bounds bounds = T.forward(study.geometry->bounds());
+      if (i >= 3 && bounds.lb.y < -60 && bounds.ub.x > -12 && bounds.lb.x < 12) continue;
+      const bool overlap =
+        std::any_of(object_bounds.begin(), object_bounds.end(), [&](const Bounds &other) {
+          return bounds.lb.x < other.ub.x + 0.05f && bounds.ub.x + 0.05f > other.lb.x &&
+                 bounds.lb.y < other.ub.y + 0.05f && bounds.ub.y + 0.05f > other.lb.y;
+        });
+      if (overlap) continue;
+      place(study.geometry, studyMaterial(study.style, study.variant), T, *study.interior);
+      object_bounds.push_back(bounds);
+      arrangement += bounds;
+      placed = true;
+      break;
+    }
+    if (!placed) throw std::runtime_error("could not place studio object without overlap");
+  }
+  const R3   half   = 0.5f * (arrangement.ub - arrangement.lb);
+  const R3   center = arrangement.centroid();
+  // Uniform scaling preserves the focused emitter's local/world-space emission angles.
+  const Pnt3 key_position(-120, center.y, 105), key_target(center.x, center.y, 0);
+  const R1   key_half = std::max(half.x, half.y) + 8;
+  place(plane, black,
+    translate(scale(look({0, 0, 0}, key_position - key_target), R3(key_half)), key_position),
+    vacuum, key);
+  place(plane, black,
+    translate(rotate(scale({half.x, half.y, 1}), {1, 0, 0}, PI), {center.x, center.y, 180}),
+    vacuum, fill);
+
+  for (const Placement &p : placements)
+    scene->instances.emplace_back(
+      scene->primitives[p.primitive], p.transform, p.interior, vacuum, Transform::I());
+  scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
+  return scene;
+}
+
+// *********************************************************************************************
+/// @brief Sunset over a teapot-shaped cumulus, beneath stratocumulus and cirrus layers, in a
+/// Rayleigh-scattering atmosphere.
+std::unique_ptr<Scene> sunset(R1 /*time*/) {
+  auto scene = std::make_unique<Scene>();
+
+  // Distances are in kilometers. The camera stands just above the ground, below the cumulus.
+  const Pnt3 from(0, 0.35f, 8), to(0, 2.9f, -0.5f);
+  scene->camera = std::make_unique<PerspectiveCamera>(
+    look(from, to, {0, 1, 0}), R2(0.024f, 0.024f), 0.02f, (to - from).norm());
+
+  const Medium &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  // Approximate sea-level Rayleigh coefficients at red, green and blue wavelengths, in km^-1.
+  const Medium &air = *scene->media.emplace_back(std::make_unique<HomogenousMedium>(
+    1.f, 0, 0, R3(0.0058f, 0.0135f, 0.0331f), 0, RayleighPF()));
+
+  auto makeLayer = [&](CloudType type, R1 scattering, const R3 &offset, R1 coverage_threshold,
+                     R1 frequency) -> const Medium & {
+    const Spectrum sigma_a(0.001f);
+    const Spectrum sigma_s(scattering);
+    auto texture = [&](const Spectrum &coefficient) -> std::unique_ptr<Tex3D<Spectrum>> {
+      if (coverage_threshold > 0)
+        return std::make_unique<SparseCloudTex>(
+          type, coefficient, offset, coverage_threshold, frequency);
+      return std::make_unique<CloudCoefficientTex>(type, coefficient, offset, frequency);
+    };
+    return *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
+      std::make_unique<TexVol<Spectrum>>(texture(sigma_a)),
+      std::make_unique<TexVol<Spectrum>>(texture(sigma_s)), HenyeyGreensteinPF(0.85f),
+      sigma_a + sigma_s));
+  };
+  const Medium &stratocumulus =
+    makeLayer(CloudType::STRATOCUMULUS, 0.8f, R3(2.4f, 0, 0.5f), 0.63f, 12);
+  const Medium &cirrus = makeLayer(CloudType::CIRRUS, 0.8f, R3(4.1f, 0, 2.3f), 0, 7);
+
+  // teapot_cloud.nvdb's index box is 539 x 281 x 365 voxels with y up; the spout and handle lie
+  // along x, so the unrotated teapot shows its profile to the camera.
+  const R1      teapot_width = 8;
+  const R3      teapot_half  = 0.5f * teapot_width * R3(1, 281.f / 539.f, 365.f / 539.f);
+  // Matches the optical thickness of objMaterialTest's 6.5 m teapot cloud.
+  const R1      teapot_density = 25.f * 3.25f / teapot_half.x;
+  const Medium &teapot = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
+    0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+    std::make_unique<NanoVDBVol<Spectrum>>(
+      "./assets/volumes/teapot_cloud.nvdb", R3(teapot_density)),
+    HenyeyGreensteinPF(0.85f), N3(32), 1.1f, 12));
+
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
+  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.42f, 0.37f, 0.3f))));
+  scene->lights.emplace_back(
+    std::make_unique<BackgroundLight>(1100.f, Radiance(R3(0.18f, 0.19f, 0.22f))));
+  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(R3(8e6f)), false, 2.f));
+  AreaLight *sun = static_cast<AreaLight *>(scene->lights.back().get());
+
+  scene->primitives.emplace_back(scene->geometry[0].get());
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[0].get(), sun));
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
+
+  const Transform atmosphere = translate(scale({600, 10.5f, 600}), {0, 9.5f, 0});
+  scene->instances.emplace_back(scene->primitives[0], atmosphere, air, vacuum, Transform::I());
+  // Nested media replace rather than add to the surrounding air inside each cloud boundary.
+  scene->instances.emplace_back(scene->primitives[0],
+    translate(scale({120, 0.45f, 120}), {0, 10.6f, -60}), stratocumulus, air, atmosphere);
+  scene->instances.emplace_back(scene->primitives[0],
+    translate(scale({160, 0.6f, 160}), {0, 15.5f, -80}), cirrus, air, atmosphere);
+  scene->instances.emplace_back(
+    scene->primitives[2], rotate(scale({599, 599, 1}), {1, 0, 0}, -PI_2), air, air, atmosphere);
+  // A distant sun left of frame and just below the stratocumulus base, about 1 degree high:
+  // the ~420 km path through air reddens it, while the clouds above are lit from beneath.
+  // Uniform scaling keeps the area light's local and world-space emission angles consistent.
+  const R1   sun_azimuth = 48 * PI / 180, sun_distance = 420;
+  const Pnt3 sun_position(from.x - sun_distance * std::sin(sun_azimuth), 8.5f,
+    from.z - sun_distance * std::cos(sun_azimuth));
+  scene->instances.emplace_back(scene->primitives[1],
+    translate(rotate(scale(R3(1.15f)), {0, 1, 0}, sun_azimuth), sun_position), air, air,
+    atmosphere);
+
+  // Cumulus share a flat condensation level just under 1 km.
+  const R1 cumulus_base = 0.95f;
+  scene->instances.emplace_back(scene->primitives[0],
+    translate(scale(teapot_half), {0, cumulus_base + teapot_half.y, -0.5f}), teapot, air,
+    atmosphere);
+  struct Cumulus {
+    R1 x, z;
+    R3 half_extent;
+  };
+  const Cumulus cumuli[] = {{-9.5f, -7, {2.2f, 1.6f, 2.2f}}, {10.5f, -11, {2.6f, 1.9f, 2.4f}},
+    {-21, -26, {3, 2.1f, 3}}, {23, -31, {3.2f, 1.7f, 3}}, {-4, -42, {3.5f, 2.3f, 3.2f}},
+    {36, -56, {4, 2, 4}}, {-38, -62, {4, 2.3f, 3.6f}}, {9, -78, {4.5f, 2.1f, 4}},
+    {-16, -97, {5, 2.2f, 4.2f}}, {52, -104, {5, 2, 5}}, {-62, -112, {5, 2.2f, 5}}};
+  const R1      cumulus_density = 24;
+  u32           seed            = 0;
+  for (const Cumulus &cloud : cumuli) {
+    const Medium &medium = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
+      0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+      std::make_unique<TexVol<Spectrum>>(
+        std::make_unique<CumulusTex>(Spectrum(cumulus_density), cloud.half_extent, seed++)),
+      HenyeyGreensteinPF(0.85f), Attenuation(R3(cumulus_density))));
+    scene->instances.emplace_back(scene->primitives[0],
+      translate(
+        scale(cloud.half_extent), {cloud.x, cumulus_base + cloud.half_extent.y, cloud.z}),
+      medium, air, atmosphere);
+  }
+
+  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
+  return scene;
+}
 
 // *********************************************************************************************
 /// @brief WDAS cloud, adapted from the Mitsuba scene
@@ -503,26 +922,30 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
+enum class ObjMaterialVariant { CLOUD, JADE, CRYSTAL, DRAGON, XYZRGB_DRAGON, ARMADILLO };
+
+static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant variant) {
   auto scene = std::make_unique<Scene>();
 
-  const bool  cloud_teapot = variant < 0;
-  const bool  jade_teapot  = false;
-  const char *obj_path     = cloud_teapot
-                               ? "./assets/meshes/teapot_solid_res3.obj"
-                               : "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
-  bool        rotate_y_up  = false;
-  std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.03f)));
-  if (variant == 0) {
+  const bool  cloud_teapot   = variant == ObjMaterialVariant::CLOUD;
+  const bool  jade_teapot    = variant == ObjMaterialVariant::JADE;
+  const bool  crystal_teapot = variant == ObjMaterialVariant::CRYSTAL;
+  const char *obj_path    = cloud_teapot ? "./assets/meshes/teapot_solid_res3.obj"
+                            : crystal_teapot
+                              ? "./assets/meshes/DTeapot.obj"
+                              : "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
+  bool        rotate_y_up = false;
+  std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.01f)));
+  if (variant == ObjMaterialVariant::DRAGON) {
     obj_path    = "./assets/meshes/dragon_uv.obj";
     rotate_y_up = false;
     obj_surface = std::make_unique<Lambertian>(constTex(R3(0.48f)));
-  } else if (variant == 1) {
+  } else if (variant == ObjMaterialVariant::XYZRGB_DRAGON) {
     obj_path    = "./assets/meshes/xyzrgb_dragon_uv.obj";
     rotate_y_up = true;
     obj_surface = std::make_unique<Conductor>(
       constTex<R2>(R2(0.25f)), constTex(R3(0.55f)), constTex(R3(0.8f)));
-  } else if (variant == 2) {
+  } else if (variant == ObjMaterialVariant::ARMADILLO) {
     obj_path    = "./assets/meshes/armadillo_uv.obj";
     rotate_y_up = true;
     obj_surface = std::make_unique<CoatedDiffuse>(
@@ -557,14 +980,13 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   const R1   scene_scale = jade_teapot ? 0.02f : 1.f;
   const Pnt3 start       = scene_scale * Pnt3(8.5f, -17.f, 8.5f);
   const Pnt3 to          = scene_scale * Pnt3(0, 0, 2.1f);
-  const R1   turn        = jade_teapot ? std::fmod(time, 1.0f) : 0;
+  const R1   turn        = std::fmod(time, 1.0f);
   const Pnt3 from =
     turn == 0 ? start : to + rotate({0, 0, 1}, TWO_PI * turn).forwardVec(start - to);
   const R1 film_h          = 0.0225f;
-  const R1 aspect          = variant == 0   ? 16.f / 9.f
-                             : variant == 1 ? 16.f / 10.f
-                             : variant == 2 ? 5.f / 4.f
-                                            : 16.f / 9.f;
+  const R1 aspect          = variant == ObjMaterialVariant::XYZRGB_DRAGON ? 16.f / 10.f
+                             : variant == ObjMaterialVariant::ARMADILLO   ? 5.f / 4.f
+                                                                          : 16.f / 9.f;
   const R2 film_dim        = {film_h * aspect, film_h};
   const R1 focus_dist      = (to - from).norm();
   const R1 reference_focus = focus_dist / scene_scale;
@@ -602,13 +1024,15 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   const R3        pedestal_half = scene_scale * R3(3.2f, 3.2f, 0.4f);
   const Bounds    obj_bounds    = scene->geometry[0]->bounds();
   const R1        obj_rotation  = rotate_y_up ? PI_2 : 0;
-  const R1        azimuth       = variant == 0 ? PI_2 : variant == 2 ? PI : 0;
+  const R1        azimuth       = variant == ObjMaterialVariant::DRAGON      ? PI_2
+                                  : variant == ObjMaterialVariant::ARMADILLO ? PI
+                                                                             : 0;
   const Transform obj_orientation =
     rotate(rotate(Transform::I(), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
-  const Bounds    oriented_bounds = obj_orientation.forward(obj_bounds);
-  const R3        oriented_size   = oriented_bounds.ub - oriented_bounds.lb;
-  const R1        obj_scale = scene_scale * (variant == 2 ? 4.7f : 6.f) /
-                              std::max({oriented_size.x, oriented_size.y, oriented_size.z});
+  const Bounds oriented_bounds = obj_orientation.forward(obj_bounds);
+  const R3     oriented_size   = oriented_bounds.ub - oriented_bounds.lb;
+  const R1 obj_scale = scene_scale * (variant == ObjMaterialVariant::ARMADILLO ? 4.7f : 6.f) /
+                       std::max({oriented_size.x, oriented_size.y, oriented_size.z});
   const Transform obj_transform =
     rotate(rotate(scale(obj_scale), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
   const Bounds transformed_bounds = obj_transform.forward(obj_bounds);
@@ -630,11 +1054,13 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
       translate(
         rotate(scale(cloud_half), {1, 0, 0}, PI_2), {-0.10f, 0.0f, 0.805f + cloud_half.y}),
       interior, vacuum, Transform::I());
-  } else if (jade_teapot) {
+  } else if (jade_teapot || crystal_teapot) {
     auto &obj = scene->instances.emplace_back(
       scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
-    // Keep medium coordinates in meters instead of inheriting the mesh's scale.
-    obj.media.interior.trans = translate(obj_offset);
+    if (jade_teapot) {
+      // Keep medium coordinates in meters instead of inheriting the mesh's scale.
+      obj.media.interior.trans = translate(obj_offset);
+    }
   } else {
     scene->instances.emplace_back(
       scene->primitives[0], obj_to_world, vacuum, vacuum, Transform::I());
@@ -644,16 +1070,40 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, int variant) {
   return scene;
 }
 
-std::unique_ptr<Scene> objMaterialTest(R1 time) { return objMaterialTestImpl(time, -1); }
+std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::CLOUD);
+}
+
+std::unique_ptr<Scene> objMaterialJadeTeapot(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::JADE);
+}
+
+std::unique_ptr<Scene> objMaterialCrystalTeapot(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::CRYSTAL);
+}
+
+std::unique_ptr<Scene> objMaterialDragon(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::DRAGON);
+}
+
+std::unique_ptr<Scene> objMaterialXyzrgbDragon(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::XYZRGB_DRAGON);
+}
+
+std::unique_ptr<Scene> objMaterialArmadillo(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::ARMADILLO);
+}
+
+std::unique_ptr<Scene> objMaterialTest(R1 time) { return objMaterialCloudTeapot(time); }
 
 std::unique_ptr<Scene> objMaterialSeries(R1 time) {
   if (time != 0 && time != 1 && time != 2) {
     throw std::invalid_argument("objMaterialSeries requires -t 0, 1, or 2");
   }
-  return objMaterialTestImpl(0, static_cast<int>(time));
+  if (time == 0) return objMaterialDragon(0);
+  if (time == 1) return objMaterialXyzrgbDragon(0);
+  return objMaterialArmadillo(0);
 }
-
-std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time) { return objMaterialTestImpl(time, 3); }
 
 // *********************************************************************************************
 /// @brief dark-side-of-the-moon homage: a dispersive, faintly hazy glass prism splits a narrow

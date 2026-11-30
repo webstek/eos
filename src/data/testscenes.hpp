@@ -13,6 +13,15 @@
 
 namespace eos {
 
+/// @brief Working scene scaffold for teapot and material experiments
+std::unique_ptr<Scene> trc(R1 time);
+
+/// @brief White studio with assorted teapots, Platonic solids, and material-study spheres
+std::unique_ptr<Scene> studio(R1 time);
+
+/// @brief Sunset with Rayleigh atmosphere and procedural cloud layers
+std::unique_ptr<Scene> sunset(R1 time);
+
 /// @brief Disney WDAS cloud under a directional sun and constant sky
 std::unique_ptr<Scene> wdasCloud(R1 time);
 
@@ -26,11 +35,17 @@ std::unique_ptr<Scene> sphereTrio(R1 time);
 /// light
 std::unique_ptr<Scene> materialTest(R1 time);
 
-/// @brief teapot with a procedural jade interior under an overhead area light
+/// @brief Alias for objMaterialCloudTeapot
 std::unique_ptr<Scene> objMaterialTest(R1 time);
 
-/// @brief objMaterialTest with a teapot-shaped NanoVDB cloud; time = turntable fraction
+/// @brief Material studies; time is the camera's turntable fraction (one turn per unit)
 std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time);
+std::unique_ptr<Scene> objMaterialJadeTeapot(R1 time);
+/// @brief Faceted DTeapot.obj with a crystal interior; time is the camera's turntable fraction
+std::unique_ptr<Scene> objMaterialCrystalTeapot(R1 time);
+std::unique_ptr<Scene> objMaterialDragon(R1 time);
+std::unique_ptr<Scene> objMaterialXyzrgbDragon(R1 time);
+std::unique_ptr<Scene> objMaterialArmadillo(R1 time);
 
 /// @brief gray material studies: time 0 = dragon, 1 = xyzrgb dragon, 2 = armadillo
 std::unique_ptr<Scene> objMaterialSeries(R1 time);

@@ -1,0 +1,13 @@
+# Regular tetrahedron; unit circumradius, z-up, flat bottom, outward triangles.
+o tetrahedron
+v -0.816496581 0.471404521 -0.333333333
+v 0.816496581 0.471404521 -0.333333333
+v 0 -0.942809042 -0.333333333
+v 0 0 1.000000000
+vt 0 0
+vt 1 0
+vt 0 1
+f 3/1 1/2 2/3
+f 2/1 1/2 4/3
+f 4/1 1/2 3/3
+f 3/1 2/2 4/3

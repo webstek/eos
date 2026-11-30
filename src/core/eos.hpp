@@ -55,7 +55,8 @@ public:
   constexpr void loadScene() { // load a scene for rendering
     switch (config.scene.mode) {
     case SceneLoadMode::FUNCTION:
-      scene = scene_loader.loadScene(objMaterialTest, config.scene.time); // CHANGE SCENE HERE
+      scene = scene_loader.loadScene(
+        objMaterialCrystalTeapot, config.scene.time); // CHANGE SCENE HERE
       break;
     case SceneLoadMode::FILE:
       scene = scene_loader.loadScene(config.scene.path, config.scene.time);

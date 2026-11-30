@@ -165,6 +165,16 @@ struct TrowbridgeReitzGGX {
 // *********************************************************************************************
 /// @section phase functions
 
+/// @brief Rayleigh phase function for the cosine between two outward directions
+constexpr R1 rayleigh(R1 cosu) { return 0.75f * INV_4PI * (1 + sqr(cosu)); }
+
+/// @brief samples the Rayleigh cosine distribution by inverting F(c) = (c^3 + 3c + 4) / 8
+inline R1 sampleRayleighCos(R1 U) {
+  return clamp(-1, 2 * std::sinh(std::asinh(4 * U - 2) / 3), 1);
+}
+/// @brief solid-angle PDF for a Rayleigh cosine sample
+constexpr R1 pdfRayleighCos(R1 cosu) { return rayleigh(cosu); }
+
 constexpr R1 henyeyGreenstein(R1 cosu, R1 g) {
   const R1 denom = 1 + sqr(g) + 2 * g * cosu;
   return INV_4PI * (1 - sqr(g)) / (denom * sqrt(max(0, denom)));
