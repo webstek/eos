@@ -62,6 +62,7 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 | `-T, --tile` | `8` | Image tile size |
 | `-o, --out_path` | `./img/image.png` | Output image path |
 | `-f, --scene` | none | Scene file path (not implemented) |
+| `--scene-function` | `sunset` | Built-in scene name; excludes `--scene` |
 | `--integrator` | `BPT` | Integrator to use: `direct`, `SPT`, `VPT`, `SVPT`, `SBPT`, or `BPT` |
 | `-b, --max-segments` | `1` | Maximum path segments |
 | `-W, --spw` | `16` | Samples per render wave |
@@ -78,6 +79,11 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 | `--fps` | `24` | Positive playback frame rate; requires `--animate` |
 
 Integrator names are case-insensitive. `SBPT` remains available for compatibility but is deprecated.
+
+Built-in scene names are case-insensitive: `sunset`, `studio`, `cloud-teapot`, `jade-teapot`,
+`crystal-teapot`, `wdas-cloud`, `volume-caustic`, `sphere-trio`, `material-test`, `dragon`,
+`xyzrgb-dragon`, `armadillo`, `material-series`, `darkmoon`, `gold-teapot-box`, and `veach-ajar`.
+`teapot-group` is reserved for a future scene and reports an error until implemented.
 
 ### Animation Example
 

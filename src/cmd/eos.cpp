@@ -13,6 +13,7 @@
 #include <fenv.h>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <sstream>
 
 int main(int argc, char *argv[]) {
@@ -34,6 +35,7 @@ int main(int argc, char *argv[]) {
   // scene options
   eos::SceneLoadMode scene_mode = eos::SceneLoadMode::FUNCTION;
   std::string        in_path    = "";
+  std::string        scene_name = "sunset";
   eos::R1            time       = 0;
 
   // animation options
@@ -64,7 +66,30 @@ int main(int argc, char *argv[]) {
   app.add_option("-T,--tile", tiling, "Image tile size")->capture_default_str();
   app.add_option("-o,--out_path", out_path, "Output image path")->capture_default_str();
 
-  app.add_option("-f,--scene", in_path, "Scene file path")->check(CLI::ExistingFile);
+  const std::map<std::string, std::unique_ptr<eos::Scene> (*)(eos::R1)> scene_functions{
+    {"sunset", eos::sunset},
+    {"studio", eos::studio},
+    {"cloud-teapot", eos::objMaterialCloudTeapot},
+    {"jade-teapot", eos::objMaterialJadeTeapot},
+    {"crystal-teapot", eos::objMaterialCrystalTeapot},
+    {"teapot-group", nullptr},
+    {"wdas-cloud", eos::wdasCloud},
+    {"volume-caustic", eos::volumeCaustic},
+    {"sphere-trio", eos::sphereTrio},
+    {"material-test", eos::materialTest},
+    {"dragon", eos::objMaterialDragon},
+    {"xyzrgb-dragon", eos::objMaterialXyzrgbDragon},
+    {"armadillo", eos::objMaterialArmadillo},
+    {"material-series", eos::objMaterialSeries},
+    {"darkmoon", eos::darkmoon},
+    {"gold-teapot-box", eos::goldTeapotBox},
+    {"veach-ajar", eos::veachAjar}};
+  auto *scene_file = app.add_option("-f,--scene", in_path, "Scene file path")
+                       ->check(CLI::ExistingFile);
+  app.add_option("--scene-function", scene_name, "Built-in scene function")
+    ->transform(CLI::IsMember(scene_functions, CLI::ignore_case))
+    ->capture_default_str()
+    ->excludes(scene_file);
   auto *single_time = app.add_option("-t", time, "Scene animation time")
                         ->type_name("time")
                         ->capture_default_str();
@@ -114,6 +139,11 @@ int main(int argc, char *argv[]) {
     "Write each checkpoint to its own numbered file");
 
   CLI11_PARSE(app, argc, argv);
+  const auto scene_function = scene_functions.at(scene_name);
+  if (!scene_function) {
+    std::cerr << "Scene function '" << scene_name << "' is not implemented yet.\n";
+    return 1;
+  }
   if (integrator_type == eos::PathIntegratorType::SBPT) {
     std::cerr << "Warning: SBPT is deprecated and may produce incorrect results.\n";
   }
@@ -123,6 +153,7 @@ int main(int argc, char *argv[]) {
   eos::EosConfig config;
   config.film            = {spp, width, height, tiling, out_path, separate_checkpoints};
   config.scene           = {scene_mode, in_path, time};
+  config.scene_function  = scene_function;
   config.integrator      = {integrator_type, max_segments};
   config.report_progress = report_progress;
   config.report_timing   = report_timing;

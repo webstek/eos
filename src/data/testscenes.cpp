@@ -8,16 +8,19 @@
 
 #include "data/testscenes.hpp"
 
+#include "base/rng.hpp"
 #include "core/aggregates.hpp"
 #include "core/cameras.hpp"
 #include "core/lights.hpp"
 #include "core/materials.hpp"
 #include "core/media.hpp"
+#include "core/numsamplers.hpp"
 #include "core/volumes.hpp"
 #include "data/proceduraltextures.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -110,12 +113,13 @@ std::unique_ptr<Scene> trc(R1 /*t*/) {
 }
 
 // *********************************************************************************************
-/// @brief White studio showcasing surface transport, caustics, and homogeneous interiors.
+/// @brief White corner-facing studio showcasing surfaces, caustics, and homogeneous
+/// interiors.
 std::unique_ptr<Scene> studio(R1 /*time*/) {
   auto       scene = std::make_unique<Scene>();
-  const Pnt3 from(-0.5f, -76, 5.3f), to(0, -65, 1.3f);
+  const Pnt3 from(45, -45, 30), to(0, 0, 2);
   scene->camera = std::make_unique<PerspectiveCamera>(
-    look(from, to), R2(0.036f, 0.02025f), 0.031f, (to - from).norm());
+    look(from, to), R2(0.036f, 0.02025f), 0.072f, (to - from).norm());
 
   auto addMedium = [&](std::unique_ptr<Medium> medium) -> const Medium & {
     return *scene->media.emplace_back(std::move(medium));
@@ -128,8 +132,6 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
     addMedium(std::make_unique<NonScatteringMedium>(1.5f, 0, R3(1.2f, 0.3f, 0.05f), 0));
   const Medium &amber =
     addMedium(std::make_unique<NonScatteringMedium>(1.5f, 0, R3(0.04f, 0.35f, 1.4f), 0));
-  const Medium &wax          = addMedium(std::make_unique<HomogenousMedium>(
-    1.35f, 0, R3(0.08f, 0.2f, 0.55f), R3(3), 0, IsotropicPF()));
   const Medium &opal         = addMedium(std::make_unique<HomogenousMedium>(
     1.45f, 0, R3(0.4f, 0.05f, 0.25f), R3(2.5f), 0, HenyeyGreensteinPF(0.65f)));
   const Medium &blue_scatter = addMedium(std::make_unique<HomogenousMedium>(
@@ -155,18 +157,26 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
   auto addMaterial = [&](std::unique_ptr<Material> material) -> const Material * {
     return scene->materials.emplace_back(std::move(material)).get();
   };
-  const auto *white = addMaterial(std::make_unique<Lambertian>(constTex(R3(0.85f))));
-  const auto *black = addMaterial(std::make_unique<Lambertian>(constTex(R3(0))));
+  const auto   *white = addMaterial(std::make_unique<Lambertian>(constTex(R3(0.85f))));
+  const auto   *black = addMaterial(std::make_unique<Lambertian>(constTex(R3(0))));
   // Image data is shared; each image-textured object gets its own tinted mixture below.
-  const auto *wood          = addMaterial(std::make_unique<CoatedDiffuse>(
+  const auto   *wood               = addMaterial(std::make_unique<CoatedDiffuse>(
     std::make_unique<LUT2D<Attenuation, LUTMode::LERP_TILE, R3>>(
       "./assets/textures/veach_ajar_table_wood.png", R3(0.75f), R2(2, 3)),
     constTex<R1>(60), constTex<R1>(1.45f)));
-  const auto *moon          = addMaterial(std::make_unique<Lambertian>(
+  const auto   *moon               = addMaterial(std::make_unique<Lambertian>(
     std::make_unique<LUT2D<Attenuation, LUTMode::LERP, R3>>("./assets/textures/moon.png")));
-  auto        studyMaterial = [&](int style, int variant) -> const Material        *{
-    const R1 v     = variant / 19.f;
-    const R1 phase = TWO_PI * (variant / 20.f + style / 19.f);
+  constexpr int variant_count      = 30;
+  auto          conductorRoughness = [&](int style, int variant) {
+    const R1 v         = R1(variant) / (variant_count - 1);
+    const R1 roughness = 0.06f + 0.06f * jade::randomCell(style, variant, 0, 53);
+    // Sweep both brushing directions through nearly isotropic to 36:1 axis roughness.
+    const R1 aspect = std::pow(6.f, 2 * v - 1);
+    return R2(roughness * aspect, roughness / aspect);
+  };
+  auto studyMaterial = [&](int style, int variant) -> const Material * {
+    const R1 v     = R1(variant) / (variant_count - 1);
+    const R1 phase = TWO_PI * (R1(variant) / variant_count + style / 19.f);
     const R3 color(0.48f + 0.4f * cos(phase), 0.48f + 0.4f * cos(phase + TWO_PI / 3),
       0.48f + 0.4f * cos(phase + 2 * TWO_PI / 3));
     switch (style) {
@@ -176,7 +186,7 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
     case 13: {
       const R3 base = style == 0 && variant == 0 ? R3(0.95f, 0.68f, 0.22f) : color;
       return addMaterial(
-        std::make_unique<Conductor>(constTex<R2>(R2(0.025f + 0.2f * v, 0.04f + 0.3f * (1 - v))),
+        std::make_unique<Conductor>(constTex<R2>(conductorRoughness(style, variant)),
           constTex(base), constTex(R3(0.5f) + 0.5f * color)));
     }
     case 1:
@@ -190,12 +200,15 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
     case 18:
       if (variant == 0 && style != 18) return addMaterial(std::make_unique<DeltaDielectric>());
       return addMaterial(std::make_unique<Dielectric>(
-        constTex<R2>(R2(0.002f + 0.0003f * (20 * style + variant)))));
+        constTex<R2>(R2(0.002f + 0.0003f * (variant_count * style + variant)))));
     case 3:
       return addMaterial(std::make_unique<Dielectric>(
         std::make_unique<Checker2D<R2>>(R2(0.025f + 0.002f * variant),
           R2(0.12f + 0.1f * v, 0.04f + 0.08f * v), 8 + 0.5f * variant)));
     case 5:
+      return addMaterial(
+        std::make_unique<CoatedDiffuse>(constTex(R3(0.1f, 0.35f, 0.55f) + 0.35f * color),
+          constTex<R1>(20 + 80 * v), constTex<R1>(1.45f)));
     case 15:
       return addMaterial(std::make_unique<Dielectric>(
         constTex<R2>(R2(0.03f + 0.01f * variant, 0.05f + 0.007f * variant))));
@@ -214,8 +227,8 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
       return addMaterial(std::make_unique<DeltaReflection>(constTex(R3(0.6f) + 0.35f * color)));
     case 12: {
       const auto *paint = addMaterial(std::make_unique<Lambertian>(constTex(color)));
-      const auto *metal =
-        addMaterial(std::make_unique<Conductor>(constTex<R2>(R2(0.02f + 0.2f * v)),
+      const auto *metal = addMaterial(
+        std::make_unique<Conductor>(constTex<R2>(conductorRoughness(style, variant)),
           constTex(R3(0.9f, 0.65f, 0.2f)), constTex(R3(1, 0.85f, 0.5f))));
       return addMaterial(
         std::make_unique<MixtureMaterial>(std::initializer_list<OptPtr<Material>>{paint, metal},
@@ -271,49 +284,67 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
   };
   const Study        studies[] = {{teapot, 0, 0, &vacuum}, {teapot, 1, 0, &vacuum},
     {teapot, 2, 0, &crystal}, {teapot, 3, 0, &blue_glass}, {teapot, 4, 0, &vacuum},
-    {teapot, 5, 0, &wax}, {solids[0], 6, 0, &vacuum}, {solids[1], 7, 0, &vacuum},
+    {teapot, 5, 0, &vacuum}, {solids[0], 6, 0, &vacuum}, {solids[1], 7, 0, &vacuum},
     {solids[2], 8, 0, &amber}, {solids[3], 9, 0, &vacuum}, {solids[4], 10, 0, &vacuum},
     {sphere, 11, 0, &vacuum}, {sphere, 12, 0, &vacuum}, {sphere, 13, 0, &vacuum},
     {sphere, 14, 0, &glass}, {sphere, 15, 0, &opal}, {sphere, 16, 0, &vacuum},
     {sphere, 17, 0, &vacuum}, {sphere, 18, 0, &blue_scatter}};
   std::vector<Study> objects;
-  objects.reserve(380);
-  for (int repeat = 0; repeat < 20; ++repeat)
+  objects.reserve(std::size(studies) * variant_count);
+  for (int repeat = 0; repeat < variant_count; ++repeat)
     for (Study study : studies) {
       study.variant = repeat;
       objects.push_back(study);
     }
   for (size_t i = objects.size() - 1; i > 0; --i)
     std::swap(objects[i], objects[jade::hashCell(static_cast<i32>(i), 0, 0, 97) % (i + 1)]);
-  // Keep a gold/ceramic/crystal grouping in the foreground without changing the totals.
-  for (int i = 0; i < 3; ++i) {
-    const auto found = std::find_if(objects.begin(), objects.end(),
-      [&](const Study &study) { return study.style == i && study.variant == 0; });
-    std::iter_swap(objects.begin() + i, found);
-  }
-  std::vector<Bounds> object_bounds;
-  object_bounds.reserve(objects.size());
+  auto teapotWidth = [](const Study &study) {
+    return 3.f + 5.f * jade::randomCell(study.style, study.variant, 0, 41);
+  };
+  auto placementRank = [&](const Study &study) {
+    return study.geometry == teapot ? teapotWidth(study) : 0.f;
+  };
+  std::stable_sort(objects.begin(), objects.end(),
+    [&](const Study &a, const Study &b) { return placementRank(a) > placementRank(b); });
+  struct Footprint {
+    Bounds bounds;
+    R3     x, y;
+  };
+  // Separating axes keep rotated bounding rectangles disjoint without wasting their AABBs.
+  auto overlaps = [](const Footprint &a, const Footprint &b) {
+    for (const R3 &axis :
+      {a.x.normalized(), a.y.normalized(), b.x.normalized(), b.y.normalized()}) {
+      const R1 distance = std::abs(axis % (a.bounds.centroid() - b.bounds.centroid()));
+      const R1 radius   = std::abs(axis % a.x) + std::abs(axis % a.y) + std::abs(axis % b.x) +
+                          std::abs(axis % b.y);
+      if (distance >= radius + 0.05f) return false;
+    }
+    return true;
+  };
+  std::vector<Footprint> object_footprints;
+  object_footprints.reserve(objects.size());
+  // Keep the 15,000-square-unit footprint when changing the object count.
+  const R1 scatter_half = 50 * std::sqrt(1.5f);
   for (size_t i = 0; i < objects.size(); ++i) {
     const Study &study   = objects[i];
     const i32    index   = static_cast<i32>(i);
-    const R1     azimuth = i < 3 ? 0 : TWO_PI * jade::randomCell(index, 0, 0, 37);
-    bool         placed  = false;
+    const R1     azimuth = TWO_PI * jade::randomCell(index, 0, 0, 37);
+    const R1     width =
+      study.geometry == teapot ? teapotWidth(study) : 1.f + jade::randomCell(index, 0, 0, 41);
+    const Bounds local  = study.geometry->bounds();
+    bool         placed = false;
     for (i32 attempt = 0; attempt < 20000; ++attempt) {
-      const R2        xy = i < 3 ? R2(5.3f * (index - 1), -65)
-                                 : R2(-50 + 150 * jade::randomCell(index, attempt, 0, 11),
-                                     -95 + 140 * jade::randomCell(index, attempt, 0, 23));
-      const Transform T =
-        restingTransform(study.geometry, xy, study.geometry == teapot ? 5.f : 1.f, azimuth);
-      const Bounds bounds = T.forward(study.geometry->bounds());
-      if (i >= 3 && bounds.lb.y < -60 && bounds.ub.x > -12 && bounds.lb.x < 12) continue;
-      const bool overlap =
-        std::any_of(object_bounds.begin(), object_bounds.end(), [&](const Bounds &other) {
-          return bounds.lb.x < other.ub.x + 0.05f && bounds.ub.x + 0.05f > other.lb.x &&
-                 bounds.lb.y < other.ub.y + 0.05f && bounds.ub.y + 0.05f > other.lb.y;
-        });
+      const R2        xy(scatter_half * (2 * jade::randomCell(index, attempt, 0, 11) - 1),
+        scatter_half * (2 * jade::randomCell(index, attempt, 0, 23) - 1));
+      const Transform T      = restingTransform(study.geometry, xy, width, azimuth);
+      const Bounds    bounds = T.forward(local);
+      const Footprint footprint{
+        bounds, 0.5f * (local.ub.x - local.lb.x) * T.x, 0.5f * (local.ub.y - local.lb.y) * T.y};
+      const bool overlap = std::any_of(object_footprints.begin(), object_footprints.end(),
+        [&](const Footprint &other) { return overlaps(footprint, other); });
       if (overlap) continue;
       place(study.geometry, studyMaterial(study.style, study.variant), T, *study.interior);
-      object_bounds.push_back(bounds);
+      object_footprints.push_back(footprint);
       arrangement += bounds;
       placed = true;
       break;
@@ -323,8 +354,9 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
   const R3   half   = 0.5f * (arrangement.ub - arrangement.lb);
   const R3   center = arrangement.centroid();
   // Uniform scaling preserves the focused emitter's local/world-space emission angles.
-  const Pnt3 key_position(-120, center.y, 105), key_target(center.x, center.y, 0);
-  const R1   key_half = std::max(half.x, half.y) + 8;
+  const Pnt3 key_position(center.x - 180, center.y - 180, 80),
+    key_target(center.x, center.y, 0);
+  const R1 key_half = std::hypot(half.x, half.y) + 8;
   place(plane, black,
     translate(scale(look({0, 0, 0}, key_position - key_target), R3(key_half)), key_position),
     vacuum, key);
@@ -340,13 +372,14 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-/// @brief Sunset over a teapot-shaped cumulus, beneath stratocumulus and cirrus layers, in a
-/// Rayleigh-scattering atmosphere.
-std::unique_ptr<Scene> sunset(R1 /*time*/) {
+/// @brief Sunset over an ocean, with teapot, WDAS, and procedural cumulus beneath stratocumulus
+/// and cirrus layers, in a Rayleigh-scattering atmosphere.
+/// @param time seeds the procedural cumulus arrangement (`-t 0`, `-t 1`, ...)
+std::unique_ptr<Scene> sunset(R1 time) {
   auto scene = std::make_unique<Scene>();
 
   // Distances are in kilometers. The camera stands just above the ground, below the cumulus.
-  const Pnt3 from(0, 0.35f, 8), to(0, 2.9f, -0.5f);
+  const Pnt3 from(0, 0.02, 4), to(0, 4.2f, -4.5f);
   scene->camera = std::make_unique<PerspectiveCamera>(
     look(from, to, {0, 1, 0}), R2(0.024f, 0.024f), 0.02f, (to - from).norm());
 
@@ -388,8 +421,15 @@ std::unique_ptr<Scene> sunset(R1 /*time*/) {
 
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  // ocean.obj is a closed, z-up, 100 x 100 km tile of Gerstner waves, 4 km deep, in km.
+  scene->geometry.emplace_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/ocean.obj")));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
-  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.42f, 0.37f, 0.3f))));
+  // Slight roughness stands in for waves too small for the mesh to resolve.
+  scene->materials.emplace_back(std::make_unique<Dielectric>(constTex<R2>(R2(0.04f))));
+  // Pure water absorption at red, green and blue wavelengths, in km^-1.
+  const Medium &water = *scene->media.emplace_back(
+    std::make_unique<NonScatteringMedium>(1.33f, 0, Attenuation(R3(340, 56, 9)), Radiance(0)));
   scene->lights.emplace_back(
     std::make_unique<BackgroundLight>(1100.f, Radiance(R3(0.18f, 0.19f, 0.22f))));
   scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(R3(8e6f)), false, 2.f));
@@ -399,53 +439,94 @@ std::unique_ptr<Scene> sunset(R1 /*time*/) {
   scene->primitives.emplace_back(
     scene->geometry[1].get(), Surface(scene->materials[0].get(), sun));
   scene->primitives.emplace_back(
-    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
+    scene->geometry[2].get(), Surface(scene->materials[1].get(), nullptr));
+  scene->primitives.emplace_back(
+    scene->geometry[0].get(), Surface(scene->materials[1].get(), nullptr));
 
-  const Transform atmosphere = translate(scale({600, 10.5f, 600}), {0, 9.5f, 0});
+  // The atmosphere reaches below the ocean floor so the water is fully nested in the air.
+  const Transform atmosphere = translate(scale({600, 12.5f, 600}), {0, 7.5f, 0});
   scene->instances.emplace_back(scene->primitives[0], atmosphere, air, vacuum, Transform::I());
   // Nested media replace rather than add to the surrounding air inside each cloud boundary.
   scene->instances.emplace_back(scene->primitives[0],
     translate(scale({120, 0.45f, 120}), {0, 10.6f, -60}), stratocumulus, air, atmosphere);
   scene->instances.emplace_back(scene->primitives[0],
     translate(scale({160, 0.6f, 160}), {0, 15.5f, -80}), cirrus, air, atmosphere);
+  // Rotating z-up to y-up puts mean sea level at y = 0.
   scene->instances.emplace_back(
-    scene->primitives[2], rotate(scale({599, 599, 1}), {1, 0, 0}, -PI_2), air, air, atmosphere);
+    scene->primitives[2], rotate(Transform::I(), {1, 0, 0}, -PI_2), water, air, atmosphere);
+  // Flat water boxes surround the wave tile out to the edge of the atmosphere; their tops sit
+  // at sea level and their inner faces meet the tile's sides.
+  const R1 ocean_half = 50, sea_half = 599, sea_depth = 2;
+  const R1 strip_half = 0.5f * (sea_half - ocean_half), strip_center = ocean_half + strip_half;
+  for (const R1 side : {-1.f, 1.f}) {
+    scene->instances.emplace_back(scene->primitives[3],
+      translate(scale({sea_half, sea_depth, strip_half}), {0, -sea_depth, side * strip_center}),
+      water, air, atmosphere);
+    scene->instances.emplace_back(scene->primitives[3],
+      translate(
+        scale({strip_half, sea_depth, ocean_half}), {side * strip_center, -sea_depth, 0}),
+      water, air, atmosphere);
+  }
   // A distant sun left of frame and just below the stratocumulus base, about 1 degree high:
   // the ~420 km path through air reddens it, while the clouds above are lit from beneath.
   // Uniform scaling keeps the area light's local and world-space emission angles consistent.
-  const R1   sun_azimuth = 48 * PI / 180, sun_distance = 420;
-  const Pnt3 sun_position(from.x - sun_distance * std::sin(sun_azimuth), 8.5f,
+  const R1   sun_azimuth = -12 * PI / 180, sun_distance = 420;
+  const Pnt3 sun_position(from.x - sun_distance * std::sin(sun_azimuth), 24.5f,
     from.z - sun_distance * std::cos(sun_azimuth));
   scene->instances.emplace_back(scene->primitives[1],
     translate(rotate(scale(R3(1.15f)), {0, 1, 0}, sun_azimuth), sun_position), air, air,
     atmosphere);
 
   // Cumulus share a flat condensation level just under 1 km.
-  const R1 cumulus_base = 0.95f;
+  const R1   cumulus_base = 0.95f;
+  const Pnt3 teapot_center(0, cumulus_base + teapot_half.y, -4.5f);
   scene->instances.emplace_back(scene->primitives[0],
-    translate(scale(teapot_half), {0, cumulus_base + teapot_half.y, -0.5f}), teapot, air,
-    atmosphere);
-  struct Cumulus {
-    R1 x, z;
-    R3 half_extent;
-  };
-  const Cumulus cumuli[] = {{-9.5f, -7, {2.2f, 1.6f, 2.2f}}, {10.5f, -11, {2.6f, 1.9f, 2.4f}},
-    {-21, -26, {3, 2.1f, 3}}, {23, -31, {3.2f, 1.7f, 3}}, {-4, -42, {3.5f, 2.3f, 3.2f}},
-    {36, -56, {4, 2, 4}}, {-38, -62, {4, 2.3f, 3.6f}}, {9, -78, {4.5f, 2.1f, 4}},
-    {-16, -97, {5, 2.2f, 4.2f}}, {52, -104, {5, 2, 5}}, {-62, -112, {5, 2.2f, 5}}};
-  const R1      cumulus_density = 24;
-  u32           seed            = 0;
-  for (const Cumulus &cloud : cumuli) {
-    const Medium &medium = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
-      0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
-      std::make_unique<TexVol<Spectrum>>(
-        std::make_unique<CumulusTex>(Spectrum(cumulus_density), cloud.half_extent, seed++)),
-      HenyeyGreensteinPF(0.85f), Attenuation(R3(cumulus_density))));
+    translate(scale(teapot_half), teapot_center), teapot, air, atmosphere);
+
+  // Reference proportions and shared medium for the sampled WDAS clouds.
+  const R3      wdas_half    = 0.016f * R3(206.544f, 140.4f, 254.592f);
+  const R1      wdas_density = 0.05f * 206.544f / wdas_half.x;
+  const Medium &wdas = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
+    std::make_unique<NanoVDBVol<Spectrum>>(
+      "./assets/volumes/wdas_cloud_quarter.nvdb", R3(wdas_density)),
+    HenyeyGreensteinPF(0.85f), N3(16), 1.1f, 36));
+
+  // WDAS instances share one density volume and majorant grid. Seeded Sobol-Owen samples set
+  // position, size, modest axis stretches, and yaw; overlapping footprints are skipped.
+  const u32          cloud_seed    = static_cast<u32>(std::max(0.f, time));
+  const u32          cumulus_count = 32;
+  const R2           field_x(-60, 60), field_z(-400, -10);
+  PaddedSobolSampler cloud_sampler(cloud_seed);
+  struct Footprint { R1 x, z, radius; };
+  std::vector<Footprint> footprints = {
+    {teapot_center.x, teapot_center.z, std::hypot(teapot_half.x, teapot_half.z)}};
+  u32 placed = 0;
+  for (u32 i = 0; placed < cumulus_count && i < 64 * cumulus_count; ++i) {
+    cloud_sampler.setSampleIdx(i);
+    const R2   position = cloud_sampler.R2();
+    const R4   shape    = cloud_sampler.R4();
+    const R1   x        = field_x[0] + (field_x[1] - field_x[0]) * position.x;
+    const R1   z        = field_z[0] + (field_z[1] - field_z[0]) * position.y;
+    const R1   size     = 2.3f + 0.4f * shape[0];
+    const R3   half(size * wdas_half.x * (0.8f + 0.5f * shape[1]),
+      size * wdas_half.y * (0.25f + 0.25f * shape[2]),
+      size * wdas_half.z * (0.8f + 0.5f * shape[3]));
+    const R1   yaw = TWO_PI * cloud_sampler.R1();
+    // Rotated boxes stay within this horizontal radius.
+    const R1   radius   = std::hypot(half.x, half.z);
+    const bool overlaps = std::any_of(footprints.begin(), footprints.end(),
+      [&](const Footprint &f) { return std::hypot(x - f.x, z - f.z) < radius + f.radius + 1; });
+    if (overlaps) continue;
+    footprints.push_back({x, z, radius});
+
     scene->instances.emplace_back(scene->primitives[0],
-      translate(
-        scale(cloud.half_extent), {cloud.x, cumulus_base + cloud.half_extent.y, cloud.z}),
-      medium, air, atmosphere);
+      translate(rotate(scale(half), {0, 1, 0}, yaw), {x, cumulus_base + half.y, z}), wdas, air,
+      atmosphere);
+    ++placed;
   }
+  if (placed != cumulus_count)
+    throw std::runtime_error("sunset cloud field cannot fit the requested cumulus count");
 
   scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
   return scene;

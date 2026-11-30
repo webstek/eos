@@ -955,7 +955,10 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     // *********************************************************
     /// @subsection area light emission from vertices on camera subpaths
     const auto &z_t = z[t - 1];
-    return misWeight(s, y, l_ctx, t, z) * z_t.v_info.intr.Le() * z_t.v_info.throughput;
+    const Radiance Le = z_t.v_info.intr.Le();
+    // Non-emitting endpoints can have zero PDFs, but cannot contribute to this strategy.
+    if (!Le.nonzero()) { return 0; }
+    return misWeight(s, y, l_ctx, t, z) * Le * z_t.v_info.throughput;
 
   } else if (s == 1 && t > 1) { // connect camera subpath directly to light
     // *********************************************************
@@ -1220,7 +1223,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
     // sample new direction
     const Vec3 w_prev    = basis.toBasis(-r.u);
     const auto sf_sample = sf.sampleDir(w_prev, sampler.R1(), sampler.R2(), type);
-    if (!sf_sample) { // no new direction, place endpoint vertex
+    if (!sf_sample || !sf_sample->weight.nonzero()) { // no scattering, keep the endpoint
       subp.emplace_back(v_type, p, basis, s_intr, alpha);
       break;
     }
@@ -1251,7 +1254,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
 
     // update for next vertex
     alpha *= sf_sample->weight / p_RR;
-    r = {p, basis.fromBasis(w_next)};
+    r = intr->continueRay({p, basis.fromBasis(w_next)});
   }
   return {};
 }

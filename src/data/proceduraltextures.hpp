@@ -39,12 +39,12 @@ inline R1 noise(const R3 &p) {
   const i32 y = static_cast<i32>(std::floor(p.y));
   const i32 z = static_cast<i32>(std::floor(p.z));
   const R1  u = smooth(p.x - x), v = smooth(p.y - y), w = smooth(p.z - z);
-  R1 result = 0;
+  R1        result = 0;
   for (i32 dx = 0; dx <= 1; ++dx)
     for (i32 dy = 0; dy <= 1; ++dy)
       for (i32 dz = 0; dz <= 1; ++dz)
-        result += randomCell(x + dx, y + dy, z + dz) * (dx ? u : 1 - u) *
-                  (dy ? v : 1 - v) * (dz ? w : 1 - w);
+        result += randomCell(x + dx, y + dy, z + dz) * (dx ? u : 1 - u) * (dy ? v : 1 - v) *
+                  (dz ? w : 1 - w);
   return clamp(0, result, 1);
 }
 
@@ -61,10 +61,10 @@ inline R1 fbm(R3 p, int octaves) {
 
 /// @brief Distance to the nearest randomly placed feature point, one per lattice cell.
 inline R1 worley(const R3 &p) {
-  const i32 x = static_cast<i32>(std::floor(p.x));
-  const i32 y = static_cast<i32>(std::floor(p.y));
-  const i32 z = static_cast<i32>(std::floor(p.z));
-  const R3  f = p - R3(x, y, z);
+  const i32 x    = static_cast<i32>(std::floor(p.x));
+  const i32 y    = static_cast<i32>(std::floor(p.y));
+  const i32 z    = static_cast<i32>(std::floor(p.z));
+  const R3  f    = p - R3(x, y, z);
   R1        best = 3.f;
   for (i32 dx = -2; dx <= 2; ++dx)
     for (i32 dy = -2; dy <= 2; ++dy)
@@ -75,8 +75,8 @@ inline R1 worley(const R3 &p) {
         const R3 point = cell + R3(randomCell(x + dx, y + dy, z + dz, 1),
                                   randomCell(x + dx, y + dy, z + dz, 2),
                                   randomCell(x + dx, y + dy, z + dz, 3));
-        const R3 d = point - f;
-        best = min(best, d % d);
+        const R3 d     = point - f;
+        best           = min(best, d % d);
       }
   return sqrt(best);
 }
@@ -89,17 +89,17 @@ struct Pattern {
 /// @brief Jade pattern at an object-space position measured in meters.
 inline Pattern pattern(const R3 &p) {
   const R3 q = p * 40.f;
-  const R3 warp = 2.f * R3(fbm(q, 3), fbm(q + R3(17, 31, 47), 3),
-                           fbm(q + R3(59, 71, 83), 3)) - R3(1);
-  const R3 warped = p + 0.015f * warp;
-  const R1 cloud = fbm(warped * 60.f, 4);
-  const R1 mottling = smooth(clamp(0, (cloud - 0.28f) / 0.43f, 1));
+  const R3 warp =
+    2.f * R3(fbm(q, 3), fbm(q + R3(17, 31, 47), 3), fbm(q + R3(59, 71, 83), 3)) - R3(1);
+  const R3 warped     = p + 0.015f * warp;
+  const R1 cloud      = fbm(warped * 60.f, 4);
+  const R1 mottling   = smooth(clamp(0, (cloud - 0.28f) / 0.43f, 1));
   const R1 vein_noise = fbm(warped * 38.f + R3(11, 23, 37), 3);
-  const R1 sheets = 1.f - smooth(clamp(0, (abs(vein_noise - 0.5f) - 0.018f) / 0.045f, 1));
-  const R1 crystals = 1.f - smooth(clamp(0, worley(warped * 110.f) / 0.35f, 1));
-  const R1 vein = 1.f - (1.f - sheets) * (1.f - 0.6f * crystals);
+  const R1 sheets     = 1.f - smooth(clamp(0, (abs(vein_noise - 0.5f) - 0.018f) / 0.045f, 1));
+  const R1 crystals   = 1.f - smooth(clamp(0, worley(warped * 110.f) / 0.35f, 1));
+  const R1 vein       = 1.f - (1.f - sheets) * (1.f - 0.6f * crystals);
   const R1 inclusion_noise = fbm(warped * 55.f + R3(41, 13, 29), 3);
-  const R1 inclusion = smooth(clamp(0, (inclusion_noise - 0.53f) / 0.13f, 1));
+  const R1 inclusion       = smooth(clamp(0, (inclusion_noise - 0.53f) / 0.13f, 1));
   return {0.35f * mottling + (1.f - 0.35f * mottling) * vein, inclusion * (1.f - vein)};
 }
 
@@ -127,8 +127,8 @@ private:
   Coefficient coefficient;
 };
 
-/// @brief Artistic cloud morphology presets: puffy cumulus, layered stratocumulus, wispy cirrus.
-/// Scale the boundary tall for cumulus and wide and shallow for the layered clouds.
+/// @brief Artistic cloud morphology presets: puffy cumulus, layered stratocumulus, wispy
+/// cirrus. Scale the boundary tall for cumulus and wide and shallow for the layered clouds.
 enum class CloudType { CUMULUS, STRATOCUMULUS, CIRRUS };
 
 namespace cloud {
@@ -138,48 +138,46 @@ inline R1 ramp(R1 x) { return jade::smooth(clamp(0, x, 1)); }
 /// @brief Bounded density in [0,1] on [0,1]^3, with y as the vertical axis.
 inline R1 density(
   CloudType type, const R3 &uvw, const R3 &offset = R3(0), R1 horizontal_frequency = 1) {
-  if (uvw.x <= 0 || uvw.x >= 1 || uvw.y <= 0 || uvw.y >= 1 ||
-      uvw.z <= 0 || uvw.z >= 1)
+  if (uvw.x <= 0 || uvw.x >= 1 || uvw.y <= 0 || uvw.y >= 1 || uvw.z <= 0 || uvw.z >= 1)
     return 0;
 
-  const R1 edges = ramp(min(uvw.x, 1 - uvw.x) / 0.08f) *
-                   ramp(min(uvw.z, 1 - uvw.z) / 0.08f);
+  const R1 edges = ramp(min(uvw.x, 1 - uvw.x) / 0.08f) * ramp(min(uvw.z, 1 - uvw.z) / 0.08f);
   const R3 p = R3(uvw.x * horizontal_frequency, uvw.y, uvw.z * horizontal_frequency) + offset;
-  R1 shape, vertical;
+  R1       shape, vertical;
   switch (type) {
   case CloudType::CUMULUS: {
-    const R3 q(4 * p.x, 2.2f * p.y, 4 * p.z);
-    const i32 x = static_cast<i32>(std::floor(q.x));
-    const i32 z = static_cast<i32>(std::floor(q.z));
-    const R1 detail = 0.24f * (jade::fbm(q * 3.f, 3) - 0.5f);
-    shape = 0;
+    const R3  q(4 * p.x, 2.2f * p.y, 4 * p.z);
+    const i32 x      = static_cast<i32>(std::floor(q.x));
+    const i32 z      = static_cast<i32>(std::floor(q.z));
+    const R1  detail = 0.24f * (jade::fbm(q * 3.f, 3) - 0.5f);
+    shape            = 0;
     // Overlapping, irregular lobes give cumulus a rounded silhouette.
     for (i32 dx = -1; dx <= 1; ++dx)
       for (i32 dz = -1; dz <= 1; ++dz)
         for (u32 lobe = 0; lobe < 2; ++lobe) {
           const i32 cx = x + dx, cz = z + dz;
           const u32 seed = 4 * lobe;
-          const R3 center(cx + jade::randomCell(cx, 0, cz, seed),
+          const R3  center(cx + jade::randomCell(cx, 0, cz, seed),
             0.45f + 1.05f * jade::randomCell(cx, 0, cz, seed + 1),
             cz + jade::randomCell(cx, 0, cz, seed + 2));
-          const R1 radius = 0.48f + 0.22f * jade::randomCell(cx, 0, cz, seed + 3);
-          shape = max(shape, ramp((radius + detail - (q - center).norm()) / 0.16f));
+          const R1  radius = 0.48f + 0.22f * jade::randomCell(cx, 0, cz, seed + 3);
+          shape            = max(shape, ramp((radius + detail - (q - center).norm()) / 0.16f));
         }
     vertical = ramp(uvw.y / 0.12f) * ramp((1 - uvw.y) / 0.12f);
     break;
   }
   case CloudType::STRATOCUMULUS: {
     const R1 height = 0.55f + 0.3f * jade::fbm(R3(4 * p.x, 13, 4 * p.z), 3);
-    vertical = ramp(uvw.y / 0.18f) * ramp((height - uvw.y) / 0.18f);
-    const R1 mass = jade::fbm(R3(5 * p.x, 2 * p.y, 5 * p.z), 4);
-    shape = ramp((mass - 0.33f) / 0.27f);
+    vertical        = ramp(uvw.y / 0.18f) * ramp((height - uvw.y) / 0.18f);
+    const R1 mass   = jade::fbm(R3(5 * p.x, 2 * p.y, 5 * p.z), 4);
+    shape           = ramp((mass - 0.33f) / 0.27f);
     break;
   }
   case CloudType::CIRRUS: {
     vertical = ramp(uvw.y / 0.3f) * ramp((1 - uvw.y) / 0.3f);
     const R3 q(1.5f * p.x + 2 * p.y, 2 * p.y, 10 * p.z + 1.5f * p.x);
     const R1 mass = jade::fbm(q, 4);
-    shape = ramp((mass - 0.4f) / 0.25f);
+    shape         = ramp((mass - 0.4f) / 0.25f);
     break;
   }
   default:
@@ -198,9 +196,9 @@ inline R1 density(
 /// two maximum coefficients as its global majorant. Use SVPT or BPT for heterogeneous media.
 class CloudCoefficientTex : public Tex3D<Spectrum> {
   CloudType type;
-  Spectrum coefficient;
-  R3 offset;
-  R1 horizontal_frequency;
+  Spectrum  coefficient;
+  R3        offset;
+  R1        horizontal_frequency;
 
 public:
   CloudCoefficientTex(CloudType type, const Spectrum &coefficient, const R3 &offset = R3(0),
@@ -252,15 +250,15 @@ public:
     auto random  = [&] { return jade::randomCell(counter++, i32(seed), 7, 0x5bd1e995u); };
     noise_offset = R3(100 * random(), 100 * random(), 100 * random());
 
-    const R1 width  = min(half_extent.x, half_extent.z);
-    amplitude       = 0.06f * (width + half_extent.y);
-    edge            = 0.3f * amplitude;
-    const R1 margin = 0.7f * amplitude + edge;
-    base            = -half_extent.y + margin;
-    const R1 top    = half_extent.y - margin;
+    const R1 width   = min(half_extent.x, half_extent.z);
+    amplitude        = 0.06f * (width + half_extent.y);
+    edge             = 0.3f * amplitude;
+    const R1 margin  = 0.7f * amplitude + edge;
+    base             = -half_extent.y + margin;
+    const R1 top     = half_extent.y - margin;
     const R1 reach_x = half_extent.x - margin, reach_z = half_extent.z - margin;
     const R1 max_radius = 0.5f * min(min(reach_x, reach_z), top - base);
-    auto add = [&](R3 c, R1 r) {
+    auto     add        = [&](R3 c, R1 r) {
       r   = min(r, max_radius);
       c.x = clamp(-reach_x + r, c.x, reach_x - r);
       c.z = clamp(-reach_z + r, c.z, reach_z - r);
@@ -269,14 +267,15 @@ public:
     };
 
     // Tapering turrets rise from a shared base; the first is the main tower.
-    const R1 r0       = 0.42f * min(reach_x, reach_z);
-    const u32 turrets = 3 + u32(3 * random());
+    const R1  r0      = 0.42f * min(reach_x, reach_z);
+    const u32 turrets = 4 + u32(4 * random());
     for (u32 t = 0; t < turrets; ++t) {
       const R1 angle = TWO_PI * random(), dist = (t == 0 ? 0.15f : 0.55f) * random();
-      const R1 rise  = t == 0 ? 1.f : 0.35f + 0.5f * random();
+      const R1 rise   = t == 0 ? 0.8f + 0.2 * random() : 0.35f + 0.5f * random();
       const R1 lean_x = 0.25f * (random() - 0.5f), lean_z = 0.25f * (random() - 0.5f);
-      R1 r = r0 * (t == 0 ? 1.f : 0.7f + 0.3f * random());
-      R3 c(std::cos(angle) * dist * reach_x, base + 0.55f * r, std::sin(angle) * dist * reach_z);
+      R1       r = r0 * (t == 0 ? 1.f : 0.7f + 0.3f * random());
+      R3       c(
+        std::cos(angle) * dist * reach_x, base + 0.55f * r, std::sin(angle) * dist * reach_z);
       while (true) {
         add(c, r);
         if (lobes.back().center.y + lobes.back().radius >= base + rise * (top - base) ||
@@ -292,20 +291,21 @@ public:
     // Low skirt lobes broaden the flat base.
     for (u32 i = 0; i < 4; ++i) {
       const R1 angle = TWO_PI * random(), dist = 0.6f + 0.3f * random();
-      const R1 r     = r0 * (0.5f + 0.2f * random());
-      add(R3(std::cos(angle) * dist * reach_x, base + 0.5f * r, std::sin(angle) * dist * reach_z),
+      const R1 r = r0 * (0.5f + 0.2f * random());
+      add(
+        R3(std::cos(angle) * dist * reach_x, base + 0.5f * r, std::sin(angle) * dist * reach_z),
         r);
     }
     // Two generations of smaller bulges on upward-facing surfaces give the cauliflower look.
     for (u32 generation = 0; generation < 2; ++generation) {
       const size_t parents = lobes.size();
-      const u32    count   = generation == 0 ? 28 : 40;
+      const u32    count   = generation == 0 ? 30 : 60;
       for (u32 i = 0; i < count; ++i) {
         const Lobe parent = lobes[min(parents - 1, size_t(random() * parents))];
         Vec3       dir(2 * random() - 1, 2 * random() - 0.4f, 2 * random() - 1);
         if (dir.norm() < 1e-3f) dir = Vec3(0, 1, 0);
-        dir = dir.normalized();
-        const R1 scale = generation == 0 ? 0.35f + 0.2f * random() : 0.45f + 0.15f * random();
+        dir            = dir.normalized();
+        const R1 scale = generation == 0 ? 0.35f + 0.4f * random() : 0.45f + 0.15f * random();
         add(parent.center + (generation == 0 ? 0.8f : 0.85f) * parent.radius * dir,
           scale * parent.radius);
       }

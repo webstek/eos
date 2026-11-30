@@ -34,6 +34,7 @@ struct EosConfig {
   u32                  spw;                  ///< samples rendered per progress wave
   u32                  spc;                  ///< write a preview image every n waves (0 = off)
   bool                 report_timing = true; ///< print the final stage timing table
+  std::unique_ptr<Scene> (*scene_function)(R1) = sunset; ///< built-in scene to load
 };
 
 /// @brief class that manages resources while rendering
@@ -55,8 +56,7 @@ public:
   constexpr void loadScene() { // load a scene for rendering
     switch (config.scene.mode) {
     case SceneLoadMode::FUNCTION:
-      scene = scene_loader.loadScene(
-        objMaterialCrystalTeapot, config.scene.time); // CHANGE SCENE HERE
+      scene = scene_loader.loadScene(config.scene_function, config.scene.time);
       break;
     case SceneLoadMode::FILE:
       scene = scene_loader.loadScene(config.scene.path, config.scene.time);
