@@ -46,10 +46,29 @@ struct PathIntegratorConfig {
 /// @brief path integrator base class
 class PathIntegrator {
 protected:
+  static constexpr R1 MAX_CONTRIB = 1e2; ///< maximum contribution for clamped integrators
+
   ReqPtr<Camera>             camera;          ///< scene camera
   ReqPtr<Aggregate>          aggregate;       ///< scene aggregate
   LightSampler               light_sampler;   ///< light sampler
   std::vector<ReqPtr<Light>> infinite_lights; ///< environment and directional lights
+
+  Radiance cameraContribution(Film *film, const N2 &stratum, NumSampler &sampler) const {
+    const R4 xi      = sampler.R4();
+    const R2 uv_film = {
+      (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
+    const R2 U_lens = {xi.z, xi.w};
+
+    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
+    const auto            cam_sample = camera->sampleRay(cs_ctx);
+    return Li(cam_sample.ray, sampler) * cam_sample.weight;
+  }
+
+  static Radiance clampContribution(Radiance L) {
+    const R1 m = L.supNorm();
+    if (m > MAX_CONTRIB) { L *= MAX_CONTRIB / m; }
+    return L;
+  }
 
 public:
   virtual ~PathIntegrator() = default;
@@ -66,15 +85,7 @@ public:
 
   /// @brief integrates a sample contribution into a stratum of the film
   virtual void integrate(Film *film, const N2 &stratum, NumSampler &sampler) const {
-    // generate camera sample
-    const R4 xi      = sampler.R4();
-    const R2 uv_film = {
-      (stratum.x + xi.x) / film->px.w, (film->px.h - stratum.y - xi.y) / film->px.h};
-    const R2 U_lens = {xi.z, xi.w};
-
-    const CameraSampleCtx cs_ctx     = {uv_film, U_lens};
-    const auto            cam_sample = camera->sampleRay(cs_ctx);
-    const Radiance        L          = Li(cam_sample.ray, sampler) * cam_sample.weight;
+    const Radiance L = cameraContribution(film, stratum, sampler);
     film->splat(stratum.x, stratum.y, L.val);
   }
 };
@@ -119,6 +130,10 @@ public:
 
   Radiance Li(const Ray &ray, NumSampler &sampler) const override;
   Radiance Li(const Ray &ray, u8 channel, NumSampler &sampler) const;
+  void     integrate(Film *film, const N2 &stratum, NumSampler &sampler) const override {
+    const Radiance L = clampContribution(cameraContribution(film, stratum, sampler));
+    film->splat(stratum.x, stratum.y, L.val);
+  }
   Radiance sampleLd(const LightSampleCtx &ctx, const Vec3 &w_o, const ScatteringFunction &sf,
     MediumInstance medium, const MediumInstance *transmission_medium, NumSampler &sampler,
     const Attenuation &beta_p, const R3 &p_p, u8 channel) const;
@@ -504,12 +519,15 @@ struct ScatteringVertexInfo {
   R1                    dPdSig_o;
   R1                    dPdSig_i;
   ScatteringInteraction intr;
+  R3                    medium_pdf; ///< cumulative media density / selected-channel density
 
-  ScatteringVertexInfo(const ScatteringInteraction &_intr, const Attenuation &alpha)
-      : throughput(alpha), dPdSig_o(1), dPdSig_i(1), intr(_intr) {}
   ScatteringVertexInfo(
-    const ScatteringInteraction &_intr, const Attenuation &alpha, R1 _dPdSig_o, R1 _dPdSig_i)
-      : throughput(alpha), dPdSig_o(_dPdSig_o), dPdSig_i(_dPdSig_i), intr(_intr) {}
+    const ScatteringInteraction &_intr, const Attenuation &alpha, const R3 &mpdf)
+      : throughput(alpha), dPdSig_o(1), dPdSig_i(1), intr(_intr), medium_pdf(mpdf) {}
+  ScatteringVertexInfo(const ScatteringInteraction &_intr, const Attenuation &alpha,
+    R1 _dPdSig_o, R1 _dPdSig_i, const R3 &mpdf)
+      : throughput(alpha), dPdSig_o(_dPdSig_o), dPdSig_i(_dPdSig_i), intr(_intr),
+        medium_pdf(mpdf) {}
 
   inline ScatteringFunction sf() const {
     return intr.type == SFType::BXDF ? ScatteringFunction(intr.surf.bxdf)
@@ -533,11 +551,12 @@ struct SubpathVertex {
   SubpathVertex(const LightLeSample &ls, ReqPtr<Light> light, R1 light_pmf)
       : type(VertexType::LIGHT), p(ls.ray.o), basis(ls.basis), l_info(ls, light, light_pmf) {}
   SubpathVertex(VertexType _type, const Pnt3 &_p, const Basis &_basis,
-    const ScatteringInteraction &intr, const Attenuation &alpha)
-      : type(_type), p(_p), basis(_basis), v_info(intr, alpha) {}
+    const ScatteringInteraction &intr, const Attenuation &alpha, const R3 &mpdf)
+      : type(_type), p(_p), basis(_basis), v_info(intr, alpha, mpdf) {}
   SubpathVertex(VertexType _type, const Pnt3 &_p, const Basis &_basis,
-    const ScatteringInteraction &intr, const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i)
-      : type(_type), p(_p), basis(_basis), v_info(intr, alpha, dPdSig_o, dPdSig_i) {}
+    const ScatteringInteraction &intr, const Attenuation &alpha, R1 dPdSig_o, R1 dPdSig_i,
+    const R3 &mpdf)
+      : type(_type), p(_p), basis(_basis), v_info(intr, alpha, dPdSig_o, dPdSig_i, mpdf) {}
 
   /// @brief delta-scattering vertex boolean
   inline bool delta() const {
@@ -590,17 +609,17 @@ inline R1 G(const SubpathVertex &x0, const SubpathVertex &x1) {
 
 /// @brief Bidirectional integrator using prefix path connections + surf. & vol. scattering
 class BPTIntegrator : public PathIntegrator {
-  static constexpr R1  MAX_CONTRIB = 1e2; ///< maximum individual contribution
-  static constexpr u32 LSUBPATHS   = 1;   ///< light subpaths per camera subpath
-  static constexpr u32 CSUBPATHS   = 1;   ///< camera subpaths per light subpath
+  static constexpr u32 LSUBPATHS = 1; ///< light subpaths per camera subpath
+  static constexpr u32 CSUBPATHS = 1; ///< camera subpaths per light subpath
   /// @note one of the two above member variables must be 1
 
   u32 max_segs; ///< maximum path segments
 
   /// @brief information about a camera subpath that escapes the scene
   struct EscapeInfo {
-    Attenuation throughput;
+    Attenuation throughput; ///< throughput of the escaping path
     Ray         ray;
+    R3          m_pdf; ///< cumulative media density / selected-channel density
   };
 
   /// @section private member functions
@@ -618,11 +637,11 @@ class BPTIntegrator : public PathIntegrator {
     const Vec3 &u_esc = {0, 0, 0}, OptPtr<Light> infinite_light = nullptr) const;
   /// @note t=0 case is invalid as paths cannot hit the camera directly
   Radiance connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-    const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z,
+    const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z, u8 channel,
     const Attenuation &lambda_weight, NumSampler &sampler) const;
 
   /// @brief transmittance for a distance d_max along a ray
-  Attenuation transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const;
+  TrInfo transmittance(const Ray &ray, R1 d_max, NumSampler &sampler, u8 channel) const;
 
 public:
   BPTIntegrator(ReqPtr<Scene> scene, u32 N) : PathIntegrator(scene), max_segs(N) {}

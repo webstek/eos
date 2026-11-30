@@ -34,24 +34,6 @@ static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
   return std::make_unique<ConstTex<T>>(k);
 }
 
-class SparseCloudTex : public Tex3D<Spectrum> {
-  CloudCoefficientTex cloud;
-  R3                  offset;
-  R1                  threshold;
-  R1                  frequency;
-
-public:
-  SparseCloudTex(
-    CloudType type, const Spectrum &coefficient, const R3 &offset, R1 threshold, R1 frequency)
-      : cloud(type, coefficient, offset, frequency), offset(offset), threshold(threshold),
-        frequency(frequency) {}
-
-  Spectrum eval(const R3 &uvw) const override {
-    const R1 weather =
-      jade::fbm(R3(5 * frequency * uvw.x + offset.x, 11, 5 * frequency * uvw.z + offset.z), 3);
-    return cloud.eval(uvw) * cloud::ramp((weather - threshold) / 0.07f);
-  }
-};
 } // namespace
 
 std::unique_ptr<Scene> trc(R1 /*t*/) {
@@ -372,47 +354,90 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-/// @brief Sunset over an ocean, with teapot, WDAS, and procedural cumulus beneath stratocumulus
-/// and cirrus layers, in a Rayleigh-scattering atmosphere.
-/// @param time seeds the procedural cumulus arrangement (`-t 0`, `-t 1`, ...)
+/// @brief Sunset over an ocean, with teapot and instanced WDAS cumulus beneath stratocumulus
+/// and cirrus shells, in an exponential Rayleigh atmosphere above a 6371 km Earth.
+/// @details One render-space unit is 10 km. Distance controls below remain in kilometers;
+/// extinction coefficients are specified per km and converted along with the geometry.
+/// @param time seeds the WDAS cumulus arrangement (`-t 0`, `-t 1`, ...)
 std::unique_ptr<Scene> sunset(R1 time) {
   auto scene = std::make_unique<Scene>();
 
-  // Distances are in kilometers. The camera stands just above the ground, below the cumulus.
-  const Pnt3 from(0, 0.02, 4), to(0, 4.2f, -4.5f);
-  scene->camera = std::make_unique<PerspectiveCamera>(
-    look(from, to, {0, 1, 0}), R2(0.024f, 0.024f), 0.02f, (to - from).norm());
+  constexpr R1 km = 0.1f, per_km = 1 / km;
+  struct LayerField {
+    R2 x, z;
+    R1 bottom, top, scattering, coverage_threshold, frequency;
+    R3 noise_offset;
+  };
+  const LayerField stratocumulus_field = {
+    {-120, 120}, {-180, 60}, 10.15f, 11.05f, 0.8f, 0.63f, 6, {2.4f, 0, 0.5f}};
+  const LayerField cirrus_field = {
+    {-160, 160}, {-240, 80}, 14.9f, 16.1f, 0.8f, 0, 12, {4.1f, 0, 2.3f}};
+  const u32 cumulus_count = 6;
+  const R2  cumulus_field_x(-70, 60), cumulus_field_z(-100, -15);
+  const R1  cumulus_base = 0.95f;
+  const u32 cloud_seed   = static_cast<u32>(std::max(0.f, time));
 
-  const Medium &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  // Y up, with mean sea level tangent to y = 0 at the origin.
+  const R1   earth_radius = 6371, atmosphere_height = 100;
+  const Pnt3 earth_center(0, -earth_radius, 0);
+  auto       sphereAt = [&](R1 altitude) {
+    return scale(translate(scale(R3(earth_radius + altitude)), earth_center), R3(km));
+  };
+  // Exponential-map surface coordinates keep cloud bases at a fixed radial altitude.
+  auto cloudTransform = [&](R1 x, R1 z, const R3 &half, R1 yaw, R1 base) {
+    const R1  distance    = std::hypot(x, z);
+    Transform orientation = rotate(scale(half), {0, 1, 0}, yaw);
+    Vec3      up(0, 1, 0);
+    if (distance > 0) {
+      const Vec3 axis(z / distance, 0, -x / distance);
+      orientation = rotate(orientation, axis, distance / earth_radius);
+      up          = rotate(axis, distance / earth_radius).forwardVec(up);
+    }
+    return scale(
+      translate(orientation, earth_center + (earth_radius + base + half.y) * up), R3(km));
+  };
+  const Pnt3 from(1, 0.002, 8), to(0, 3.7f, -0.5f);
+  scene->camera = std::make_unique<PerspectiveCamera>(look(km * from, km * to, {0, 1, 0}),
+    km * R2(0.024f, 0.024f), km * 0.02f, km * (to - from).norm());
+
+  const Medium  &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
   // Approximate sea-level Rayleigh coefficients at red, green and blue wavelengths, in km^-1.
-  const Medium &air = *scene->media.emplace_back(std::make_unique<HomogenousMedium>(
-    1.f, 0, 0, R3(0.0058f, 0.0135f, 0.0331f), 0, RayleighPF()));
+  const Spectrum rayleigh(per_km * R3(0.0058f, 0.0135f, 0.0331f));
+  const Medium  &air = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
+    std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(0)),
+    std::make_unique<TexVol<Spectrum>>(
+      std::make_unique<RadialAirTex>(earth_radius, earth_radius + atmosphere_height, rayleigh)),
+    RayleighPF(), rayleigh));
 
-  auto makeLayer = [&](CloudType type, R1 scattering, const R3 &offset, R1 coverage_threshold,
-                     R1 frequency) -> const Medium & {
-    const Spectrum sigma_a(0.001f);
-    const Spectrum sigma_s(scattering);
+  auto makeLayer = [&](CloudType type, const LayerField &field) -> const Medium & {
+    const Spectrum sigma_a(per_km * 0.001f);
+    const Spectrum sigma_s(per_km * field.scattering);
     auto texture = [&](const Spectrum &coefficient) -> std::unique_ptr<Tex3D<Spectrum>> {
-      if (coverage_threshold > 0)
-        return std::make_unique<SparseCloudTex>(
-          type, coefficient, offset, coverage_threshold, frequency);
-      return std::make_unique<CloudCoefficientTex>(type, coefficient, offset, frequency);
+      std::unique_ptr<Tex3D<Spectrum>> pattern;
+      if (field.coverage_threshold > 0) {
+        pattern = std::make_unique<SparseCloudTex>(
+          type, coefficient, field.noise_offset, field.coverage_threshold, field.frequency);
+      } else {
+        pattern = std::make_unique<CloudCoefficientTex>(
+          type, coefficient, field.noise_offset, field.frequency);
+      }
+      return std::make_unique<SphericalCloudTex>(
+        std::move(pattern), earth_radius, field.bottom, field.top, field.x, field.z);
     };
     return *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
       std::make_unique<TexVol<Spectrum>>(texture(sigma_a)),
       std::make_unique<TexVol<Spectrum>>(texture(sigma_s)), HenyeyGreensteinPF(0.85f),
       sigma_a + sigma_s));
   };
-  const Medium &stratocumulus =
-    makeLayer(CloudType::STRATOCUMULUS, 0.8f, R3(2.4f, 0, 0.5f), 0.63f, 12);
-  const Medium &cirrus = makeLayer(CloudType::CIRRUS, 0.8f, R3(4.1f, 0, 2.3f), 0, 7);
+  const Medium &stratocumulus = makeLayer(CloudType::STRATOCUMULUS, stratocumulus_field);
+  const Medium &cirrus        = makeLayer(CloudType::CIRRUS, cirrus_field);
 
   // teapot_cloud.nvdb's index box is 539 x 281 x 365 voxels with y up; the spout and handle lie
   // along x, so the unrotated teapot shows its profile to the camera.
   const R1      teapot_width = 8;
   const R3      teapot_half  = 0.5f * teapot_width * R3(1, 281.f / 539.f, 365.f / 539.f);
   // Matches the optical thickness of objMaterialTest's 6.5 m teapot cloud.
-  const R1      teapot_density = 25.f * 3.25f / teapot_half.x;
+  const R1      teapot_density = per_km * 25.f * 3.25f / teapot_half.x;
   const Medium &teapot = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
     0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
     std::make_unique<NanoVDBVol<Spectrum>>(
@@ -420,72 +445,86 @@ std::unique_ptr<Scene> sunset(R1 time) {
     HenyeyGreensteinPF(0.85f), N3(32), 1.1f, 12));
 
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
-  // ocean.obj is a closed, z-up, 100 x 100 km tile of Gerstner waves, 4 km deep, in km.
-  scene->geometry.emplace_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/ocean.obj")));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
-  // Slight roughness stands in for waves too small for the mesh to resolve.
+  // Roughness stands in for waves on the smooth ocean sphere.
   scene->materials.emplace_back(std::make_unique<Dielectric>(constTex<R2>(R2(0.04f))));
   // Pure water absorption at red, green and blue wavelengths, in km^-1.
-  const Medium &water = *scene->media.emplace_back(
-    std::make_unique<NonScatteringMedium>(1.33f, 0, Attenuation(R3(340, 56, 9)), Radiance(0)));
+  const Medium &water = *scene->media.emplace_back(std::make_unique<NonScatteringMedium>(
+    1.33f, 0, Attenuation(per_km * R3(340, 56, 9)), Radiance(0)));
+  // scene->lights.emplace_back(
+  //   std::make_unique<BackgroundLight>(1100.f, Radiance(R3(0.18f, 0.19f, 0.22f))));
+  // Compact artistic sun: concentrate emitted BPT paths toward the local cloud field.
+  const R1      sun_min_distance = 600, sun_reference_half_size = 4.775f;
+  const R1      sun_distance_factor = 4; // >= 1; scales distance and size, not radiance.
+  if (!std::isfinite(sun_distance_factor) || sun_distance_factor < 1)
+    throw std::invalid_argument("sun distance factor must be finite and at least 1");
+  const R1      sun_radiance = 2e4f, sun_focus_power = 2;
+  // Elevation is relative to the local x-z horizontal, independent of the camera's tilt.
+  const R1      sun_azimuth = -10 * PI / 180, sun_elevation = 0.2 * PI / 180;
+  const Vec3    sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
+    std::sin(sun_elevation), -std::cos(sun_azimuth) * std::cos(sun_elevation))
+                                  .normalized();
+  // Enclose the plane in a sphere of radius k * distance and keep that sphere at least
+  // 1 km outside the atmosphere. Scaling the plane with distance preserves its angular size.
+  const double  k        = std::sqrt(2.0) * sun_reference_half_size / sun_min_distance;
+  const R3      observer = from - earth_center;
+  const double  radius   = earth_radius + atmosphere_height + 1.0;
+  const double  a        = 1 - k * k;
+  const double b = double(observer.x) * sun_direction.x + double(observer.y) * sun_direction.y +
+                   double(observer.z) * sun_direction.z - k * radius;
+  const double c = double(observer.x) * observer.x + double(observer.y) * observer.y +
+                   double(observer.z) * observer.z - radius * radius;
+  const R1 sun_distance =
+    sun_distance_factor * std::max(sun_min_distance, R1((-b + std::sqrt(b * b - a * c)) / a));
+  const R1 sun_half_size = sun_reference_half_size * (sun_distance / sun_min_distance);
   scene->lights.emplace_back(
-    std::make_unique<BackgroundLight>(1100.f, Radiance(R3(0.18f, 0.19f, 0.22f))));
-  scene->lights.emplace_back(std::make_unique<AreaLight>(Radiance(R3(8e6f)), false, 2.f));
+    std::make_unique<AreaLight>(Radiance(R3(sun_radiance)), false, sun_focus_power));
   AreaLight *sun = static_cast<AreaLight *>(scene->lights.back().get());
 
   scene->primitives.emplace_back(scene->geometry[0].get());
   scene->primitives.emplace_back(
-    scene->geometry[1].get(), Surface(scene->materials[0].get(), sun));
+    scene->geometry[2].get(), Surface(scene->materials[0].get(), sun));
   scene->primitives.emplace_back(
-    scene->geometry[2].get(), Surface(scene->materials[1].get(), nullptr));
-  scene->primitives.emplace_back(
-    scene->geometry[0].get(), Surface(scene->materials[1].get(), nullptr));
+    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
+  scene->primitives.emplace_back(scene->geometry[1].get());
 
-  // The atmosphere reaches below the ocean floor so the water is fully nested in the air.
-  const Transform atmosphere = translate(scale({600, 12.5f, 600}), {0, 7.5f, 0});
-  scene->instances.emplace_back(scene->primitives[0], atmosphere, air, vacuum, Transform::I());
-  // Nested media replace rather than add to the surrounding air inside each cloud boundary.
-  scene->instances.emplace_back(scene->primitives[0],
-    translate(scale({120, 0.45f, 120}), {0, 10.6f, -60}), stratocumulus, air, atmosphere);
-  scene->instances.emplace_back(scene->primitives[0],
-    translate(scale({160, 0.6f, 160}), {0, 15.5f, -80}), cirrus, air, atmosphere);
-  // Rotating z-up to y-up puts mean sea level at y = 0.
+  scene->primitives.emplace_back(
+    scene->geometry[1].get(), Surface(scene->materials[0].get(), nullptr));
+
+  const Transform atmosphere = sphereAt(atmosphere_height);
+  scene->instances.emplace_back(scene->primitives[3], atmosphere, air, vacuum, Transform::I());
+  auto addCloudShell = [&](const Medium &cloud, R1 bottom, R1 top) {
+    const Transform outer = sphereAt(top);
+    scene->instances.emplace_back(scene->primitives[3], outer, cloud, air, atmosphere);
+    auto &inner =
+      scene->instances.emplace_back(scene->primitives[3], sphereAt(bottom), air, cloud, outer);
+    // Air always uses the atmosphere's coordinates, not this shell's sphere coordinates.
+    inner.media.interior.trans = atmosphere;
+  };
+  addCloudShell(cirrus, cirrus_field.bottom, cirrus_field.top);
+  addCloudShell(stratocumulus, stratocumulus_field.bottom, stratocumulus_field.top);
+  scene->instances.emplace_back(scene->primitives[2], sphereAt(0), water, air, atmosphere);
+  // An opaque, absorbing seafloor limits the ocean to 4 km depth.
+  scene->instances.emplace_back(scene->primitives[4], sphereAt(-4), vacuum, water, sphereAt(0));
+
+  const Pnt3      sun_position    = from + sun_distance * sun_direction;
+  const Transform sun_orientation = look(Pnt3(0), sun_direction, {0, 1, 0});
+  const Transform sun_transform =
+    translate(scale(sun_orientation, R3(sun_half_size)), sun_position);
   scene->instances.emplace_back(
-    scene->primitives[2], rotate(Transform::I(), {1, 0, 0}, -PI_2), water, air, atmosphere);
-  // Flat water boxes surround the wave tile out to the edge of the atmosphere; their tops sit
-  // at sea level and their inner faces meet the tile's sides.
-  const R1 ocean_half = 50, sea_half = 599, sea_depth = 2;
-  const R1 strip_half = 0.5f * (sea_half - ocean_half), strip_center = ocean_half + strip_half;
-  for (const R1 side : {-1.f, 1.f}) {
-    scene->instances.emplace_back(scene->primitives[3],
-      translate(scale({sea_half, sea_depth, strip_half}), {0, -sea_depth, side * strip_center}),
-      water, air, atmosphere);
-    scene->instances.emplace_back(scene->primitives[3],
-      translate(
-        scale({strip_half, sea_depth, ocean_half}), {side * strip_center, -sea_depth, 0}),
-      water, air, atmosphere);
-  }
-  // A distant sun left of frame and just below the stratocumulus base, about 1 degree high:
-  // the ~420 km path through air reddens it, while the clouds above are lit from beneath.
-  // Uniform scaling keeps the area light's local and world-space emission angles consistent.
-  const R1   sun_azimuth = -12 * PI / 180, sun_distance = 420;
-  const Pnt3 sun_position(from.x - sun_distance * std::sin(sun_azimuth), 24.5f,
-    from.z - sun_distance * std::cos(sun_azimuth));
-  scene->instances.emplace_back(scene->primitives[1],
-    translate(rotate(scale(R3(1.15f)), {0, 1, 0}, sun_azimuth), sun_position), air, air,
-    atmosphere);
+    scene->primitives[1], scale(sun_transform, R3(km)), vacuum, vacuum, Transform::I());
 
-  // Cumulus share a flat condensation level just under 1 km.
-  const R1   cumulus_base = 0.95f;
+  // Cumulus bases follow the Earth's curvature at an altitude just under 1 km.
   const Pnt3 teapot_center(0, cumulus_base + teapot_half.y, -4.5f);
   scene->instances.emplace_back(scene->primitives[0],
-    translate(scale(teapot_half), teapot_center), teapot, air, atmosphere);
+    cloudTransform(teapot_center.x, teapot_center.z, teapot_half, 0, cumulus_base), teapot, air,
+    atmosphere);
 
   // Reference proportions and shared medium for the sampled WDAS clouds.
   const R3      wdas_half    = 0.016f * R3(206.544f, 140.4f, 254.592f);
-  const R1      wdas_density = 0.05f * 206.544f / wdas_half.x;
+  const R1      wdas_density = per_km * 0.05f * 206.544f / wdas_half.x;
   const Medium &wdas = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f, 0,
     std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
     std::make_unique<NanoVDBVol<Spectrum>>(
@@ -494,9 +533,6 @@ std::unique_ptr<Scene> sunset(R1 time) {
 
   // WDAS instances share one density volume and majorant grid. Seeded Sobol-Owen samples set
   // position, size, modest axis stretches, and yaw; overlapping footprints are skipped.
-  const u32          cloud_seed    = static_cast<u32>(std::max(0.f, time));
-  const u32          cumulus_count = 32;
-  const R2           field_x(-60, 60), field_z(-400, -10);
   PaddedSobolSampler cloud_sampler(cloud_seed);
   struct Footprint { R1 x, z, radius; };
   std::vector<Footprint> footprints = {
@@ -506,9 +542,9 @@ std::unique_ptr<Scene> sunset(R1 time) {
     cloud_sampler.setSampleIdx(i);
     const R2   position = cloud_sampler.R2();
     const R4   shape    = cloud_sampler.R4();
-    const R1   x        = field_x[0] + (field_x[1] - field_x[0]) * position.x;
-    const R1   z        = field_z[0] + (field_z[1] - field_z[0]) * position.y;
-    const R1   size     = 2.3f + 0.4f * shape[0];
+    const R1   x    = cumulus_field_x.x + (cumulus_field_x.y - cumulus_field_x.x) * position.x;
+    const R1   z    = cumulus_field_z.x + (cumulus_field_z.y - cumulus_field_z.x) * position.y;
+    const R1   size = 2.3f + 0.4f * shape[0];
     const R3   half(size * wdas_half.x * (0.8f + 0.5f * shape[1]),
       size * wdas_half.y * (0.25f + 0.25f * shape[2]),
       size * wdas_half.z * (0.8f + 0.5f * shape[3]));
@@ -521,8 +557,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
     footprints.push_back({x, z, radius});
 
     scene->instances.emplace_back(scene->primitives[0],
-      translate(rotate(scale(half), {0, 1, 0}, yaw), {x, cumulus_base + half.y, z}), wdas, air,
-      atmosphere);
+      cloudTransform(x, z, half, yaw, cumulus_base), wdas, air, atmosphere);
     ++placed;
   }
   if (placed != cumulus_count)

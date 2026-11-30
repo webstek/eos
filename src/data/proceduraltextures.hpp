@@ -10,8 +10,11 @@
 #include "base/transport.hpp"
 #include "core/textures.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace eos {
@@ -337,6 +340,62 @@ public:
         0.25f * std::abs(2 * jade::noise(4.f * q) - 1)) /
       1.75f;
     return coefficient * (floor * cloud::ramp((field + amplitude * (billow - 0.3f)) / edge));
+  }
+};
+
+class SparseCloudTex : public Tex3D<Spectrum> {
+  CloudCoefficientTex cloud;
+  R3                  offset;
+  R1                  threshold;
+  R1                  frequency;
+
+public:
+  SparseCloudTex(
+    CloudType type, const Spectrum &coefficient, const R3 &offset, R1 threshold, R1 frequency)
+      : cloud(type, coefficient, offset, frequency), offset(offset), threshold(threshold),
+        frequency(frequency) {}
+
+  Spectrum eval(const R3 &uvw) const override {
+    const R1 weather =
+      jade::fbm(R3(5 * frequency * uvw.x + offset.x, 11, 5 * frequency * uvw.z + offset.z), 3);
+    return cloud.eval(uvw) * cloud::ramp((weather - threshold) / 0.07f);
+  }
+};
+
+class RadialAirTex : public Tex3D<Spectrum> {
+  R1       earth_radius, outer_radius;
+  Spectrum sea_level;
+
+public:
+  RadialAirTex(R1 earth_radius, R1 outer_radius, const Spectrum &sea_level)
+      : earth_radius(earth_radius), outer_radius(outer_radius), sea_level(sea_level) {}
+
+  Spectrum eval(const R3 &uvw) const override {
+    const R3 p        = (2.f * uvw - R3(1)) * outer_radius;
+    const R1 altitude = std::hypot(double(p.x), double(p.y), double(p.z)) - earth_radius;
+    return sea_level * std::exp(-std::max(0.f, altitude) / 20.f);
+  }
+};
+
+class SphericalCloudTex : public Tex3D<Spectrum> {
+  std::unique_ptr<Tex3D<Spectrum>> texture;
+  R1                               earth_radius, bottom, top;
+  R2                               field_x, field_z;
+
+public:
+  SphericalCloudTex(std::unique_ptr<Tex3D<Spectrum>> texture, R1 earth_radius, R1 bottom,
+    R1 top, const R2 &field_x, const R2 &field_z)
+      : texture(std::move(texture)), earth_radius(earth_radius), bottom(bottom), top(top),
+        field_x(field_x), field_z(field_z) {}
+
+  Spectrum eval(const R3 &uvw) const override {
+    const R3 p        = (2.f * uvw - R3(1)) * (earth_radius + top);
+    const R1 altitude = std::hypot(double(p.x), double(p.y), double(p.z)) - earth_radius;
+    if (p.y <= 0 || altitude <= bottom || altitude >= top) return Spectrum(0);
+    const R1 x = earth_radius * std::atan2(p.x, p.y);
+    const R1 z = earth_radius * std::atan2(p.z, p.y);
+    return texture->eval({(x - field_x.x) / (field_x.y - field_x.x),
+      (altitude - bottom) / (top - bottom), (z - field_z.x) / (field_z.y - field_z.x)});
   }
 };
 

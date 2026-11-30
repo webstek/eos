@@ -169,16 +169,19 @@ MajorantInfo HeterogeneousMedium::lookupMajorant(const Ray &ray) const {
   return {min(tf.x, tf.y, tf.z), maj_grid->data.at(idx.x, idx.y, idx.z)};
 }
 
-Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) const {
+TrInfo HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U, u8 i) const {
   NumSampler maj_sampler(hash(std::bit_cast<u32>(U)));
   maj_sampler.setSampleIdx(0);
-  u8          i  = static_cast<u8>(3 * maj_sampler.R1());
-  Attenuation Tr = 1;
-  R1          t  = 0;
+  Attenuation Tr    = 1;
+  R3          m_pdf = 1;
+  R1          t     = 0;
   while (Tr.nonzero()) { // ratio tracking
+    // Resample so pdf.avg() is the conditional mixture density at every step.
     const MajorantSampleCtx ctx = {ray, t, t_max};
     const auto              maj = sampleMajorant(ctx, i, maj_sampler.R1());
-    Tr *= maj.T_maj / maj.pdf.avg();
+    if (maj.pdf[i] == 0) { return {0, 0}; } // no connection
+    Tr *= maj.T_maj / maj.pdf[i];
+    m_pdf *= maj.pdf / maj.pdf[i];
     if (maj.exited) { break; }
     t = maj.t;
     if (!maj.intr) { continue; }
@@ -187,7 +190,7 @@ Attenuation HeterogeneousMedium::transmittance(const Ray &ray, R1 t_max, R1 U) c
     const Attenuation sigma_n = max(R3(0.f), (maj.sigma_maj - maj.intr->sigma_t()).val.rgb);
     Tr *= sigma_n;
   }
-  return Tr;
+  return {Tr, m_pdf};
 }
 
 MajorantSample HeterogeneousMedium::sampleMajorant(

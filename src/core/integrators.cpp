@@ -949,16 +949,17 @@ R1 BPTIntegrator::misWeight(u32 s, const Subpath &y, const LightSampleCtx &l_ctx
 }
 
 Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, const Subpath &y,
-  const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z,
+  const LightSampleCtx &l_ctx, const Vec3 &u_emission, u32 t, const Subpath &z, u8 i,
   const Attenuation &lambda_weight, NumSampler &sampler) const {
   if (s == 0 && t > 1) { // camera subpath becomes full path
     // *********************************************************
     /// @subsection area light emission from vertices on camera subpaths
-    const auto &z_t = z[t - 1];
-    const Radiance Le = z_t.v_info.intr.Le();
+    const auto    &z_t = z[t - 1];
+    const Radiance Le  = z_t.v_info.intr.Le();
     // Non-emitting endpoints can have zero PDFs, but cannot contribute to this strategy.
     if (!Le.nonzero()) { return 0; }
-    return misWeight(s, y, l_ctx, t, z) * Le * z_t.v_info.throughput;
+    return misWeight(s, y, l_ctx, t, z) * Le * z_t.v_info.throughput /
+           z_t.v_info.medium_pdf.avg();
 
   } else if (s == 1 && t > 1) { // connect camera subpath directly to light
     // *********************************************************
@@ -967,10 +968,10 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     if (z_t.delta()) { return 0; }
     const auto y_0 = y[0];
     if (y_0.l_info.light->infinite) { // infinite light, connect in same direction as emitted
-      ReqPtr<Light>     inf_light = y_0.l_info.light;
-      const R1          d         = aggregate->bounds().diameter();
-      const Attenuation Tr        = transmittance({z_t.p, -u_emission}, d, sampler);
-      if (!Tr.nonzero()) { return 0; } // connection occluded
+      ReqPtr<Light> inf_light = y_0.l_info.light;
+      const R1      d         = aggregate->bounds().diameter();
+      const auto    Tr_info   = transmittance({z_t.p, -u_emission}, d, sampler, i);
+      if (!Tr_info.Tr.nonzero()) { return 0; } // connection occluded
       const Vec3        w_i = z_t.basis.toBasis(-u_emission);
       const Vec3        w_o = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
       const Attenuation f_c = z_t.v_info.sf().f(w_i, w_o);
@@ -978,14 +979,15 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
       const R1          fs = z_t.onSurface() ? abs(w_i.z) : 1;
       if (!f_c.nonzero()) { return 0; }
       return misWeight(s, y, l_ctx, t, z, -u_emission, inf_light.ptr) * y_0.l_info.alphaL_1 *
-             Tr * fs * f_c * z_t.v_info.throughput;
+             Tr_info.Tr * fs * f_c * z_t.v_info.throughput /
+             (z_t.v_info.medium_pdf * Tr_info.m_pdf).avg();
     } else { // finite light
-      const Vec3        l  = y_0.p - z_t.p;
-      const R1          d2 = l.normSquared();
-      const R1          d  = sqrt(d2);
-      const Vec3        u  = l / d;
-      const Attenuation Tr = transmittance({z_t.p, u}, d - TOL, sampler);
-      if (!Tr.nonzero()) { return 0; } // connection obstructed
+      const Vec3 l       = y_0.p - z_t.p;
+      const R1   d2      = l.normSquared();
+      const R1   d       = sqrt(d2);
+      const Vec3 u       = l / d;
+      const auto Tr_info = transmittance({z_t.p, u}, d - TOL, sampler, i);
+      if (!Tr_info.Tr.nonzero()) { return 0; } // connection obstructed
       const Vec3        w_iz = z_t.basis.toBasis(u);
       const Vec3        w_oz = z_t.basis.toBasis(z[t - 2].p - z_t.p).normalized();
       const Vec3        w_oy = y_0.basis.toBasis(-u);
@@ -996,8 +998,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
       if (y_0.onSurface()) { G *= abs(w_oy.z); }
       if (z_t.onSurface()) { G *= abs(w_iz.z); }
       if (G == 0 || !f_c.nonzero()) { return 0; }
-      return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr * f_c *
-             z_t.v_info.throughput;
+      return misWeight(s, y, l_ctx, t, z) * y_0.l_info.alphaL_1 * f_l * G * Tr_info.Tr * f_c *
+             z_t.v_info.throughput / (z_t.v_info.medium_pdf * Tr_info.m_pdf).avg();
     }
   } else if (s > 1 && t == 1) { // connect light subpath to camera
     // *********************************************************
@@ -1007,8 +1009,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const CameraWeSampleCtx We_ctx    = {y_s.p, U_lens};
     const auto              We_sample = camera->sampleWe(We_ctx);
     if (!We_sample) { return 0; } // ray misses sensor
-    const Attenuation Tr = transmittance({y_s.p, We_sample->u}, We_sample->d - TOL, sampler);
-    if (!Tr.nonzero()) { return 0; }
+    const auto Tr_info = transmittance({y_s.p, We_sample->u}, We_sample->d - TOL, sampler, i);
+    if (!Tr_info.Tr.nonzero()) { return 0; }
     const N2          px  = film->pxOf(We_sample->uv_film);
     const Vec3        w_i = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
     const Vec3        w_o = y_s.basis.toBasis(We_sample->u);
@@ -1025,7 +1027,8 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
       u_esc     = (y[0].p - y[1].p).normalized();
     }
     Radiance L = lambda_weight * misWeight(s, y, l_ctx, t, z, u_esc, inf_light) *
-                 y_s.v_info.throughput * Tr * f_s * G * We_sample->We;
+                 y_s.v_info.throughput * Tr_info.Tr * f_s * G * We_sample->We /
+                 (y_s.v_info.medium_pdf * Tr_info.m_pdf).avg();
 
     // clamp to max contribution
     const R1 m = L.supNorm();
@@ -1040,12 +1043,12 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
     const auto &z_t = z[t - 1];
     const auto &y_s = y[s - 1];
     if (z_t.delta() || y_s.delta()) { return 0; } // specular vertex
-    const Vec3        l  = y_s.p - z_t.p;
-    const R1          d2 = l.normSquared();
-    const R1          d  = sqrt(d2);
-    const Vec3        u  = l / d;
-    const Attenuation Tr = transmittance({z_t.p, u}, d - TOL, sampler);
-    if (!Tr.nonzero()) { return 0; } // occluded connection
+    const Vec3 l       = y_s.p - z_t.p;
+    const R1   d2      = l.normSquared();
+    const R1   d       = sqrt(d2);
+    const Vec3 u       = l / d;
+    const auto Tr_info = transmittance({z_t.p, u}, d - TOL, sampler, i);
+    if (!Tr_info.Tr.nonzero()) { return 0; } // occluded connection
     const Vec3        w_iy = y_s.basis.toBasis(y[s - 2].p - y_s.p).normalized();
     const Vec3        w_oy = y_s.basis.toBasis(-u);
     const Vec3        w_iz = z_t.basis.toBasis(u);
@@ -1064,9 +1067,11 @@ Radiance BPTIntegrator::connectSubpathPrefix(Film *film, const N2 &px, u32 s, co
       inf_light = y[0].l_info.light.ptr;
       u_esc     = (y[0].p - y[1].p).normalized();
     }
+    const R1 total_media_pdf =
+      (y_s.v_info.medium_pdf * Tr_info.m_pdf * z_t.v_info.medium_pdf).avg();
 
     return misWeight(s, y, l_ctx, t, z, u_esc, inf_light) * y_s.v_info.throughput * f_y * G *
-           Tr * f_z * z_t.v_info.throughput;
+           Tr_info.Tr * f_z * z_t.v_info.throughput / total_media_pdf;
   }
   return 0;
 }
@@ -1099,6 +1104,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
 
   Attenuation beta      = alpha; // subpath throughput for RR
   R1          eta_scale = 1;     // ior scaling
+  R3          m_pdf     = 1;     // medium pdf for subpath
   u32         segs      = 0;     // number of segments
   while (true) {                 // extend path by up to n vertices
     const auto intr = aggregate->intersectSpectral(lambda, r, TOL, R1_SUP);
@@ -1106,14 +1112,13 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
       if (type == TransportType::IMPORTANCE) { return {}; } // terminate path
 
       // handle infinite lights
-      return {alpha, r};
+      return {alpha, r, m_pdf};
     }
 
     // account for participating media
     MediumInstance medium = intr->medium();
     bool           exited = false;
-    if (medium.scatters()) {
-      // delta tracking
+    if (medium.scatters()) { // delta tracking
       Attenuation Tr        = 1;
       bool        absorbed  = false;
       bool        scattered = false;
@@ -1121,10 +1126,14 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
       const R1    t_max     = intr->geom.t;
       NumSampler  maj_sampler(hash(std::bit_cast<u32>(sampler.R1())));
       maj_sampler.setSampleIdx(0);
-      while (true) { // delta tracking loop
+      while (true) { // interaction loop tracking loop
         const MajorantSampleCtx ctx        = {r, t, t_max};
         const auto              maj_sample = medium.sampleMajorant(ctx, i, maj_sampler.R1());
-        Tr *= maj_sample.T_maj / maj_sample.pdf.avg();
+        if (!maj_sample.intr) {
+          if (maj_sample.pdf[i] == 0) { return {}; } // terminate path on 0 pdf
+          Tr *= maj_sample.T_maj / maj_sample.pdf[i];
+          m_pdf *= maj_sample.pdf / maj_sample.pdf[i];
+        }
         if (maj_sample.exited) { // exited medium
           exited = true;
           alpha *= Tr;
@@ -1138,7 +1147,6 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
         exited            = false;
         const R1   p_abs  = maj_sample.intr->sigma_a[i] / maj_sample.sigma_maj[i];
         const R1   p_scat = maj_sample.intr->sigma_s[i] / maj_sample.sigma_maj[i];
-        const R1   p_null = max(0.f, 1.f - p_abs - p_scat);
         const R1   U_lobe = maj_sampler.R1();
         const Pnt3 p_intr = r(maj_sample.t);
         if (U_lobe < p_abs) { // absorption, end path at previous vertex
@@ -1150,14 +1158,17 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
           scattered = true;
 
           // update throughput tracking
-          const Attenuation throughput = Tr * maj_sample.intr->sigma_s / p_scat;
+          const Attenuation scatter = maj_sample.T_maj * maj_sample.intr->sigma_s;
+          if (scatter[i] == 0) { return {}; } // terminate path on 0 pdf
+          const Attenuation throughput = Tr * scatter / scatter[i];
           alpha *= throughput;
           beta *= throughput;
+          m_pdf *= scatter / scatter[i];
 
           if (++segs == max_segs) { // max length, add scattering endpoint
             absorbed = true;
             subp.emplace_back(
-              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha);
+              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha, m_pdf);
             break; // end path
           }
 
@@ -1168,7 +1179,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
           if (!pf_sample) { // no new direction, place endpoint vertex
             absorbed = true;
             subp.emplace_back(
-              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha);
+              VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha, m_pdf);
             break; // end path
           }
 
@@ -1179,7 +1190,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
           const R1   dPdSig_o    = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
           const R1   dPdSig_i    = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
           subp.emplace_back(VertexType::MEDIUM, p_intr, Basis::axes, maj_sample.intr.val, alpha,
-            dPdSig_o, dPdSig_i);
+            dPdSig_o, dPdSig_i, m_pdf);
 
           // update for next path segment
           alpha *= pf_sample->weight;
@@ -1190,16 +1201,20 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
           const Attenuation sigma_n = max(
             R3(0), (maj_sample.sigma_maj - maj_sample.intr->sigma_a - maj_sample.intr->sigma_s)
                      .val.rgb);
-          Tr *= sigma_n / p_null;
+          const Attenuation null = maj_sample.T_maj * sigma_n;
+          if (null[i] == 0) { return {}; } // terminate path on 0 pdf
+          Tr *= null / null[i];
+          m_pdf *= null / null[i];
         }
       }
       if (absorbed) { break; }     // end path
       if (scattered) { continue; } // skip surface scattering
     } else {
       exited               = true;
-      const Attenuation Tr = medium.transmittance(r, intr->geom.t, sampler.R1());
-      alpha *= Tr;
-      beta *= Tr;
+      const TrInfo Tr_info = medium.transmittance(r, intr->geom.t, sampler.R1());
+      m_pdf *= Tr_info.m_pdf;
+      alpha *= Tr_info.Tr;
+      beta *= Tr_info.Tr;
     }
 
     if (!intr->surf && exited) { // volume boundary without surface, continue path
@@ -1216,7 +1231,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
 
     // going to place a vertex, increment segments
     if (++segs == max_segs) { // max length reached, place endpoint vertex
-      subp.emplace_back(v_type, p, basis, s_intr, alpha);
+      subp.emplace_back(v_type, p, basis, s_intr, alpha, m_pdf);
       break;
     }
 
@@ -1224,7 +1239,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
     const Vec3 w_prev    = basis.toBasis(-r.u);
     const auto sf_sample = sf.sampleDir(w_prev, sampler.R1(), sampler.R2(), type);
     if (!sf_sample || !sf_sample->weight.nonzero()) { // no scattering, keep the endpoint
-      subp.emplace_back(v_type, p, basis, s_intr, alpha);
+      subp.emplace_back(v_type, p, basis, s_intr, alpha, m_pdf);
       break;
     }
 
@@ -1240,7 +1255,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
     if (segs > 2) {
       p_RR = min(beta.supNorm() * eta_scale, 1.f);
       if (sampler.R1() >= p_RR) { // subpath terminated
-        subp.emplace_back(v_type, p, basis, s_intr, alpha);
+        subp.emplace_back(v_type, p, basis, s_intr, alpha, m_pdf);
         break;
       }
       beta *= 1 / p_RR;
@@ -1250,7 +1265,7 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
     const R1 dPdSig_prev = (s_intr.delta ? 1 : sf.pdfDir(w_prev, w_next, type)) / abs(w_prev.z);
     const R1 dPdSig_o    = type == TransportType::RADIANCE ? dPdSig_prev : dPdSig_next;
     const R1 dPdSig_i    = type == TransportType::RADIANCE ? dPdSig_next : dPdSig_prev;
-    subp.emplace_back(v_type, p, basis, s_intr, alpha, dPdSig_o, dPdSig_i);
+    subp.emplace_back(v_type, p, basis, s_intr, alpha, dPdSig_o, dPdSig_i, m_pdf);
 
     // update for next vertex
     alpha *= sf_sample->weight / p_RR;
@@ -1259,24 +1274,30 @@ Option<BPTIntegrator::EscapeInfo> BPTIntegrator::randomWalk(Subpath &subp, const
   return {};
 }
 
-Attenuation BPTIntegrator::transmittance(const Ray &ray, R1 d_max, NumSampler &sampler) const {
-  Ray         r = ray;
-  Attenuation T = 1;
-  R1          d = d_max;
+TrInfo BPTIntegrator::transmittance(const Ray &ray, R1 d_max, NumSampler &sampler, u8 i) const {
+  Ray    r = ray;
+  R1     d = d_max;
+  TrInfo info;
 
   while (true) {
     const auto intr = aggregate->intersect(r, TOL);
-    if (!intr) { return T; }       // escaped scene
+    if (!intr) { break; }          // escaped scene
     if (intr->geom.t >= d - TOL) { // last segment
-      return T * intr->medium().transmittance(r, d, sampler.R1());
+      const auto seg_info = intr->medium().transmittance(r, d, sampler.R1(), i);
+      info.Tr *= seg_info.Tr;
+      info.m_pdf *= seg_info.m_pdf;
+      break;
     }
-    if (intr->surf) { return 0; } // obstructed
+    if (intr->surf) { return {0, 0}; } // obstructed
 
     // changes medium
-    T *= intr->medium().transmittance(r, intr->geom.t, sampler.R1());
+    const auto seg_info = intr->medium().transmittance(r, intr->geom.t, sampler.R1(), i);
+    info.Tr *= seg_info.Tr;
+    info.m_pdf *= seg_info.m_pdf;
     d -= intr->geom.t + TOL;
     r = intr->continueRay(r);
   }
+  return info;
 }
 
 void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) const {
@@ -1337,8 +1358,8 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
   for (u32 c = 0; c < CSUBPATHS; c++) {
     for (u32 t = 2; t <= csubps[c].size(); t++) {
       if (t - 1 <= max_segs) {
-        L_s0 += connectSubpathPrefix(
-          film, px, 0, lsubps[0], ls_ctx, emission_dirs[0], t, csubps[c], w_lmda, sampler);
+        L_s0 += connectSubpathPrefix(film, px, 0, lsubps[0], ls_ctx, emission_dirs[0], t,
+          csubps[c], channel, w_lmda, sampler);
       }
     }
     if (escapes[c] && csubps[c].size() <= max_segs) { // contribution from infinite lights
@@ -1346,7 +1367,8 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
       for (const auto inf_light : infinite_lights) {
         L_s0 += escapes[c]->throughput * inf_light->Le(escapes[c]->ray) *
                 misWeight(0, nopath, ls_ctx, csubps[c].size() + 1, csubps[c], escapes[c]->ray.u,
-                  inf_light.ptr);
+                  inf_light.ptr) /
+                escapes[c]->m_pdf.avg();
       }
     }
   }
@@ -1358,8 +1380,8 @@ void BPTIntegrator::integrate(Film *film, const N2 &px, NumSampler &sampler) con
     for (u32 s = 1; s <= lsubps[l].size(); s++) {
       for (u32 t = 1; t <= csubps[c].size(); t++) {
         if (s + t - 1 <= max_segs) {
-          L_s1 += connectSubpathPrefix(
-            film, px, s, lsubps[l], ls_ctx, emission_dirs[l], t, csubps[c], w_lmda, sampler);
+          L_s1 += connectSubpathPrefix(film, px, s, lsubps[l], ls_ctx, emission_dirs[l], t,
+            csubps[c], channel, w_lmda, sampler);
         }
       }
     }

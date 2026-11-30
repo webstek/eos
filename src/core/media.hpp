@@ -49,6 +49,20 @@ struct TransferSample {
   Option<PhaseFunction> pf      = {}; ///< phase function at p, exists if .type is SCATTERED
 };
 
+/// @brief transmittance and media density / selected-channel density
+struct TrInfo {
+  Attenuation Tr    = 1;
+  R3          m_pdf = 1;
+
+  operator Attenuation() const { return Tr; }
+};
+
+/// @brief majorant info for some ray
+struct MajorantInfo {
+  R1       dist;      ///< length of the majorant
+  Spectrum sigma_maj; ///< majorant
+};
+
 /// @brief majorant sample context
 struct MajorantSampleCtx {
   const Ray &ray;   ///< ray to look along
@@ -56,18 +70,12 @@ struct MajorantSampleCtx {
   R1         t_max; ///< total bounding maximum distance
 };
 
-/// @brief majorant info for some ray
-struct MajorantInfo {
-  R1          dist;      ///< length of the majorant
-  Attenuation sigma_maj; ///< majorant
-};
-
 /// @brief majorant sample information
 struct MajorantSample {
   R3                        pdf;       ///< per-channel pdf
   R1                        t;         ///< distance along context ray
   Attenuation               T_maj;     ///< transmittance from t_min to t
-  Attenuation               sigma_maj; ///< majorant between t_min and t
+  Spectrum                  sigma_maj; ///< majorant between t_min and t
   Option<MediumInteraction> intr;      ///< optional medium interaction along majorant
   bool                      exited;    ///< true if sample exited the medium
 
@@ -112,7 +120,7 @@ public:
     return lambda > 0 ? cauchy_A + cauchy_B / (lambda * lambda) : cauchy_A;
   }
   /// @brief evaluate the transmittance along a ray segment
-  virtual Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U = 0) const = 0;
+  virtual TrInfo transmittance(const Ray &ray, R1 t_max, R1 U = 0, u8 channel = 0) const = 0;
   /// @brief sample the transfer of a ray through the medium
   virtual TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const = 0;
@@ -124,11 +132,11 @@ struct MediumInstance {
   ReqPtr<Medium> medium;                 ///< pointer to medium properties
   Transform      trans = Transform::I(); ///< medium to world-space transform
 
-  R1          ior(R1 lambda) const { return medium->ior(lambda); }
-  bool        scatters() const { return medium->scatters; }
-  Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const {
+  R1     ior(R1 lambda) const { return medium->ior(lambda); }
+  bool   scatters() const { return medium->scatters; }
+  TrInfo transmittance(const Ray &ray, R1 t_max, R1 U = 0, u8 channel = 0) const {
     const Ray &r = trans.inverse(ray);
-    return medium->transmittance(r, t_max, U);
+    return medium->transmittance(r, t_max, U, channel);
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular = 0, const Pnt3 &p = {0, 0, 0}) const {
@@ -149,8 +157,9 @@ class VacuumMedium : public Medium {
 public:
   VacuumMedium() { cauchy_A = 1.0; }
 
-  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
-    return 1;
+  inline TrInfo transmittance(
+    const Ray &ray, R1 t_max, R1 U = 0, u8 channel = 0) const override {
+    return {1, 1};
   }
   inline TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist,
     R1 U_type, R1 U_equiangular, const Pnt3 &p) const override {
@@ -174,8 +183,9 @@ public:
     cauchy_B = B;
   }
 
-  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
-    return exp(-sigma_a * t_max);
+  inline TrInfo transmittance(
+    const Ray &ray, R1 t_max, R1 U = 0, u8 channel = 0) const override {
+    return {exp(-sigma_a * t_max), 1};
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular, const Pnt3 &p) const override;
@@ -200,8 +210,9 @@ public:
     scatters = true;
   }
 
-  inline Attenuation transmittance(const Ray &ray, R1 t_max, R1 U = 0) const override {
-    return exp(-sigma_t * t_max);
+  inline TrInfo transmittance(
+    const Ray &ray, R1 t_max, R1 U = 0, u8 channel = 0) const override {
+    return {exp(-sigma_t * t_max), 1};
   }
   TransferSample sampleTransfer(const Ray &ray, R1 t_max, u8 channel, R1 U_dist, R1 U_type,
     R1 U_equiangular, const Pnt3 &p) const override;
@@ -264,7 +275,7 @@ public:
     return {L_e, sigma_a->at(uvw), sigma_s->at(uvw), pf};
   }
 
-  Attenuation    transmittance(const Ray &ray, R1 t_max, R1 U) const override;
+  TrInfo         transmittance(const Ray &ray, R1 t_max, R1 U, u8 channel) const override;
   MajorantSample sampleMajorant(
     const MajorantSampleCtx &ctx, u8 channel, R1 U_t) const override;
 
