@@ -369,11 +369,11 @@ std::unique_ptr<Scene> sunset(R1 time) {
     R3 noise_offset;
   };
   const LayerField stratocumulus_field = {
-    {-120, 120}, {-180, 60}, 10.15f, 11.05f, 0.8f, 0.63f, 6, {2.4f, 0, 0.5f}};
+    {-120, 120}, {-180, 60}, 8.15f, 9.95f, 0.8f, 0.63f, 3, {2.4f, 0, 0.5f}};
   const LayerField cirrus_field = {
-    {-160, 160}, {-240, 80}, 14.9f, 16.1f, 0.8f, 0, 12, {4.1f, 0, 2.3f}};
+    {-160, 160}, {-220, 80}, 16.9f, 18.1f, 0.8f, 0, 9, {4.1f, 0, 2.3f}};
   const u32 cumulus_count = 6;
-  const R2  cumulus_field_x(-80, 70), cumulus_field_z(-80, -15);
+  const R2  cumulus_field_x(-85, 65), cumulus_field_z(-80, -15);
   const R1  cumulus_base = 0.95f;
   const u32 cloud_seed   = static_cast<u32>(std::max(0.f, time));
 
@@ -463,7 +463,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const R1      sun_distance_factor = 6; // >= 1; scales distance and size, not radiance.
   if (!std::isfinite(sun_distance_factor) || sun_distance_factor < 1)
     throw std::invalid_argument("sun distance factor must be finite and at least 1");
-  const R1     sun_radiance = 2e4f, sun_focus_power = 2;
+  const R1     sun_radiance = 4e4f, sun_focus_power = 2;
   // Elevation is relative to the local x-z horizontal, independent of the camera's tilt.
   const R1     sun_azimuth = -14.5 * PI / 180, sun_elevation = 0.4 * PI / 180;
   const Vec3   sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
@@ -515,7 +515,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
 
   const Pnt3      sun_position = from + sun_distance * sun_direction;
   const Transform sun_orientation =
-    rotate(look(Pnt3(0), sun_direction, {0, 1, 0}), sun_direction, PI / 4);
+    rotate(look(Pnt3(0), sun_direction, {0, 1, 0}), sun_direction, PI / 5);
   const Transform sun_transform =
     translate(scale(sun_orientation, R3(sun_half_size)), sun_position);
   scene->instances.emplace_back(
