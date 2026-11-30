@@ -373,7 +373,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const LayerField cirrus_field = {
     {-160, 160}, {-240, 80}, 14.9f, 16.1f, 0.8f, 0, 12, {4.1f, 0, 2.3f}};
   const u32 cumulus_count = 6;
-  const R2  cumulus_field_x(-70, 60), cumulus_field_z(-100, -15);
+  const R2  cumulus_field_x(-80, 70), cumulus_field_z(-80, -15);
   const R1  cumulus_base = 0.95f;
   const u32 cloud_seed   = static_cast<u32>(std::max(0.f, time));
 
@@ -396,9 +396,9 @@ std::unique_ptr<Scene> sunset(R1 time) {
     return scale(
       translate(orientation, earth_center + (earth_radius + base + half.y) * up), R3(km));
   };
-  const Pnt3 from(1, 0.0002, 8), to(0, 3, -0.5f);
+  const Pnt3 from(1, 0.0002, 8), to(0, 2.6, -0.5f);
   scene->camera = std::make_unique<PerspectiveCamera>(look(km * from, km * to, {0, 1, 0}),
-    km * R2(0.024f * 16.f / 9.f, 0.024f), km * 0.025f, km * (to - from).norm());
+    km * R2(0.024f * 16.f / 9.f, 0.024f), km * 0.026f, km * (to - from).norm());
 
   const Medium  &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
   // Approximate sea-level Rayleigh coefficients at red, green and blue wavelengths, in km^-1.
@@ -437,7 +437,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const R1      teapot_width = 8;
   const R3      teapot_half  = 0.5f * teapot_width * R3(1, 281.f / 539.f, 365.f / 539.f);
   // Matches the optical thickness of objMaterialTest's 6.5 m teapot cloud.
-  const R1      teapot_density = per_km * 5.f * 3.25f / teapot_half.x;
+  const R1      teapot_density = per_km * 9.f * 3.25f / teapot_half.x;
   const Medium &teapot = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
     0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
     std::make_unique<NanoVDBVol<Spectrum>>(
@@ -463,9 +463,9 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const R1      sun_distance_factor = 6; // >= 1; scales distance and size, not radiance.
   if (!std::isfinite(sun_distance_factor) || sun_distance_factor < 1)
     throw std::invalid_argument("sun distance factor must be finite and at least 1");
-  const R1     sun_radiance = 2e5f, sun_focus_power = 2;
+  const R1     sun_radiance = 2e4f, sun_focus_power = 2;
   // Elevation is relative to the local x-z horizontal, independent of the camera's tilt.
-  const R1     sun_azimuth = -15 * PI / 180, sun_elevation = 0.4 * PI / 180;
+  const R1     sun_azimuth = -14.5 * PI / 180, sun_elevation = 0.4 * PI / 180;
   const Vec3   sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
     std::sin(sun_elevation), -std::cos(sun_azimuth) * std::cos(sun_elevation))
                                  .normalized();
@@ -1066,7 +1066,7 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
   bool        rotate_y_up = false;
   std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.01f)));
   if (variant == ObjMaterialVariant::MILLED) {
-    obj_path    = "./assets/meshes/teapot_metal_milled.obj";
+    obj_path    = "./assets/meshes/teapot_metal_milled_hires.obj";
     obj_surface = std::make_unique<Conductor>(constTex<R2>(R2(0.1f)),
       constTex(R3(0.86f, 0.42f, 0.34f)), constTex(R3(0.99f, 0.88f, 0.50f)));
   } else if (variant == ObjMaterialVariant::DRAGON) {
