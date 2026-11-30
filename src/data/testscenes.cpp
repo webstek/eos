@@ -1067,8 +1067,8 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
   std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.01f)));
   if (variant == ObjMaterialVariant::MILLED) {
     obj_path    = "./assets/meshes/teapot_metal_milled.obj";
-    obj_surface = std::make_unique<Conductor>(constTex<R2>(R2(0.1f)),
-      constTex(R3(0.86f, 0.42f, 0.34f)), constTex(R3(0.99f, 0.88f, 0.50f)));
+    obj_surface = std::make_unique<Conductor>(constTex<R2>(R2(0.01f, 0.15)),
+      constTex(R3(0.86f, 0.42f, 0.34f)), constTex(R3(0.01f, 0.88f, 0.88f)));
   } else if (variant == ObjMaterialVariant::DRAGON) {
     obj_path    = "./assets/meshes/dragon_uv.obj";
     rotate_y_up = false;
