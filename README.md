@@ -73,6 +73,7 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 | `-t` | `0` | Floating-point animation time passed to the scene function |
 | `--animate` | off | Render an image sequence; excludes `-t` |
 | `--frame` | `0` | First frame to render (zero-based); requires `--animate` |
+| `--frame-count` | unlimited | Maximum number of frames to render; requires `--animate` |
 | `--time-start` | `0` | Initial scene time; requires `--animate` |
 | `--time-end` | `1` | Exclusive final scene time; requires `--animate` |
 | `--duration` | `4` | Positive playback duration in seconds; requires `--animate` |
@@ -81,9 +82,14 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 Integrator names are case-insensitive. `SBPT` remains available for compatibility but is deprecated.
 
 Built-in scene names are case-insensitive: `sunset`, `studio`, `cloud-teapot`, `jade-teapot`,
-`crystal-teapot`, `milled-teapot`, `wdas-cloud`, `volume-caustic`, `sphere-trio`, `material-test`, `dragon`,
+`crystal-teapot`, `milled-teapot`, `teapot-group`, `wdas-cloud`, `volume-caustic`, `sphere-trio`, `material-test`, `dragon`,
 `xyzrgb-dragon`, `armadillo`, `material-series`, `darkmoon`, `gold-teapot-box`, and `veach-ajar`.
-`teapot-group` is reserved for a future scene and reports an error until implemented.
+`teapot-group`.
+
+```sh
+./bin/eos --scene-function teapot-group -x 800 -y 450 --animate \
+  --integrator svpt -b 64 -s 64 --out_path img/teapots.png
+```
 
 ### Animation Example
 

@@ -38,6 +38,9 @@ std::unique_ptr<Scene> materialTest(R1 time);
 /// @brief Alias for objMaterialCloudTeapot
 std::unique_ptr<Scene> objMaterialTest(R1 time);
 
+/// @brief Four teapots under one area light; time 0..1 dollies from 1/3 to 7/8 frame width
+std::unique_ptr<Scene> materialSeries(R1 time);
+
 /// @brief Material studies; time is the camera's turntable fraction (one turn per unit)
 std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time);
 std::unique_ptr<Scene> objMaterialJadeTeapot(R1 time);

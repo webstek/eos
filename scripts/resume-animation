@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (($# == 0)); then
+    echo "Usage: $0 OUTPUT_DIRECTORY [--portion N/TOTAL] [eos arguments...]" >&2
+    exit 1
+fi
+
+output_dir=$1
+shift
+duration=4
+fps=24
+portion=1/1
+render_args=()
+
+while (($#)); do
+    case $1 in
+        --portion)
+            if (($# < 2)); then
+                echo "Missing value for $1" >&2
+                exit 1
+            fi
+            portion=$2
+            shift 2
+            ;;
+        --portion=*)
+            portion=${1#*=}
+            shift
+            ;;
+        --duration|--fps)
+            if (($# < 2)); then
+                echo "Missing value for $1" >&2
+                exit 1
+            fi
+            if [[ $1 == --duration ]]; then duration=$2; else fps=$2; fi
+            render_args+=("$1" "$2")
+            shift 2
+            ;;
+        --duration=*)
+            duration=${1#*=}
+            render_args+=("$1")
+            shift
+            ;;
+        --fps=*)
+            fps=${1#*=}
+            render_args+=("$1")
+            shift
+            ;;
+        -o*|--out_path|--out_path=*|--frame|--frame=*|--frame-count|--frame-count=*)
+            echo "$1 is controlled by resume-animation; omit it." >&2
+            exit 1
+            ;;
+        --animate)
+            shift
+            ;;
+        *)
+            render_args+=("$1")
+            shift
+            ;;
+    esac
+done
+
+if [[ ! $portion =~ ^([1-9][0-9]{0,9})/([1-9][0-9]{0,9})$ ]]; then
+    echo "Invalid --portion: expected N/TOTAL with 1 <= N <= TOTAL <= 4294967295." >&2
+    exit 1
+fi
+part=${BASH_REMATCH[1]}
+parts=${BASH_REMATCH[2]}
+if ((part > parts || parts > 4294967295)); then
+    echo "Invalid --portion: expected N/TOTAL with 1 <= N <= TOTAL <= 4294967295." >&2
+    exit 1
+fi
+
+if ! frame_count=$(LC_ALL=C awk -v duration="$duration" -v fps="$fps" '
+    function positive_number(value) {
+        return value ~ /^([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$/ && value + 0 > 0
+    }
+    BEGIN {
+        if (!positive_number(duration) || !positive_number(fps)) exit 1
+        frames = duration * fps
+        if (!(frames > 0 && frames <= 4294967295)) exit 1
+        count = int(frames)
+        if (count < frames) ++count
+        printf "%.0f\n", count
+    }
+'); then
+    echo "Invalid --duration or --fps: expected positive numbers with at most 4294967295 frames." >&2
+    exit 1
+fi
+
+mkdir -p -- "$output_dir"
+missing_frames=()
+for ((frame = 0; frame < frame_count; ++frame)); do
+    printf -v image '%s/frame-%06d.png' "$output_dir" "$frame"
+    if [[ ! -f $image ]]; then
+        missing_frames+=("$frame")
+    fi
+done
+
+# Snapshot the missing frames before rendering so assignments do not shift.
+missing_count=${#missing_frames[@]}
+per_part=$((missing_count / parts))
+extra=$((missing_count % parts))
+start=$(((part - 1) * per_part + (part - 1 < extra ? part - 1 : extra)))
+end=$((start + per_part + (part <= extra ? 1 : 0)))
+
+for ((index = start; index < end; ++index)); do
+    frame=${missing_frames[index]}
+    printf -v image '%s/frame-%06d.png' "$output_dir" "$frame"
+    if [[ -f $image ]]; then
+        continue
+    fi
+    echo "Rendering missing frame $frame/$((frame_count - 1))"
+    ./bin/eos "${render_args[@]}" --animate \
+        -o "$output_dir/frame.png" --frame "$frame" --frame-count 1
+    if [[ ! -f $image ]]; then
+        echo "Renderer did not produce $image" >&2
+        exit 1
+    fi
+done

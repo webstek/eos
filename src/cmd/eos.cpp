@@ -40,6 +40,7 @@ int main(int argc, char *argv[]) {
 
   // animation options
   eos::AnimationConfig animation;
+  eos::u32             frame_count = 0;
 
   // integrator options
   eos::PathIntegratorType integrator_type = eos::PathIntegratorType::BPT;
@@ -73,7 +74,7 @@ int main(int argc, char *argv[]) {
     {"jade-teapot", eos::objMaterialJadeTeapot},
     {"crystal-teapot", eos::objMaterialCrystalTeapot},
     {"milled-teapot", eos::objMaterialMilledTeapot},
-    {"teapot-group", nullptr},
+    {"teapot-group", eos::materialSeries},
     {"wdas-cloud", eos::wdasCloud},
     {"volume-caustic", eos::volumeCaustic},
     {"sphere-trio", eos::sphereTrio},
@@ -101,6 +102,9 @@ int main(int argc, char *argv[]) {
     ->check(CLI::NonNegativeNumber)
     ->needs(animate)
     ->capture_default_str();
+  app.add_option("--frame-count", frame_count, "Maximum number of animation frames to render")
+    ->check(CLI::PositiveNumber)
+    ->needs(animate);
   app.add_option("--time-start", animation.time_start, "Initial scene animation parameter")
     ->needs(animate)
     ->capture_default_str();
@@ -173,7 +177,8 @@ int main(int argc, char *argv[]) {
     eos.loadScene();      // load initial scene, builds BVHs, etc.
 
     eos::u32 n_frames = static_cast<eos::u32>(std::ceil(animation.duration * animation.fps));
-    for (eos::u32 i = animation.frame; i < n_frames; ++i) { // for each frame
+    for (eos::u32 i = animation.frame;
+         i < n_frames && (frame_count == 0 || i - animation.frame < frame_count); ++i) {
       eos::R1 t = t_start + t_interval * (i / static_cast<eos::R1>(n_frames));
 
       // update per-frame config

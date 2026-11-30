@@ -1053,9 +1053,8 @@ enum class ObjMaterialVariant {
   ARMADILLO
 };
 
-static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant variant) {
-  auto scene = std::make_unique<Scene>();
-
+static Bounds addObjMaterialStudy(
+  Scene &scene, ObjMaterialVariant variant, R1 scene_scale, const Vec3 &offset = R3(0)) {
   const bool  cloud_teapot   = variant == ObjMaterialVariant::CLOUD;
   const bool  jade_teapot    = variant == ObjMaterialVariant::JADE;
   const bool  crystal_teapot = variant == ObjMaterialVariant::CRYSTAL;
@@ -1086,8 +1085,8 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
   }
   std::unique_ptr<Medium> obj_interior;
   if (cloud_teapot) {
-    auto density =
-      std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/teapot_cloud.nvdb", R3(25));
+    auto density = std::make_unique<NanoVDBVol<Spectrum>>(
+      "./assets/volumes/teapot_cloud.nvdb", R3(25 / scene_scale));
     obj_interior = std::make_unique<HeterogeneousMedium>(1.f, 0,
       std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
       std::move(density), HenyeyGreensteinPF(0.8f), N3(32), 1.1f, 12);
@@ -1103,13 +1102,74 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
   }
   const auto *obj_mat  = obj_surface.get();
   const auto &interior = *obj_interior;
-  scene->materials.emplace_back(std::move(obj_surface));
-  scene->media.emplace_back(std::move(obj_interior));
-  scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  const auto &vacuum = *scene->media.back();
-  scene->media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
-  const auto &pedestal_interior = *scene->media.back();
+  scene.materials.emplace_back(std::move(obj_surface));
+  scene.media.emplace_back(std::move(obj_interior));
+  const auto &vacuum = *scene.media.emplace_back(std::make_unique<VacuumMedium>());
+  const auto &pedestal_interior =
+    *scene.media.emplace_back(std::make_unique<NonScatteringMedium>(1.7f, 0, 0, 0));
+  const auto *obj_geometry =
+    scene.geometry
+      .emplace_back(std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(obj_path)))
+      .get();
+  const auto *cube =
+    scene.geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()))
+      .get();
+  const auto *pedestal_material =
+    scene.materials
+      .emplace_back(std::make_unique<Conductor>(
+        constTex<R2>(R2(0.1f)), constTex(R3(0.55, 0.35, 0.16)), constTex(R3(0.80, 0.58, 0.34))))
+      .get();
+  const auto obj_prim = scene.primitives.size();
+  scene.primitives.emplace_back(obj_geometry, Surface(obj_mat, nullptr));
+  scene.primitives.emplace_back(cube, Surface(pedestal_material, nullptr));
+  scene.primitives.emplace_back(cube);
 
+  const R3        pedestal_half = scene_scale * R3(3.2f, 3.2f, 0.4f);
+  const Bounds    obj_bounds    = obj_geometry->bounds();
+  const R1        obj_rotation  = rotate_y_up ? PI_2 : 0;
+  const R1        azimuth       = variant == ObjMaterialVariant::DRAGON      ? PI_2
+                                  : variant == ObjMaterialVariant::ARMADILLO ? PI
+                                                                             : 0;
+  const Transform obj_orientation =
+    rotate(rotate(Transform::I(), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
+  const Bounds oriented_bounds = obj_orientation.forward(obj_bounds);
+  const R3     oriented_size   = oriented_bounds.ub - oriented_bounds.lb;
+  const R1 obj_scale = scene_scale * (variant == ObjMaterialVariant::ARMADILLO ? 4.7f : 6.f) /
+                       std::max({oriented_size.x, oriented_size.y, oriented_size.z});
+  const Transform obj_transform =
+    rotate(rotate(scale(obj_scale), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
+  const Bounds transformed_bounds = obj_transform.forward(obj_bounds);
+  const Vec3   obj_offset =
+    offset + Vec3(-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
+               2 * pedestal_half.z - transformed_bounds.lb.z +
+                 (jade_teapot ? 0.001f : 0.005f * scene_scale));
+  scene.instances.emplace_back(scene.primitives[obj_prim + 1],
+    translate(scale(pedestal_half), offset + Vec3(0, 0, pedestal_half.z)), pedestal_interior,
+    vacuum, Transform::I());
+  if (cloud_teapot) {
+    const R3 cloud_half =
+      scene_scale * R3(3.25f, 3.25f * (281.f / 539.f), 3.25f * (365.f / 539.f));
+    return scene.instances
+      .emplace_back(scene.primitives[obj_prim + 2],
+        translate(rotate(scale(cloud_half), {1, 0, 0}, PI_2),
+          offset + Vec3(-0.10f * scene_scale, 0, 0.805f * scene_scale + cloud_half.y)),
+        interior, vacuum, Transform::I())
+      .bounds();
+  }
+  auto &obj = scene.instances.emplace_back(scene.primitives[obj_prim],
+    translate(obj_transform, obj_offset), jade_teapot || crystal_teapot ? interior : vacuum,
+    vacuum, Transform::I());
+  if (jade_teapot) {
+    // Keep medium coordinates in meters instead of inheriting the mesh's scale.
+    obj.media.interior.trans = translate(obj_offset);
+  }
+  return obj.bounds();
+}
+
+static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant variant) {
+  auto scene = std::make_unique<Scene>();
+  scene->primitives.reserve(5);
+  const bool jade_teapot = variant == ObjMaterialVariant::JADE;
   const R1   scene_scale = jade_teapot ? 0.02f : 1.f;
   const Pnt3 start       = scene_scale * Pnt3(8.5f, -17.f, 8.5f);
   const Pnt3 to          = scene_scale * Pnt3(0, 0, 2.1f);
@@ -1130,75 +1190,30 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
   scene->camera =
     std::make_unique<PerspectiveCamera>(look(from, to), film_dim, focal_length, focus_dist);
 
-  scene->geometry.emplace_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>(obj_path)));
-  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
-  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
-  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
-
-  scene->materials.emplace_back(std::make_unique<Conductor>(
-    constTex<R2>(R2(0.1f)), constTex(R3(0.55, 0.35, 0.16)), constTex(R3(0.80, 0.58, 0.34))));
-  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f))));
-  scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
+  addObjMaterialStudy(*scene, variant, scene_scale);
+  const auto &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  const auto *ground =
+    scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()))
+      .get();
+  const auto *sphere =
+    scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()))
+      .get();
+  const auto *ground_material =
+    scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f)))).get();
+  const auto *light_material =
+    scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))).get();
 
   auto  overhead_light = std::make_unique<AreaLight>(Radiance(15), false);
   auto *light          = overhead_light.get();
   scene->lights.emplace_back(std::move(overhead_light));
 
-  scene->primitives.emplace_back(scene->geometry[0].get(), Surface(obj_mat, nullptr));
-  scene->primitives.emplace_back(
-    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
-  scene->primitives.emplace_back(
-    scene->geometry[2].get(), Surface(scene->materials[2].get(), nullptr));
-  scene->primitives.emplace_back(
-    scene->geometry[3].get(), Surface(scene->materials[3].get(), light));
-  scene->primitives.emplace_back(scene->geometry[1].get());
-
-  const R3        pedestal_half = scene_scale * R3(3.2f, 3.2f, 0.4f);
-  const Bounds    obj_bounds    = scene->geometry[0]->bounds();
-  const R1        obj_rotation  = rotate_y_up ? PI_2 : 0;
-  const R1        azimuth       = variant == ObjMaterialVariant::DRAGON      ? PI_2
-                                  : variant == ObjMaterialVariant::ARMADILLO ? PI
-                                                                             : 0;
-  const Transform obj_orientation =
-    rotate(rotate(Transform::I(), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
-  const Bounds oriented_bounds = obj_orientation.forward(obj_bounds);
-  const R3     oriented_size   = oriented_bounds.ub - oriented_bounds.lb;
-  const R1 obj_scale = scene_scale * (variant == ObjMaterialVariant::ARMADILLO ? 4.7f : 6.f) /
-                       std::max({oriented_size.x, oriented_size.y, oriented_size.z});
-  const Transform obj_transform =
-    rotate(rotate(scale(obj_scale), {1, 0, 0}, obj_rotation), {0, 0, 1}, azimuth);
-  const Bounds transformed_bounds = obj_transform.forward(obj_bounds);
-  const Vec3   obj_offset = {-transformed_bounds.centroid().x, -transformed_bounds.centroid().y,
-    2 * pedestal_half.z - transformed_bounds.lb.z + (jade_teapot ? 0.001f : 0.005f)};
-  const Transform obj_to_world = translate(obj_transform, obj_offset);
-  scene->instances.emplace_back(scene->primitives[1],
-    translate(scale(pedestal_half), {0, 0, pedestal_half.z}), pedestal_interior, vacuum,
-    Transform::I());
-  scene->instances.emplace_back(scene->primitives[2],
-    scale({60 * scene_scale, 60 * scene_scale, 1}), vacuum, vacuum, Transform::I());
+  scene->primitives.emplace_back(ground, Surface(ground_material, nullptr));
+  scene->primitives.emplace_back(sphere, Surface(light_material, light));
   scene->instances.emplace_back(scene->primitives[3],
+    scale({60 * scene_scale, 60 * scene_scale, 1}), vacuum, vacuum, Transform::I());
+  scene->instances.emplace_back(scene->primitives[4],
     translate(scale(scene_scale * R3(3.f, 3.f, 0.22f)), {0, 0, 7 * scene_scale}), vacuum,
     vacuum, Transform::I());
-  if (cloud_teapot) {
-    // Proportional to teapot_cloud.nvdb indexBBox (539 x 281 x 365), resting at z = 0.805
-    const R3 cloud_half = {3.25f, 3.25f * (281.f / 539.f), 3.25f * (365.f / 539.f)};
-    scene->instances.emplace_back(scene->primitives[4],
-      translate(
-        rotate(scale(cloud_half), {1, 0, 0}, PI_2), {-0.10f, 0.0f, 0.805f + cloud_half.y}),
-      interior, vacuum, Transform::I());
-  } else if (jade_teapot || crystal_teapot) {
-    auto &obj = scene->instances.emplace_back(
-      scene->primitives[0], obj_to_world, interior, vacuum, Transform::I());
-    if (jade_teapot) {
-      // Keep medium coordinates in meters instead of inheriting the mesh's scale.
-      obj.media.interior.trans = translate(obj_offset);
-    }
-  } else {
-    scene->instances.emplace_back(
-      scene->primitives[0], obj_to_world, vacuum, vacuum, Transform::I());
-  }
-
   scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
   return scene;
 }
@@ -1232,6 +1247,66 @@ std::unique_ptr<Scene> objMaterialArmadillo(R1 time) {
 }
 
 std::unique_ptr<Scene> objMaterialTest(R1 time) { return objMaterialCloudTeapot(time); }
+
+std::unique_ptr<Scene> materialSeries(R1 time) {
+  auto scene = std::make_unique<Scene>();
+  scene->primitives.reserve(14);
+
+  // Use the jade study's physical scale so its scattering and texture remain unchanged.
+  constexpr R1             scene_scale = 0.02f;
+  constexpr R1             spacing     = 7.6f * scene_scale;
+  const ObjMaterialVariant variants[]  = {ObjMaterialVariant::CLOUD, ObjMaterialVariant::JADE,
+    ObjMaterialVariant::CRYSTAL, ObjMaterialVariant::MILLED};
+  Bounds                   row_bounds;
+  for (int i = 0; i < 4; ++i) {
+    row_bounds +=
+      addObjMaterialStudy(*scene, variants[i], scene_scale, {(i - 1.5f) * spacing, 0, 0});
+  }
+
+  const auto &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
+  const auto *ground =
+    scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()))
+      .get();
+  const auto *sphere =
+    scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()))
+      .get();
+  const auto *ground_material =
+    scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.9f)))).get();
+  const auto *light_material =
+    scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0)))).get();
+  auto  overhead_light = std::make_unique<AreaLight>(Radiance(25), false, 1.f);
+  auto *light          = overhead_light.get();
+  scene->lights.emplace_back(std::move(overhead_light));
+  scene->primitives.emplace_back(ground, Surface(ground_material, nullptr));
+  scene->primitives.emplace_back(sphere, Surface(light_material, light));
+  scene->instances.emplace_back(scene->primitives[12],
+    scale({240 * scene_scale, 240 * scene_scale, 1}), vacuum, vacuum, Transform::I());
+  const R1 light_half_width = 1.5f * spacing + 3.f * scene_scale;
+  scene->instances.emplace_back(scene->primitives[13],
+    translate(scale(1.1f * R3(light_half_width, 3.f * scene_scale, 0.22f * scene_scale)),
+      {0, 0, 14.f * scene_scale}),
+    vacuum, vacuum, Transform::I());
+
+  const R2        film_dim         = {0.04f, 0.0225f};
+  const R1        image_dist       = 0.049f;
+  const Pnt3      to               = {row_bounds.centroid().x, 0, 2.1f * scene_scale};
+  const Vec3      backward         = Vec3(0, -17.f, 6.4f).normalized();
+  const Transform view             = look(to + backward, to);
+  const Bounds    camera_bounds    = view.inverse(row_bounds);
+  const R1        near_offset      = camera_bounds.ub.z + 1.f;
+  const R1        half_width       = 0.5f * (row_bounds.ub.x - row_bounds.lb.x);
+  auto            distanceForWidth = [&](R1 fraction) {
+    return near_offset + 2 * half_width * image_dist / (film_dim.x * fraction);
+  };
+  const R1 t          = std::clamp(time, 0.f, 1.f);
+  const R1 focus_dist = (1 - t) * distanceForWidth(1.f / 3.f) + t * distanceForWidth(7.f / 8.f);
+  // Compensate for finite focus distance to keep the specified image-plane field of view.
+  const R1 focal_length = image_dist * focus_dist / (image_dist + focus_dist);
+  scene->camera         = std::make_unique<PerspectiveCamera>(
+    look(to + focus_dist * backward, to), film_dim, focal_length, focus_dist);
+  scene->aggregates.emplace_back(std::make_unique<BVHAggregate>(scene->instances));
+  return scene;
+}
 
 std::unique_ptr<Scene> objMaterialSeries(R1 time) {
   if (time != 0 && time != 1 && time != 2) {
