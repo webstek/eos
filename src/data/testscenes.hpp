@@ -43,6 +43,8 @@ std::unique_ptr<Scene> objMaterialCloudTeapot(R1 time);
 std::unique_ptr<Scene> objMaterialJadeTeapot(R1 time);
 /// @brief Faceted DTeapot.obj with a crystal interior; time is the camera's turntable fraction
 std::unique_ptr<Scene> objMaterialCrystalTeapot(R1 time);
+/// @brief Milled metal teapot; time is the camera's turntable fraction
+std::unique_ptr<Scene> objMaterialMilledTeapot(R1 time);
 std::unique_ptr<Scene> objMaterialDragon(R1 time);
 std::unique_ptr<Scene> objMaterialXyzrgbDragon(R1 time);
 std::unique_ptr<Scene> objMaterialArmadillo(R1 time);

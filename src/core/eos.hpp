@@ -70,10 +70,11 @@ public:
       /// TODO: allow scene loader to load partial scenes
     }
   }
-  inline void render() { // use current config for a new rendering
+  inline void render(u64 seed = 555) { // use current config for a new rendering
     film.clear();
     const auto integrator    = config.integrator.instantiate(scene.get());
     Renderer   renderer      = {&film, integrator.get()};
+    renderer.seed            = seed;
     renderer.report_progress = config.report_progress;
     renderer.spw             = config.spw;
     renderer.spc             = config.spc;

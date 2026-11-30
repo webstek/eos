@@ -81,7 +81,7 @@ For built-in test scenes, run Eos from the repository root for asset paths to be
 Integrator names are case-insensitive. `SBPT` remains available for compatibility but is deprecated.
 
 Built-in scene names are case-insensitive: `sunset`, `studio`, `cloud-teapot`, `jade-teapot`,
-`crystal-teapot`, `wdas-cloud`, `volume-caustic`, `sphere-trio`, `material-test`, `dragon`,
+`crystal-teapot`, `milled-teapot`, `wdas-cloud`, `volume-caustic`, `sphere-trio`, `material-test`, `dragon`,
 `xyzrgb-dragon`, `armadillo`, `material-series`, `darkmoon`, `gold-teapot-box`, and `veach-ajar`.
 `teapot-group` is reserved for a future scene and reports an error until implemented.
 

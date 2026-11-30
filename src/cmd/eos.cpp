@@ -72,6 +72,7 @@ int main(int argc, char *argv[]) {
     {"cloud-teapot", eos::objMaterialCloudTeapot},
     {"jade-teapot", eos::objMaterialJadeTeapot},
     {"crystal-teapot", eos::objMaterialCrystalTeapot},
+    {"milled-teapot", eos::objMaterialMilledTeapot},
     {"teapot-group", nullptr},
     {"wdas-cloud", eos::wdasCloud},
     {"volume-caustic", eos::volumeCaustic},
@@ -185,7 +186,7 @@ int main(int argc, char *argv[]) {
 
       // reload scene, render, write image
       eos.reloadScene();
-      eos.render();
+      eos.render(static_cast<eos::u64>(i) + 555);
       eos.finalize();
     }
   } else { // render a single frame

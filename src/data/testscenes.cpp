@@ -396,9 +396,9 @@ std::unique_ptr<Scene> sunset(R1 time) {
     return scale(
       translate(orientation, earth_center + (earth_radius + base + half.y) * up), R3(km));
   };
-  const Pnt3 from(1, 0.002, 8), to(0, 3.7f, -0.5f);
+  const Pnt3 from(1, 0.0002, 8), to(0, 3, -0.5f);
   scene->camera = std::make_unique<PerspectiveCamera>(look(km * from, km * to, {0, 1, 0}),
-    km * R2(0.024f, 0.024f), km * 0.02f, km * (to - from).norm());
+    km * R2(0.024f * 16.f / 9.f, 0.024f), km * 0.025f, km * (to - from).norm());
 
   const Medium  &vacuum = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
   // Approximate sea-level Rayleigh coefficients at red, green and blue wavelengths, in km^-1.
@@ -437,7 +437,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const R1      teapot_width = 8;
   const R3      teapot_half  = 0.5f * teapot_width * R3(1, 281.f / 539.f, 365.f / 539.f);
   // Matches the optical thickness of objMaterialTest's 6.5 m teapot cloud.
-  const R1      teapot_density = per_km * 25.f * 3.25f / teapot_half.x;
+  const R1      teapot_density = per_km * 5.f * 3.25f / teapot_half.x;
   const Medium &teapot = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.f,
     0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(R3(0))),
     std::make_unique<NanoVDBVol<Spectrum>>(
@@ -447,8 +447,11 @@ std::unique_ptr<Scene> sunset(R1 time) {
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  // Closed 100 x 100 km wave patch, already Y-up and in 10 km render-space units.
+  scene->geometry.emplace_back(
+    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/ocean.obj")));
   scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0))));
-  // Roughness stands in for waves on the smooth ocean sphere.
+  // Roughness represents wave detail below the mesh resolution.
   scene->materials.emplace_back(std::make_unique<Dielectric>(constTex<R2>(R2(0.04f))));
   // Pure water absorption at red, green and blue wavelengths, in km^-1.
   const Medium &water = *scene->media.emplace_back(std::make_unique<NonScatteringMedium>(
@@ -457,26 +460,26 @@ std::unique_ptr<Scene> sunset(R1 time) {
   //   std::make_unique<BackgroundLight>(1100.f, Radiance(R3(0.18f, 0.19f, 0.22f))));
   // Compact artistic sun: concentrate emitted BPT paths toward the local cloud field.
   const R1      sun_min_distance = 600, sun_reference_half_size = 4.775f;
-  const R1      sun_distance_factor = 4; // >= 1; scales distance and size, not radiance.
+  const R1      sun_distance_factor = 6; // >= 1; scales distance and size, not radiance.
   if (!std::isfinite(sun_distance_factor) || sun_distance_factor < 1)
     throw std::invalid_argument("sun distance factor must be finite and at least 1");
-  const R1      sun_radiance = 2e4f, sun_focus_power = 2;
+  const R1     sun_radiance = 2e5f, sun_focus_power = 2;
   // Elevation is relative to the local x-z horizontal, independent of the camera's tilt.
-  const R1      sun_azimuth = -10 * PI / 180, sun_elevation = 0.2 * PI / 180;
-  const Vec3    sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
+  const R1     sun_azimuth = -15 * PI / 180, sun_elevation = 0.4 * PI / 180;
+  const Vec3   sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
     std::sin(sun_elevation), -std::cos(sun_azimuth) * std::cos(sun_elevation))
-                                  .normalized();
+                                 .normalized();
   // Enclose the plane in a sphere of radius k * distance and keep that sphere at least
   // 1 km outside the atmosphere. Scaling the plane with distance preserves its angular size.
-  const double  k        = std::sqrt(2.0) * sun_reference_half_size / sun_min_distance;
-  const R3      observer = from - earth_center;
-  const double  radius   = earth_radius + atmosphere_height + 1.0;
-  const double  a        = 1 - k * k;
+  const double k        = std::sqrt(2.0) * sun_reference_half_size / sun_min_distance;
+  const R3     observer = from - earth_center;
+  const double radius   = earth_radius + atmosphere_height + 1.0;
+  const double a        = 1 - k * k;
   const double b = double(observer.x) * sun_direction.x + double(observer.y) * sun_direction.y +
                    double(observer.z) * sun_direction.z - k * radius;
   const double c = double(observer.x) * observer.x + double(observer.y) * observer.y +
                    double(observer.z) * observer.z - radius * radius;
-  const R1 sun_distance =
+  const R1     sun_distance =
     sun_distance_factor * std::max(sun_min_distance, R1((-b + std::sqrt(b * b - a * c)) / a));
   const R1 sun_half_size = sun_reference_half_size * (sun_distance / sun_min_distance);
   scene->lights.emplace_back(
@@ -487,7 +490,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   scene->primitives.emplace_back(
     scene->geometry[2].get(), Surface(scene->materials[0].get(), sun));
   scene->primitives.emplace_back(
-    scene->geometry[1].get(), Surface(scene->materials[1].get(), nullptr));
+    scene->geometry[3].get(), Surface(scene->materials[1].get(), nullptr));
   scene->primitives.emplace_back(scene->geometry[1].get());
 
   scene->primitives.emplace_back(
@@ -505,12 +508,14 @@ std::unique_ptr<Scene> sunset(R1 time) {
   };
   addCloudShell(cirrus, cirrus_field.bottom, cirrus_field.top);
   addCloudShell(stratocumulus, stratocumulus_field.bottom, stratocumulus_field.top);
-  scene->instances.emplace_back(scene->primitives[2], sphereAt(0), water, air, atmosphere);
+  scene->instances.emplace_back(scene->primitives[2], Transform::I(), water, air, atmosphere);
   // An opaque, absorbing seafloor limits the ocean to 4 km depth.
-  scene->instances.emplace_back(scene->primitives[4], sphereAt(-4), vacuum, water, sphereAt(0));
+  scene->instances.emplace_back(
+    scene->primitives[4], sphereAt(-4), vacuum, water, Transform::I());
 
-  const Pnt3      sun_position    = from + sun_distance * sun_direction;
-  const Transform sun_orientation = look(Pnt3(0), sun_direction, {0, 1, 0});
+  const Pnt3      sun_position = from + sun_distance * sun_direction;
+  const Transform sun_orientation =
+    rotate(look(Pnt3(0), sun_direction, {0, 1, 0}), sun_direction, PI / 4);
   const Transform sun_transform =
     translate(scale(sun_orientation, R3(sun_half_size)), sun_position);
   scene->instances.emplace_back(
@@ -1038,7 +1043,15 @@ std::unique_ptr<Scene> materialTest(R1 /*time*/) {
 }
 
 // *********************************************************************************************
-enum class ObjMaterialVariant { CLOUD, JADE, CRYSTAL, DRAGON, XYZRGB_DRAGON, ARMADILLO };
+enum class ObjMaterialVariant {
+  CLOUD,
+  JADE,
+  CRYSTAL,
+  MILLED,
+  DRAGON,
+  XYZRGB_DRAGON,
+  ARMADILLO
+};
 
 static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant variant) {
   auto scene = std::make_unique<Scene>();
@@ -1052,7 +1065,11 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
                               : "./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj";
   bool        rotate_y_up = false;
   std::unique_ptr<Material> obj_surface = std::make_unique<Dielectric>(constTex<R2>(R2(0.01f)));
-  if (variant == ObjMaterialVariant::DRAGON) {
+  if (variant == ObjMaterialVariant::MILLED) {
+    obj_path    = "./assets/meshes/teapot_metal_milled.obj";
+    obj_surface = std::make_unique<Conductor>(constTex<R2>(R2(0.1f)),
+      constTex(R3(0.86f, 0.42f, 0.34f)), constTex(R3(0.99f, 0.88f, 0.50f)));
+  } else if (variant == ObjMaterialVariant::DRAGON) {
     obj_path    = "./assets/meshes/dragon_uv.obj";
     rotate_y_up = false;
     obj_surface = std::make_unique<Lambertian>(constTex(R3(0.48f)));
@@ -1082,7 +1099,7 @@ static std::unique_ptr<Scene> objMaterialTestImpl(R1 time, ObjMaterialVariant va
       std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::SCATTERING)),
       IsotropicPF(), N3(1), 1.5f, 1);
   } else {
-    obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 1.4e4f, 0, 0);
+    obj_interior = std::make_unique<NonScatteringMedium>(2.38f, 2.4e4f, 0, 0);
   }
   const auto *obj_mat  = obj_surface.get();
   const auto &interior = *obj_interior;
@@ -1196,6 +1213,10 @@ std::unique_ptr<Scene> objMaterialJadeTeapot(R1 time) {
 
 std::unique_ptr<Scene> objMaterialCrystalTeapot(R1 time) {
   return objMaterialTestImpl(time, ObjMaterialVariant::CRYSTAL);
+}
+
+std::unique_ptr<Scene> objMaterialMilledTeapot(R1 time) {
+  return objMaterialTestImpl(time, ObjMaterialVariant::MILLED);
 }
 
 std::unique_ptr<Scene> objMaterialDragon(R1 time) {

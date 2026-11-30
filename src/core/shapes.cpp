@@ -130,7 +130,7 @@ bool Triangle::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   const Vec3 e2  = v0 - v2;
   const Nrm3 n   = e2 ^ e0;
   const R1   det = ray.u % n;
-  if (abs(det) < R1_EPS) [[unlikely]] { return false; }
+  if (abs(det) <= R1_EPS * ray.u.norm() * n.norm()) [[unlikely]] { return false; }
 
   const R3 mr = ray.o ^ ray.u;
   const R3 m0 = v0 ^ e0;
@@ -143,7 +143,7 @@ bool Triangle::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
   const R3 m2 = v2 ^ e2;
   const R1 s2 = ray.u % m2 + e2 % mr;
   if (s2 * det < 0) { return false; }
-  if (abs(s0 + s1 + s2) < R1_EPS) { return false; }
+  if (s0 + s1 + s2 == 0) { return false; }
 
   const R1 inv_det = 1.f / det;
   const R1 t       = inv_det * n % (v0 - ray.o);
@@ -156,7 +156,7 @@ Option<ShapeIntersection> Triangle::intersect(const Ray &ray, R1 t_min, R1 t_max
   const Vec3 e2  = v0 - v2;
   const Nrm3 n   = e2 ^ e0;
   const R1   det = ray.u % n;
-  if (abs(det) < R1_EPS) [[unlikely]] { return {}; }
+  if (abs(det) <= R1_EPS * ray.u.norm() * n.norm()) [[unlikely]] { return {}; }
 
   const R3 mr = ray.o ^ ray.u;
   const R3 m0 = v0 ^ e0;
@@ -169,7 +169,7 @@ Option<ShapeIntersection> Triangle::intersect(const Ray &ray, R1 t_min, R1 t_max
   const R3 m2 = v2 ^ e2;
   const R1 s2 = ray.u % m2 + e2 % mr;
   if (s2 * det < 0) { return {}; }
-  if (abs(s0 + s1 + s2) < R1_EPS) { return {}; }
+  if (s0 + s1 + s2 == 0) { return {}; }
 
   const R1 inv_det = 1.f / det;
   const R1 t       = inv_det * n % (v0 - ray.o);
