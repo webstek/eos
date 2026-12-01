@@ -100,6 +100,26 @@ private:
   }
 };
 
+/// @brief unit disk: radius 1
+struct Disk : public Shape {
+  Disk() { closed = false; }
+
+  inline R1 invSA(const Transform &T) const override {
+    const R1 a = T.x.normSquared();
+    const R1 b = T.y.normSquared();
+    return INV_PI / sqrt(a * b);
+  }
+
+  inline Bounds bounds() const override { return {{-1, -1, 0}, {1, 1, 0}}; }
+
+  bool                      intersectBool(const Ray &ray, R1 t_min, R1 t_max) const override;
+  Option<ShapeIntersection> intersect(const Ray &ray, R1 t_min, R1 t_max) const override;
+
+  Option<ShapeSample> sampleVisibleSurface(const Pnt3 &p, const R2 &U) const override;
+  R1                  pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const override;
+  SurfaceSample       sampleSurface(const R2 &U) const override;
+};
+
 /// @brief unit plane: [-1,1]x[-1,1]
 struct Plane : public Shape {
   Plane() { closed = false; }

@@ -54,6 +54,49 @@ Option<ShapeIntersection> Sphere::intersect(const Ray &ray, R1 t_min, R1 t_max) 
 }
 
 // *********************************************************************************************
+/// @section disk implementation
+
+bool Disk::intersectBool(const Ray &ray, R1 t_min, R1 t_max) const {
+  const R1 inv_u = safeInv(ray.u.z);
+  const R1 t     = -ray.o.z * inv_u;
+  if (t < t_min || t > t_max) { return false; }
+  const R1 r2 = ray(t).normSquared();
+  return r2 < 1;
+}
+
+Option<ShapeIntersection> Disk::intersect(const Ray &ray, R1 t_min, R1 t_max) const {
+  const R1 inv_u = safeInv(ray.u.z);
+  const R1 t     = -ray.o.z * inv_u;
+  if (t < t_min || t > t_max) { return {}; } // t outside of requested range
+
+  R3 p = ray(t);
+  p.z  = 0;
+  if (p.x * p.x + p.y * p.y > 1.f) { return {}; } // doesn't hit disk
+  const R1   u = (clamp(-PI, atan2f(p.y, p.x), PI) + PI) * INV_2PI;
+  const R1   v = sqrt(p.x * p.x + p.y * p.y);
+  const Nrm3 n = {0, 0, sign(ray.o.z)}; // normal always points towards ray origin
+  assert(t >= t_min);
+  const Vec3 dpdv = v > 0 ? Vec3(p.x / v, p.y / v, 0) : Vec3(1, 0, 0);
+  return {t, R2(u, v), p, n, dpdv, false, ray.u.z > 0};
+}
+
+Option<ShapeSample> Disk::sampleVisibleSurface(const Pnt3 &p, const R2 &U) const {
+  if (p.z == 0) { return {}; }
+  const Pnt3 x    = R3(sampleDiskUniform(1, U), 0);
+  const R1   cosu = (p - x).normalized().z;
+  return {pdfDiskUniform(1), cosu, x, R3(0, 0, 1)};
+}
+
+R1 Disk::pdfVisibleSurface(const Pnt3 &p, const Vec3 &w) const {
+  return pdfDiskUniform(1);
+}
+
+SurfaceSample Disk::sampleSurface(const R2 &U) const {
+  const Pnt3 p = R3(sampleDiskUniform(1, U), 0);
+  return {p, Basis::axes};
+}
+
+// *********************************************************************************************
 /// @section plane implementation
 /// TODO: plane surface sampling
 

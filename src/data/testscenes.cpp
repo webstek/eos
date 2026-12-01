@@ -36,64 +36,6 @@ static std::unique_ptr<Tex2D<T>> constTex(const std::type_identity_t<T> &k) {
 
 } // namespace
 
-std::unique_ptr<Scene> trc(R1 /*t*/) {
-  // scene parameters
-  // ...
-
-  auto scene = std::make_unique<Scene>();
-
-  // participating media
-  const auto &vacuum       = *scene->media.emplace_back(std::make_unique<VacuumMedium>());
-  const auto &teapot_cloud = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(
-    1.f, 0, std::make_unique<TexVol<Spectrum>>(std::make_unique<ConstTex<Spectrum>>(0)),
-    std::make_unique<NanoVDBVol<Spectrum>>("./assets/volumes/teapot_cloud.nvdb"),
-    HenyeyGreensteinPF(0.85f), N3(8), 1.1f, 8));
-
-  using C          = JadeCoefficientTex::Coefficient;
-  const auto &jade = *scene->media.emplace_back(std::make_unique<HeterogeneousMedium>(1.65f, 0,
-    std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::ABSORPTION)),
-    std::make_unique<TexVol<Spectrum>>(std::make_unique<JadeCoefficientTex>(C::SCATTERING)),
-    IsotropicPF(), Attenuation(R3(338, 363, 352))));
-
-  // geometry
-  const auto &sphere =
-    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
-  const auto &cube =
-    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
-  const auto &plane =
-    *scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
-  const auto &teapot_interior = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
-    std::make_unique<TriMesh>("./assets/meshes/teapot_res48_flat_ceminterior_bijective.obj")));
-  const auto &teapot_solid    = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
-    std::make_unique<TriMesh>("./assets/meshes/teapot_solid_res96.obj")));
-  const auto &teapot_facets   = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
-    std::make_unique<TriMesh>("./assets/meshes/teapot_res2.obj")));
-  const auto &crystal_teapot  = *scene->geometry.emplace_back(
-    std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/DTeapot.obj")));
-  const auto &dodecahedron = *scene->geometry.emplace_back(std::make_unique<MeshGeometry>(
-    std::make_unique<TriMesh>("./assets/meshes/platonic_dodecahedron.obj")));
-
-  // materials
-  const auto &specular_glass =
-    *scene->materials.emplace_back(std::make_unique<DeltaDielectric>());
-  const auto &diffuse =
-    *scene->materials.emplace_back(std::make_unique<Lambertian>(constTex(R3(0.4f))));
-
-  const Pnt3 from(0, 1.5f, 6), to(0, 1, 0);
-  scene->camera = std::make_unique<PerspectiveCamera>(
-    look(from, to, {0, 1, 0}), R2(0.036f, 0.02025f), 0.035f, (to - from).norm());
-  scene->lights.emplace_back(std::make_unique<BackgroundLight>(40.f, Radiance(R3(0.3f))));
-  scene->primitives.emplace_back(&sphere, Surface(&specular_glass, nullptr));
-  scene->primitives.emplace_back(&plane, Surface(&diffuse, nullptr));
-  scene->instances.emplace_back(
-    scene->primitives[0], translate(scale(R3(0.5f)), {0, 1, 0}), jade, vacuum, Transform::I());
-  scene->instances.emplace_back(scene->primitives[1],
-    rotate(scale({10, 10, 1}), {1, 0, 0}, -PI_2), vacuum, vacuum, Transform::I());
-  scene->aggregates.emplace_back(std::make_unique<GroupAggregate>(scene->instances));
-
-  return scene;
-}
-
 // *********************************************************************************************
 /// @brief White corner-facing studio showcasing surfaces, caustics, and homogeneous
 /// interiors.
@@ -358,7 +300,8 @@ std::unique_ptr<Scene> studio(R1 /*time*/) {
 /// and cirrus shells, in an exponential Rayleigh atmosphere above a 6371 km Earth.
 /// @details One render-space unit is 10 km. Distance controls below remain in kilometers;
 /// extinction coefficients are specified per km and converted along with the geometry.
-/// @param time seeds the WDAS cumulus arrangement (`-t 0`, `-t 1`, ...)
+/// @param time solar arc: 0 = original sunset, 0.5 = noon (70 deg), 1 = sunrise.
+/// For a dark-to-dark sunrise-to-sunset loop, animate from 1.1 down to -0.1.
 std::unique_ptr<Scene> sunset(R1 time) {
   auto scene = std::make_unique<Scene>();
 
@@ -375,7 +318,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const u32 cumulus_count = 6;
   const R2  cumulus_field_x(-85, 65), cumulus_field_z(-80, -15);
   const R1  cumulus_base = 0.95f;
-  const u32 cloud_seed   = static_cast<u32>(std::max(0.f, time));
+  const u32 cloud_seed   = 7;
 
   // Y up, with mean sea level tangent to y = 0 at the origin.
   const R1   earth_radius = 6371, atmosphere_height = 100;
@@ -446,7 +389,7 @@ std::unique_ptr<Scene> sunset(R1 time) {
 
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Cube>()));
   scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Sphere>()));
-  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Plane>()));
+  scene->geometry.emplace_back(std::make_unique<ShapeGeometry>(std::make_unique<Disk>()));
   // Closed 100 x 100 km wave patch, already Y-up and in 10 km render-space units.
   scene->geometry.emplace_back(
     std::make_unique<MeshGeometry>(std::make_unique<TriMesh>("./assets/meshes/ocean.obj")));
@@ -466,9 +409,19 @@ std::unique_ptr<Scene> sunset(R1 time) {
   const R1     sun_radiance = 4e4f, sun_focus_power = 2;
   // Elevation is relative to the local x-z horizontal, independent of the camera's tilt.
   const R1     sun_azimuth = -14.5 * PI / 180, sun_elevation = 0.4 * PI / 180;
-  const Vec3   sun_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
+  const Vec3   sunset_direction = Vec3(-std::sin(sun_azimuth) * std::cos(sun_elevation),
     std::sin(sun_elevation), -std::cos(sun_azimuth) * std::cos(sun_elevation))
                                  .normalized();
+  const R1   noon_elevation = 70 * PI / 180;
+  const Vec3 noon_direction(-std::cos(noon_elevation), std::sin(noon_elevation), 0);
+  // A fixed polar axis gives constant-declination daily motion, mirrored across z = 0 at noon.
+  const Vec3 solar_axis = Vec3(noon_direction.y - sunset_direction.y,
+    sunset_direction.x - noon_direction.x, 0).normalized();
+  const Vec3 noon_radial =
+    (noon_direction - (solar_axis % noon_direction) * solar_axis).normalized();
+  const R1 half_day_angle = std::atan2(-sunset_direction.z, sunset_direction % noon_radial);
+  const Vec3 sun_direction =
+    rotate(solar_axis, 2 * time * half_day_angle).forwardVec(sunset_direction);
   // Enclose the plane in a sphere of radius k * distance and keep that sphere at least
   // 1 km outside the atmosphere. Scaling the plane with distance preserves its angular size.
   const double k        = std::sqrt(2.0) * sun_reference_half_size / sun_min_distance;
