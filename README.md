@@ -18,9 +18,9 @@ Eos is a C++ rendering research testbed for exploring physically based light tra
 
 Planned and in-progress areas include:
 
-- **Scene Authoring and Animation:** scene-file loading, DCC integration
-- **Materials and Spectral Support:** procedural textures such as fBm, Perlin noise, Worley noise, spectral IoR, spectral basis function transport
-- **Image Synthesis** image reconstruction kernels, density-based outlier rejection, orthographic camera, analog film simulation
+- **Scene Authoring and Animation:** scene-file loading, DCC integration, .exr output
+- **Materials and Spectral Support:** layered material, hero-wavelength sampling, MaterialX standard
+- **Image Synthesis** image reconstruction kernels, orthographic camera, analog film simulation
 - **Performance:** distributed rendering, wide BVH with SIMD box intersection
 
 ## Requirements
